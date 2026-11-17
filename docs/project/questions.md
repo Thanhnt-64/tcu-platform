@@ -4,7 +4,7 @@
 |---|---|---|---|
 | Q-001 | Có modem, Wi-Fi, CAN transceiver, GNSS/RTK, MCU nào? Model/interface/nguồn? | User | Mở; quyết định feasibility và thứ tự increment |
 | Q-002 | BBB chạy OS/kernel nào? Laptop OS, phương án nối mạng/debug? | User | Mở; toolchain, driver, deployment |
-| Q-003 | Có repo remote chưa; URL/đích lưu nào? | User | Đã trả lời 2026-11-17: https://github.com/Thanhnt-64/tcu-platform.git; quyền truy cập chưa xác minh, chưa push |
+| Q-003 | Có repo remote chưa; URL/đích lưu nào? | User | Đã trả lời 2026-11-17: https://github.com/Thanhnt-64/tcu-platform.git; đã xác minh private repo và quyền push; tên branch project-setup được user chấp thuận |
 | Q-004 | Có bao nhiêu giờ/tuần, ưu tiên embedded Linux hay Android? | User | Mở; capacity và hướng học; chưa chặn P0 |
 | Q-005 | Đồng ý phạm vi bản đầu một xe/BBB, simulator trên laptop và Vehicle → Cloud trước? | User + Assistant | Mở; review ở TASK-002 |
 

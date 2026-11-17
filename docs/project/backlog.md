@@ -8,6 +8,6 @@
 | TASK-004 | Ghi hardware/OS inventory và kế hoạch kiểm chứng từng interface | User + Assistant | P1 | Blocked | Q-001, Q-002 |
 | TASK-005 | Chốt quality scenarios và resource budgets cho increment đầu | User + Assistant | P1 | Todo | TASK-003, TASK-004 |
 | TASK-006 | Phân tích ownership/process và contracts theo use case | Assistant + User | P1 | Todo | TASK-003, TASK-005 |
-| TASK-007 | Thiết lập remote nếu user cung cấp repo/đích và yêu cầu đồng bộ | User + Assistant | P2 | Blocked | Origin đã cấu hình; GitHub connector trả 404, cần xác minh repo access và thống nhất branch |
+| TASK-007 | Thiết lập remote nếu user cung cấp repo/đích và yêu cầu đồng bộ | User + Assistant | P2 | In progress | Quyền push và tên project-setup đã xác nhận; chuẩn bị push/PR, chưa merge |
 
 P0/P1/P2 ở cột ưu tiên nghĩa là cao/tiếp theo/để sau. Acceptance completion chưa được suy ra từ tiến độ viết code.
