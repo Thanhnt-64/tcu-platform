@@ -1,0 +1,25 @@
+@startuml UC-TEL-001-sequence
+title UC-TEL-001 - Proposed logical sequence
+participant "Vehicle source" as Source
+participant "Ingest / Decode capability" as Ingest
+participant "Vehicle state" as State
+participant "Telemetry capability" as Telemetry
+participant "MQTT broker" as Broker
+participant "Consumer" as Consumer
+Source -> Ingest : Frame / sample
+Ingest -> State : Value, unit, quality, receive time
+Telemetry -> State : Read snapshot according to policy
+State --> Telemetry : Values + age / quality
+alt Broker available
+  Telemetry -> Broker : Publish telemetry
+  Broker -> Consumer : Deliver message
+  note over Telemetry, Consumer
+    Publish acknowledgement does not prove consumer processing.
+  end note
+else Broker unavailable
+  Telemetry -> Telemetry : Bounded retry + buffer / drop policy TBD
+  note over Ingest, State
+    Collection continues within resource budget.
+  end note
+end
+@enduml

@@ -6,7 +6,7 @@ Status: Proposed. Author: Assistant. Source: hội thoại khởi tạo và revi
 
 TCU thu thập trạng thái xe, trao đổi với hệ thống ngoài và tiếp tục hoạt động có kiểm soát khi dependency lỗi.
 Actor: người vận hành (dashboard/CLI), ECU hoặc simulator, backend/broker, GNSS receiver và NTRIP caster. Developer/tester cấu hình môi trường và gây lỗi để kiểm thử.
-Phần cứng hiện chỉ xác nhận BBB; chưa xác minh OS hoặc các thiết bị khác. Laptop/simulator là phương án đề xuất, cần xác nhận môi trường.
+Phần cứng hiện chỉ xác nhận BBB; user xác nhận BBB và laptop chạy Ubuntu, chưa rõ version/kernel. Các thiết bị khác chưa xác minh; cách triển khai simulator còn là đề xuất.
 
 ## Capability và use case dự kiến
 

@@ -11,3 +11,7 @@ Mỗi spec ghi version tài liệu, status, author, reviewer và nguồn. Git gi
 Accepted chỉ sau review rõ phạm vi. Baseline ghi commit và artifact list sau khi commit tồn tại; nếu cần dùng tag sau review. Chưa tạo baseline trong P0.
 Thay đổi baseline phải ghi lý do/impact và review lại; Git giữ bản cũ. ADR giữ rationale của quyết định kiến trúc, không thay nội dung contract hiện hành.
 Merge PR tài liệu không tự chuyển mọi spec thành Accepted. Không tự tuyên bố ASPICE compliance.
+
+## Diagram
+
+User xác nhận mọi diagram dùng PlantUML. Lưu source .puml, link từ spec; xem [quy ước](../architecture/diagrams/README.md).

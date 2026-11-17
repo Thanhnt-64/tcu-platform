@@ -9,14 +9,16 @@ Cập nhật: 2026-11-17 (Asia/Saigon).
 - GitHub access đã xác minh: private repo, có quyền push. Repo ban đầu trống; master chỉ được khởi tạo bằng commit rỗng, tài liệu đã bàn giao qua Draft PR #1, chưa merge.
 - User đã chấp thuận tên nhánh project-setup. Chỉ merge sau review và xác nhận đạt.
 - Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, journal.
-- Chưa chốt: hardware inventory/OS, thời gian học, phạm vi increment đầu, process boundary và quality targets.
+- Chưa chốt: hardware inventory/Ubuntu version/kernel, thời gian học, phạm vi increment đầu, process boundary và quality targets.
 - Đã bổ sung: business scope, UC-TEL-001 và quy tắc lưu spec; user đồng ý cách làm, kiến trúc chưa chốt.
 - Bị chặn: kiểm chứng phần cứng cần thông tin và thao tác thực tế từ user.
 
 ## Tiếp theo
 
 1. Review business scope và UC-TEL-001: signal set, consumer và đường kết nối demo.
-2. User bổ sung OS/môi trường, capacity; review phần còn mở P0.
+2. User bổ sung Ubuntu version/kernel/môi trường, capacity; review phần còn mở P0.
 3. TASK-004/005: feasibility và quality targets trước implementation.
 
 Nguồn công việc: [backlog](backlog.md). Câu hỏi: [questions](questions.md).
+
+- Xác nhận mới: BBB và laptop dùng Ubuntu; mọi diagram dùng PlantUML source .puml. Đã chuyển hai diagram hiện có; chưa xác minh driver/kernel thực tế.

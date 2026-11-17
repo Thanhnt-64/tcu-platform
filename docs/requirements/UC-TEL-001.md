@@ -63,30 +63,11 @@ Không thể kết luận Pass trước khi signal set, tolerance, rate, latency
 
 ## Sequence logic, chưa gán process
 
-```mermaid
-sequenceDiagram
-    participant Source as Vehicle source
-    participant Ingest as Ingest/Decode capability
-    participant State as Vehicle state
-    participant Telemetry as Telemetry capability
-    participant Broker as MQTT broker
-    participant Consumer as Consumer
-    Source->>Ingest: Frame/sample
-    Ingest->>State: Value, unit, quality, receive time
-    Telemetry->>State: Read snapshot theo policy
-    State-->>Telemetry: Values + age/quality
-    Telemetry->>Broker: Publish telemetry
-    Broker-->>Consumer: Deliver message
-    Note over Telemetry,Consumer: Publish ack không đồng nghĩa consumer đã xử lý
-    alt Broker unavailable
-        Telemetry->>Telemetry: Bounded retry + buffer/drop policy TBD
-        Note over Ingest,State: Thu thập tiếp tục theo resource budget
-    end
-```
+PlantUML source: [diagram](../architecture/diagrams/UC-TEL-001-sequence.puml).
 
 ## Review questions
 
 1. Signal set đầu tiên: đề xuất speed, ignition, fuel; user chọn/điều chỉnh.
 2. Cách hiển thị ban đầu: MQTT CLI consumer đủ hay cần dashboard ngay?
 3. Chấp nhận Ethernet đang có cho demo đầu, để Wi-Fi/cellular sau khi có thiết bị?
-4. Laptop/BBB OS, rate, latency và buffer/drop policy: còn mở, chưa tự ấn định.
+4. Laptop/BBB đều Ubuntu (user xác nhận); version/kernel, rate, latency và buffer/drop policy còn mở.

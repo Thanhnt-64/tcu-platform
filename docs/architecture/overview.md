@@ -5,29 +5,7 @@
 Ba tầng: Hardware/MCU-facing → Platform/Core → Application. Có nhiều process giao tiếp IPC.
 Mục tiêu CAN, MQTT, SOME/IP, UDS, NTRIP và Wi-Fi/cellular. Interface/process cụ thể còn mở.
 
-```mermaid
-flowchart TB
-  subgraph EXT[External systems]
-    ECU[ECU simulators: CAN / Ethernet]
-    CLOUD[MQTT broker + backend]
-    CASTER[NTRIP caster]
-  end
-  subgraph BBB[BeagleBone Black]
-    APP[Application: telemetry / NTRIP / UDS / SOME-IP]
-    CORE[Platform: connectivity / vehicle state / positioning / jobs / persistence]
-    HAL[Hardware-facing: modem / Wi-Fi / GNSS / CAN / MCU bridge]
-    OS[Linux drivers and network stack]
-    APP --> CORE
-    CORE --> HAL
-    HAL --> OS
-    APP --> OS
-  end
-  HW[Modem / Wi-Fi / GNSS / CAN transceiver / optional MCU]
-  OS --- HW
-  APP <--> CLOUD
-  APP <--> CASTER
-  BBB <--> ECU
-```
+PlantUML source: [diagram](diagrams/system-overview.puml).
 
 Diagram chỉ thể hiện phụ thuộc/trách nhiệm tổng quan; đường APP→OS là socket network. Core quản lý policy/route, không proxy packet.
 

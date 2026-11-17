@@ -10,7 +10,7 @@
 
 ## Xác nhận bổ sung từ user — 2026-11-17
 
-User đồng ý cách làm theo increment; yêu cầu và thiết kế sau khi chốt phải lưu dạng spec có lịch sử. Hiện chỉ xác nhận BBB; phần cứng bổ sung/OS chưa kiểm chứng. Software architecture tiếp tục bàn từ phương án trước, chưa chốt boundary/process.
+User đồng ý cách làm theo increment; yêu cầu và thiết kế sau khi chốt phải lưu dạng spec có lịch sử. Hiện chỉ xác nhận BBB; phần cứng bổ sung chưa kiểm chứng. User xác nhận BBB và laptop dùng Ubuntu, chưa rõ version/kernel. Mọi diagram dùng PlantUML. Software architecture tiếp tục bàn từ phương án trước, chưa chốt boundary/process.
 
 ## Phạm vi đề xuất cần review
 
