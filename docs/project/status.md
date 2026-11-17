@@ -2,7 +2,7 @@
 
 Cập nhật: 2026-11-17 (Asia/Saigon).
 
-- Phase: P0 — Project setup.
+- Phase: P0 đang review; chuẩn bị P1 ở mức draft, chưa đóng P0.
 - Trạng thái: bộ tài liệu khởi tạo Proposed; đã push project-setup, chờ user review tại [Draft PR #1](https://github.com/Thanhnt-64/tcu-platform/pull/1).
 - Baseline: chưa có. Release/code sản phẩm: chưa có.
 - Repo: local tại /workspace/tcu-platform; origin = https://github.com/Thanhnt-64/tcu-platform.git. Nhánh làm việc: project-setup; nhánh tích hợp: master.
@@ -10,13 +10,13 @@ Cập nhật: 2026-11-17 (Asia/Saigon).
 - User đã chấp thuận tên nhánh project-setup. Chỉ merge sau review và xác nhận đạt.
 - Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, journal.
 - Chưa chốt: hardware inventory/OS, thời gian học, phạm vi increment đầu, process boundary và quality targets.
-- Không bị chặn: chuẩn bị use case/acceptance criteria ở mức draft.
+- Đã bổ sung: business scope, UC-TEL-001 và quy tắc lưu spec; user đồng ý cách làm, kiến trúc chưa chốt.
 - Bị chặn: kiểm chứng phần cứng cần thông tin và thao tác thực tế từ user.
 
 ## Tiếp theo
 
-1. User trả lời Q-001..Q-004 và review P0.
-2. TASK-003: phân tích use case Vehicle → Cloud, bổ sung offline/recovery.
-3. TASK-004: lập hardware feasibility checklist theo thiết bị thực có.
+1. Review business scope và UC-TEL-001: signal set, consumer và đường kết nối demo.
+2. User bổ sung OS/môi trường, capacity; review phần còn mở P0.
+3. TASK-004/005: feasibility và quality targets trước implementation.
 
 Nguồn công việc: [backlog](backlog.md). Câu hỏi: [questions](questions.md).

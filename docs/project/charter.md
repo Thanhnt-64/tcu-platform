@@ -8,6 +8,10 @@
 - Phân tầng Hardware/MCU-facing → Platform/Core → Application.
 - Luyện phân tích, kiến trúc, kiểm thử và quản lý dự án bằng Git/Markdown, có lịch sử truy vết.
 
+## Xác nhận bổ sung từ user — 2026-11-17
+
+User đồng ý cách làm theo increment; yêu cầu và thiết kế sau khi chốt phải lưu dạng spec có lịch sử. Hiện chỉ xác nhận BBB; phần cứng bổ sung/OS chưa kiểm chứng. Software architecture tiếp tục bàn từ phương án trước, chưa chốt boundary/process.
+
 ## Phạm vi đề xuất cần review
 
 Một BBB, một mô hình xe và ECU simulator trên laptop. Broker/backend có thể chạy local.

@@ -7,7 +7,8 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 1. Đọc [status](docs/project/status.md).
 2. Đọc [workflow](docs/project/workflow.md) và chọn task trong [backlog](docs/project/backlog.md).
 3. Tra cứu [charter](docs/project/charter.md), [câu hỏi mở](docs/project/questions.md) và [kiến trúc nháp](docs/architecture/overview.md).
-4. Cuối phiên cập nhật status, task, journal và bằng chứng kiểm tra.
+4. Review [business scope](docs/requirements/business-scope.md), [use case telemetry](docs/requirements/UC-TEL-001.md) và [quản lý spec](docs/project/spec-management.md).
+5. Cuối phiên cập nhật status, task, journal và bằng chứng kiểm tra.
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
 Đây là tài liệu khởi tạo để review; chưa có baseline yêu cầu/kiến trúc hay phần mềm sản phẩm.
