@@ -35,3 +35,7 @@ Commit nhỏ có mục đích. User chọn master làm nhánh tích hợp; làm 
 Không sửa lịch sử đã chia sẻ. Không push nếu chưa được yêu cầu. Không commit secret/log thô chứa dữ liệu nhạy cảm.
 Cuối phiên: cập nhật status/backlog và [activity log](activity-log.md) (kết quả, quyết định, blocker, kiểm tra/giới hạn, next action). Ghi theo phiên/milestone, mục mới ở đầu; cùng phiên cập nhật mục hiện tại, không thêm mục theo mỗi push. Git/PR giữ chi tiết thay đổi, ADR giữ rationale. Khi log dài, archive các mục cũ theo quý trong docs/project/archive/ và giữ liên kết; chưa tạo archive khi chưa cần.
 ASPICE chỉ là tham chiếu cách làm: yêu cầu, thiết kế, verification, configuration, change/problem management. Chưa có assessment scope.
+
+## Cập nhật cách làm 2026-11-17
+
+Được tạo/sửa commit local để lưu tiến độ thảo luận; có thể gộp/amend các commit chưa push trước bàn giao. Không rewrite lịch sử đã chia sẻ. Chờ chốt phạm vi SYS.1 và xác nhận trước push; merge master vẫn cần xác nhận riêng. Xem [ASPICE mapping](aspice-mapping.md).

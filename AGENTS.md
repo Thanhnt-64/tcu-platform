@@ -15,3 +15,4 @@
 - Git commit cục bộ theo thay đổi có ý nghĩa; không tự push/publish. Không đặt Git identity giả cho user.
 - Tham chiếu tinh thần ASPICE, không tuyên bố compliance hay capability level.
 - Mọi diagram dùng PlantUML source .puml; không dùng Mermaid. Link source từ spec, tránh code trùng.
+- User cho phép tạo/sửa commit chưa push trong lúc thảo luận; chỉ push khi chốt nội dung và user xác nhận. Không rewrite commit đã chia sẻ.

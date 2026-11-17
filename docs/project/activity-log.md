@@ -23,8 +23,12 @@ Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không t�
 Các lần kiểm tra tài liệu đã đạt diff --check và relative link checks. Báo cáo khởi tạo: [P0 check](../verification/p0-check.md).
 Hai PlantUML source đã kiểm tra start/end; chưa render/validate bằng PlantUML engine. Chưa có code sản phẩm, test phần cứng, baseline hoặc ASPICE assessment.
 
+### Cập nhật thảo luận và nhịp Git
+
+User xác nhận toàn bộ external data giả lập, signal contract và startup/readiness/dependency. Tổng hợp vào [discussion record](../requirements/discussion-record.md); chưa baseline toàn bộ. Thêm mapping SYS.1/2/3 để không đánh đồng thảo luận kiến trúc với elicitation. User cho phép commit/amend local, chỉ push sau khi chốt; không sửa lịch sử đã chia sẻ.
+
 ### Còn mở / bàn giao
 
-- Review signal set, consumer và kết nối của UC-TEL-001; chưa coi đề xuất speed/ignition/fuel, MQTT CLI hoặc Ethernet là Accepted.
+- Signal set đã đồng ý; consumer CLI/Ethernet và policy publish còn mở. Tiếp tục Connectivity và diagnostic job recovery.
 - Bổ sung Ubuntu version/kernel, môi trường debug, capacity; xử lý [questions](questions.md).
 - Hoàn thiện feasibility/quality targets trước implementation. P0 chưa đóng; tiếp tục review trong PR #1.
