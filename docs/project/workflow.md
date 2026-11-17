@@ -31,7 +31,7 @@ Chưa có requirement/test chính thức thì ghi TBD; không tạo liên kết 
 
 ## Git và bàn giao
 
-Commit nhỏ có mục đích; branch topic khi bắt đầu implementation. main ban đầu chứa scaffolding được ghi rõ draft.
+Commit nhỏ có mục đích. User chọn master làm nhánh tích hợp; làm trên nhánh riêng và chỉ merge sau khi user xác nhận đạt. Tên từng nhánh phải cùng thống nhất theo ngữ cảnh, chưa áp dụng prefix cố định. Local main hiện chứa scaffolding draft; chưa đổi/tạo nhánh remote khi chưa kiểm tra trạng thái remote.
 Không sửa lịch sử đã chia sẻ. Không push nếu chưa được yêu cầu. Không commit secret/log thô chứa dữ liệu nhạy cảm.
 Cuối phiên: cập nhật status/backlog, journal (kết quả, kiểm tra, giới hạn, next action); ghi commit và tình trạng remote nếu có.
 ASPICE chỉ là tham chiếu cách làm: yêu cầu, thiết kế, verification, configuration, change/problem management. Chưa có assessment scope.

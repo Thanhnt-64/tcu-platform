@@ -11,4 +11,4 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
 Đây là tài liệu khởi tạo để review; chưa có baseline yêu cầu/kiến trúc hay phần mềm sản phẩm.
-Git lưu lịch sử; chưa cấu hình remote và chưa phát hành release.
+Git lưu lịch sử; origin đã cấu hình tới https://github.com/Thanhnt-64/tcu-platform.git. Chưa đồng bộ remote hoặc phát hành release.
