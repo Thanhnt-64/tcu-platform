@@ -33,5 +33,5 @@ Chưa có requirement/test chính thức thì ghi TBD; không tạo liên kết 
 
 Commit nhỏ có mục đích. User chọn master làm nhánh tích hợp; làm trên nhánh riêng và chỉ merge sau khi user xác nhận đạt. Tên từng nhánh phải cùng thống nhất theo ngữ cảnh, chưa áp dụng prefix cố định. Nhánh P0 đã thống nhất: project-setup. Repo remote ban đầu trống; master được bootstrap bằng commit rỗng để tạo PR. Các commit draft local được giữ trong lịch sử nhánh làm việc.
 Không sửa lịch sử đã chia sẻ. Không push nếu chưa được yêu cầu. Không commit secret/log thô chứa dữ liệu nhạy cảm.
-Cuối phiên: cập nhật status/backlog, journal (kết quả, kiểm tra, giới hạn, next action); ghi commit và tình trạng remote nếu có.
+Cuối phiên: cập nhật status/backlog và [activity log](activity-log.md) (kết quả, quyết định, blocker, kiểm tra/giới hạn, next action). Ghi theo phiên/milestone, mục mới ở đầu; cùng phiên cập nhật mục hiện tại, không thêm mục theo mỗi push. Git/PR giữ chi tiết thay đổi, ADR giữ rationale. Khi log dài, archive các mục cũ theo quý trong docs/project/archive/ và giữ liên kết; chưa tạo archive khi chưa cần.
 ASPICE chỉ là tham chiếu cách làm: yêu cầu, thiết kế, verification, configuration, change/problem management. Chưa có assessment scope.

@@ -1,0 +1,30 @@
+# Activity log
+
+Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
+
+## 2026-11-17 — Khởi tạo dự án và chuẩn bị spec
+
+### Kết quả
+
+- Khởi tạo bộ quản lý P0: charter, workflow, roadmap, status, backlog, risks/questions và hướng dẫn AGENTS.
+- Repo private: Thanhnt-64/tcu-platform. Đã giải quyết quyền truy cập GitHub; master bootstrap rỗng, tài liệu trên project-setup qua [Draft PR #1](https://github.com/Thanhnt-64/tcu-platform/pull/1). Chưa merge.
+- Tạo [business scope](../requirements/business-scope.md), [UC-TEL-001](../requirements/UC-TEL-001.md) và [spec management](spec-management.md). TASK-001/007 Done, TASK-002/003 In review.
+
+### Xác nhận và quyết định
+
+- User đồng ý cách làm theo increment và lưu yêu cầu/thiết kế đã chốt thành spec có lịch sử.
+- User chọn master làm nhánh tích hợp, tên branch thống nhất từng lần; nhánh hiện tại project-setup đã được chấp thuận. Merge cần user xác nhận đạt.
+- BBB và laptop dùng Ubuntu; chỉ xác nhận có BBB, chưa mặc định có modem/GNSS/CAN transceiver. Version/kernel và khả năng driver chưa kiểm chứng.
+- Mọi diagram dùng PlantUML .puml; đã chuyển overview và sequence. Kiến trúc và danh sách service/process vẫn Proposed.
+- User chấp thuận dùng activity-log chung thay journal file cho mỗi lần cập nhật. Năm journal khởi tạo được tổng hợp tại đây; bản đầy đủ còn trong Git history trước commit chuyển đổi.
+
+### Kiểm tra và giới hạn
+
+Các lần kiểm tra tài liệu đã đạt diff --check và relative link checks. Báo cáo khởi tạo: [P0 check](../verification/p0-check.md).
+Hai PlantUML source đã kiểm tra start/end; chưa render/validate bằng PlantUML engine. Chưa có code sản phẩm, test phần cứng, baseline hoặc ASPICE assessment.
+
+### Còn mở / bàn giao
+
+- Review signal set, consumer và kết nối của UC-TEL-001; chưa coi đề xuất speed/ignition/fuel, MQTT CLI hoặc Ethernet là Accepted.
+- Bổ sung Ubuntu version/kernel, môi trường debug, capacity; xử lý [questions](questions.md).
+- Hoàn thiện feasibility/quality targets trước implementation. P0 chưa đóng; tiếp tục review trong PR #1.

@@ -11,7 +11,7 @@
 - Không tự thay driver, pinmux, nguồn điện hay firmware thiết bị thật khi chưa rõ setup và tác động.
 - Cập nhật tài liệu cùng thay đổi implementation. Dùng ID ổn định và relative Markdown links.
 - Task Done cần evidence và review status; không tự ghi user đã review.
-- Journal ghi append theo phiên; ADR cũ giữ lại và đánh dấu superseded khi thay thế.
+- Ghi docs/project/activity-log.md theo phiên/milestone, mục mới ở đầu; không tạo journal/mục cho từng push. Cập nhật mục đang làm nếu cùng phiên. Khi dài, archive theo quý và giữ link. ADR cũ giữ lại, đánh dấu superseded khi thay thế.
 - Git commit cục bộ theo thay đổi có ý nghĩa; không tự push/publish. Không đặt Git identity giả cho user.
 - Tham chiếu tinh thần ASPICE, không tuyên bố compliance hay capability level.
 - Mọi diagram dùng PlantUML source .puml; không dùng Mermaid. Link source từ spec, tránh code trùng.

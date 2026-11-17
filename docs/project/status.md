@@ -8,7 +8,7 @@ Cập nhật: 2026-11-17 (Asia/Saigon).
 - Repo: local tại /workspace/tcu-platform; origin = https://github.com/Thanhnt-64/tcu-platform.git. Nhánh làm việc: project-setup; nhánh tích hợp: master.
 - GitHub access đã xác minh: private repo, có quyền push. Repo ban đầu trống; master chỉ được khởi tạo bằng commit rỗng, tài liệu đã bàn giao qua Draft PR #1, chưa merge.
 - User đã chấp thuận tên nhánh project-setup. Chỉ merge sau review và xác nhận đạt.
-- Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, journal.
+- Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, [activity log](activity-log.md) tổng hợp.
 - Chưa chốt: hardware inventory/Ubuntu version/kernel, thời gian học, phạm vi increment đầu, process boundary và quality targets.
 - Đã bổ sung: business scope, UC-TEL-001 và quy tắc lưu spec; user đồng ý cách làm, kiến trúc chưa chốt.
 - Bị chặn: kiểm chứng phần cứng cần thông tin và thao tác thực tế từ user.
