@@ -10,13 +10,13 @@ Cập nhật: 2026-11-17 (Asia/Saigon).
 - User đã chấp thuận tên nhánh project-setup. Chỉ merge sau review và xác nhận đạt.
 - Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, [activity log](activity-log.md) tổng hợp.
 - Đã xác nhận mọi external signal/data giả lập; luồng telemetry, signal contract và startup/readiness được review trong chat. Xem [discussion record](../requirements/discussion-record.md).
-- Chưa chốt: Ubuntu version/kernel, capacity, connectivity/job recovery, process boundary và quality targets.
+- Chưa chốt: Ubuntu version/kernel, capacity, diagnostic protocol details, process boundary và quality targets.
 - Đã bổ sung: business scope, UC-TEL-001 và quy tắc lưu spec; user đồng ý cách làm, kiến trúc chưa chốt.
 - Bị chặn: kiểm chứng phần cứng cần thông tin và thao tác thực tế từ user.
 
 ## Tiếp theo
 
-1. Tiếp tục elicitation Connectivity và Diagnostic job; phân loại agreement theo [ASPICE mapping](aspice-mapping.md).
+1. Connectivity và Diagnostic đã được user review; tiếp tục elicitation Positioning/NTRIP và System Management; phân loại agreement theo [ASPICE mapping](aspice-mapping.md).
 2. User bổ sung Ubuntu version/kernel/môi trường, capacity; review phần còn mở P0.
 3. TASK-004/005: feasibility và quality targets trước implementation.
 

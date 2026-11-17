@@ -38,3 +38,33 @@ Các nhóm nghiệp vụ tổng thể tiếp tục làm rõ trước khi đi sâ
 ## Cách lưu thay đổi
 
 User cho phép tạo/sửa commit local trong lúc thảo luận. Khi chốt SYS.1 theo phạm vi đã review, tổng hợp commit chưa push rồi mới push theo xác nhận. Không amend/rewrite commit đã chia sẻ; chưa merge master.
+
+## Agreement bổ sung — Connectivity và Diagnostic
+
+User yêu cầu phân biệt tài liệu SYS.1/2/3 trước khi push, giữ toàn bộ nội dung thảo luận và truy vết. Phân loại chi tiết chưa thực hiện đầy đủ; đây là record trung gian.
+
+### Connectivity — nhu cầu stakeholder đã đồng ý
+
+Ưu tiên Wi-Fi, fallback cellular, quay lại khi ổn định; policy cấu hình được. Không có mạng vẫn thu thập local, tự phục hồi; phân biệt lỗi broker/caster với lỗi network, cho phép app reconnect. Có fault injection. Bắt buộc đổi route/interface thực sự trong Linux để tác động kết nối app; không chỉ đổi nhãn giả lập. Phương án virtual interface/namespace/routing còn mở cho SYS.2/3. Không đòi modem thật.
+
+### Diagnostic — nhu cầu và constraint đã đồng ý
+
+Cloud và CLI nội bộ dùng chung quy tắc nghiệp vụ; chọn ECU đích và mở rộng nhiều ECU. Job có identity/status/deadline; tránh thực thi lại request trùng. Job đã nhận tiếp tục theo điều kiện local khi mất cloud, lưu kết quả để gửi lại. ECU không phản hồi/lỗi phải kết thúc hữu hạn, không treo chức năng khác. Điều phối tránh xung đột session cùng ECU; ECU độc lập có thể đồng thời theo budget. Shutdown từ chối job mới, xử lý job đang chạy theo policy. Có fault injection và phân quyền đọc/thay đổi.
+
+TCU restart: job đang chạy được đánh dấu interrupted, không tự chạy lại; user tạo job mới khi cần. Kết quả đã lưu bền vững phục hồi được. Job bị gián đoạn không khẳng định ECU chưa thực hiện thao tác. Roadmap bao phủ CAN/ISO-TP và DoIP; chi tiết sequencing cần SYS.2/3.
+
+### Diagnostic protocol scope do user chỉ định
+
+Danh sách dưới là constraint đầu vào cho SYS.2, không thay thế đặc tả protocol chi tiết:
+
+| SID | Service / phạm vi |
+|---|---|
+| 0x22 | ReadDataByIdentifier |
+| 0x19 | ReadDTCInformation |
+| 0x11 | ECUReset — ECU giả lập, không reboot BBB |
+| 0x10 | DiagnosticSessionControl — default và extended session |
+| 0x3E | TesterPresent |
+| 0x2C | DynamicallyDefineDataIdentifier |
+| 0x27 | SecurityAccess |
+
+Danh sách này thay phạm vi đề xuất trước (0x14 clear DTC và 0x31 self-test routine); hai service đó không thuộc phạm vi hiện tại. Subfunction, DID/DTC catalog, dynamic DID rules, reset behavior, security levels/seed-key test algorithm, session/security matrix, NRC và timer chưa chốt. Không suy diễn 0x2C là routine control.

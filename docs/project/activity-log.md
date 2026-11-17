@@ -27,8 +27,12 @@ Hai PlantUML source đã kiểm tra start/end; chưa render/validate bằng Plan
 
 User xác nhận toàn bộ external data giả lập, signal contract và startup/readiness/dependency. Tổng hợp vào [discussion record](../requirements/discussion-record.md); chưa baseline toàn bộ. Thêm mapping SYS.1/2/3 để không đánh đồng thảo luận kiến trúc với elicitation. User cho phép commit/amend local, chỉ push sau khi chốt; không sửa lịch sử đã chia sẻ.
 
+### Agreement bổ sung
+
+Connectivity đã đồng ý, bắt buộc mô phỏng đổi route/interface Linux thật. Diagnostic job policy đã đồng ý, gồm interrupted sau restart và không tự chạy lại. User chọn UDS 0x22/0x19/0x11/0x10(default, extended)/0x3E/0x2C/0x27, thay phạm vi clear DTC/self-test đề xuất trước. Chi tiết lưu tại discussion record; phân loại SYS.1/2/3 trước push. Tiếp tục local, chưa push.
+
 ### Còn mở / bàn giao
 
-- Signal set đã đồng ý; consumer CLI/Ethernet và policy publish còn mở. Tiếp tục Connectivity và diagnostic job recovery.
+- Signal set đã đồng ý; consumer CLI/Ethernet và policy publish còn mở. Tiếp tục Positioning/NTRIP và System Management; diagnostic details dành SYS.2/3.
 - Bổ sung Ubuntu version/kernel, môi trường debug, capacity; xử lý [questions](questions.md).
 - Hoàn thiện feasibility/quality targets trước implementation. P0 chưa đóng; tiếp tục review trong PR #1.
