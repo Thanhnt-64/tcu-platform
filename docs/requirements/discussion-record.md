@@ -68,3 +68,7 @@ Danh sách dưới là constraint đầu vào cho SYS.2, không thay thế đặ
 | 0x27 | SecurityAccess |
 
 Danh sách này thay phạm vi đề xuất trước (0x14 clear DTC và 0x31 self-test routine); hai service đó không thuộc phạm vi hiện tại. Subfunction, DID/DTC catalog, dynamic DID rules, reset behavior, security levels/seed-key test algorithm, session/security matrix, NRC và timer chưa chốt. Không suy diễn 0x2C là routine control.
+
+## Tổng hợp mới
+
+Xem [SYS.1](../sys1/stakeholder-requirements.md), [SYS.2](../sys2/requirements-inputs.md), [SYS.3](../sys3/architecture-inputs.md). User đã đồng ý Positioning/NTRIP, System Management (CLI trước, chưa OTA), Cloud có offline store-and-forward và SOME/IP client/server. Record này giữ provenance; tài liệu tổng hợp chưa baseline.

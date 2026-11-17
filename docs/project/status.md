@@ -16,7 +16,7 @@ Cập nhật: 2026-11-17 (Asia/Saigon).
 
 ## Tiếp theo
 
-1. Connectivity và Diagnostic đã được user review; tiếp tục elicitation Positioning/NTRIP và System Management; phân loại agreement theo [ASPICE mapping](aspice-mapping.md).
+1. Review bản [SYS.1 tổng hợp](../sys1/stakeholder-requirements.md), open points và phạm vi; chưa tự đóng/baseline.
 2. User bổ sung Ubuntu version/kernel/môi trường, capacity; review phần còn mở P0.
 3. TASK-004/005: feasibility và quality targets trước implementation.
 
@@ -25,3 +25,5 @@ Nguồn công việc: [backlog](backlog.md). Câu hỏi: [questions](questions.m
 - Xác nhận mới: BBB và laptop dùng Ubuntu; mọi diagram dùng PlantUML source .puml. Đã chuyển hai diagram hiện có; chưa xác minh driver/kernel thực tế.
 
 - Nhịp Git mới: cập nhật/commit local, chưa push các thay đổi mới; chờ chốt nội dung SYS.1. Các bản spec trên GitHub cũ hơn local.
+
+- Đã thảo luận/đồng ý các nhóm nghiệp vụ SYS.1; bản tổng hợp toàn văn còn chờ review. Tài liệu tách SYS.1/SYS.2/SYS.3; chỉ commit local, chưa push.

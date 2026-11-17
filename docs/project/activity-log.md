@@ -31,8 +31,12 @@ User xác nhận toàn bộ external data giả lập, signal contract và start
 
 Connectivity đã đồng ý, bắt buộc mô phỏng đổi route/interface Linux thật. Diagnostic job policy đã đồng ý, gồm interrupted sau restart và không tự chạy lại. User chọn UDS 0x22/0x19/0x11/0x10(default, extended)/0x3E/0x2C/0x27, thay phạm vi clear DTC/self-test đề xuất trước. Chi tiết lưu tại discussion record; phân loại SYS.1/2/3 trước push. Tiếp tục local, chưa push.
 
+### Tổng hợp SYS.1
+
+User đồng ý Positioning/NTRIP, System Management, Cloud store-and-forward và SOME/IP client/server. Tạo bộ docs/sys1, docs/sys2, docs/sys3 có liên kết/truy vết ban đầu; giữ tài liệu cũ làm provenance. Bản tổng hợp chờ review toàn văn, chưa baseline, push hay merge.
+
 ### Còn mở / bàn giao
 
-- Signal set đã đồng ý; consumer CLI/Ethernet và policy publish còn mở. Tiếp tục Positioning/NTRIP và System Management; diagnostic details dành SYS.2/3.
+- Signal set đã đồng ý; consumer CLI/Ethernet và policy publish còn mở. Review SYS.1 tổng hợp và open points; protocol details dành SYS.2/3.
 - Bổ sung Ubuntu version/kernel, môi trường debug, capacity; xử lý [questions](questions.md).
 - Hoàn thiện feasibility/quality targets trước implementation. P0 chưa đóng; tiếp tục review trong PR #1.

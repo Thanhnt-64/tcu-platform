@@ -71,3 +71,7 @@ PlantUML source: [diagram](../architecture/diagrams/UC-TEL-001-sequence.puml).
 2. Cách hiển thị ban đầu: MQTT CLI consumer đủ hay cần dashboard ngay?
 3. Chấp nhận Ethernet đang có cho demo đầu, để Wi-Fi/cellular sau khi có thiết bị?
 4. Laptop/BBB đều Ubuntu (user xác nhận); version/kernel, rate, latency và buffer/drop policy còn mở.
+
+## Scope update sau review tổng thể
+
+User đồng ý toàn dự án có offline store-and-forward theo [SYS.1](../sys1/stakeholder-requirements.md) STK-009. Đoạn loại trừ durable queue ở đầu tài liệu chỉ là phạm vi draft increment đầu, không loại trừ khỏi sản phẩm; increment allocation chưa chốt. Đây là input SYS.2, chưa baseline.

@@ -1,4 +1,4 @@
-# Business scope — draft v0.1
+# Business scope — historical draft v0.1
 
 Status: Proposed. Author: Assistant. Source: hội thoại khởi tạo và review P0 ngày 2026-11-17. User chưa review chi tiết tài liệu này.
 
@@ -31,3 +31,5 @@ Chưa chốt tín hiệu, tần suất, payload, phiên bản MQTT, QoS, buffer 
 CAN vật lý cần transceiver; vcan chỉ local trên một kernel, không tự nối laptop và BBB. Mô phỏng nguồn có thể chạy cùng host với SocketCAN hoặc dùng test adapter qua network, phải ghi rõ chế độ.
 
 Chi tiết để review: [UC-TEL-001](UC-TEL-001.md).
+
+Phạm vi mới nhất được tổng hợp để review tại [SYS.1](../sys1/stakeholder-requirements.md); bảng outline ở đây là bước khởi tạo, không phải trạng thái elicitation hiện tại.

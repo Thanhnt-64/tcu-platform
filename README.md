@@ -2,6 +2,12 @@
 
 Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone Black.
 
+## Tài liệu theo process
+
+- [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.
+- [SYS.2 — Requirements inputs](docs/sys2/requirements-inputs.md): chi tiết đã bàn và việc cần phân tích.
+- [SYS.3 — Architecture inputs](docs/sys3/architecture-inputs.md): phương án thiết kế chưa baseline.
+
 ## Bắt đầu mỗi phiên
 
 1. Đọc [status](docs/project/status.md).

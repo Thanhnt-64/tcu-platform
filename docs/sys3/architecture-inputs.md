@@ -1,0 +1,15 @@
+# SYS.3 — Architecture inputs
+
+Status: Candidate design, chưa baseline SYS.3.
+
+Nguồn: [overview](../architecture/overview.md), [discussion record](../requirements/discussion-record.md), [SYS.1](../sys1/stakeholder-requirements.md).
+
+- Hướng ba tầng Hardware-facing → Platform/Core → Application đã thống nhất; external I/O được giả lập.
+- 15 candidate services chưa phải 15 process cam kết. Phân rã theo ownership, lifecycle, isolation và resource cost.
+- Lifecycle Coordinator quản lý system mode/điều phối; systemd quản lý process. Chưa quyết định process riêng.
+- Connectivity quản lý policy/route, không proxy tất cả packet; app sở hữu MQTT/NTRIP session.
+- System Management là nhóm capability. Configuration/Health có thể service; logging/journald, time Linux, storage library và test harness là phương án, chưa chốt.
+- CAN mapping/DBC, socket ownership, transport boundary, IPC schema và security allocation còn mở.
+- Mọi diagram dùng PlantUML source .puml; diagrams hiện tại vẫn Proposed.
+
+Không dùng candidate architecture làm lý do thay đổi stakeholder requirement mà không review impact. Thiết kế chi tiết sau phân tích SYS.2 và feasibility.
