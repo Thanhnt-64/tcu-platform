@@ -13,3 +13,5 @@ Nguồn: [overview](../architecture/overview.md), [discussion record](../require
 - Mọi diagram dùng PlantUML source .puml; diagrams hiện tại vẫn Proposed.
 
 Không dùng candidate architecture làm lý do thay đổi stakeholder requirement mà không review impact. Thiết kế chi tiết sau phân tích SYS.2 và feasibility.
+
+Clarification 2026-11-18: CAN và SOME/IP độc lập, không yêu cầu hợp nhất signal. Ignition/config event là hướng đề xuất, phản ứng từng business phân tích sau. Không bắt buộc source power hold-up, reset side effects trong ECU simulator hoặc common queue policy.

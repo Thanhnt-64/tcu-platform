@@ -1,6 +1,6 @@
-# SYS.2 — Vehicle Data working specification v0.2
+# SYS.2 — Vehicle Data working specification v0.3
 
-Source: SYS.1 STK-002/STK-020. User đồng ý quality revision trong chat ngày 2026-11-18. Chưa baseline SYS.2; chưa có product test evidence. Phần notification chi tiết đang thảo luận, không mặc định Accepted.
+Source: SYS.1 STK-002/STK-020. User đồng ý quality revision trong chat ngày 2026-11-18. Chưa baseline SYS.2; chưa có product test evidence. User đã đồng ý notification/latest-state/slow-consumer principles ngày 2026-11-18; timing/resource budgets chưa chốt.
 
 ## Signal catalog — agreement giữ nguyên
 
@@ -28,9 +28,23 @@ Wire mapping, encoding, timestamp nguồn và replay dữ liệu cũ còn mở.
 | SYS-VD-010 | Consumer latest-state lấy lại được trạng thái hiện tại sau connect/reconnect và nhận biết stream interruption | Connect/reconnect và update đồng thời |
 
 FRESH mô tả tuổi tiếp nhận, không bảo đảm phù hợp cho mọi quyết định nghiệp vụ. Last input có thể VALID nhưng value đã STALE nếu không có input mới. Frame không nhận diện được signal không được tùy ý thay status signal khác.
-Consumer latest-state không yêu cầu giao đủ mọi sample. Semantics nguồn, định dạng timestamp, precision age, timing budget, restart/source generation và notification contract chi tiết còn mở.
+Consumer latest-state không yêu cầu giao đủ mọi sample. Semantics nguồn, định dạng timestamp, precision age, timing budget, restart/source generation và notification timing/resource budgets còn mở.
 
 ## Change record
 
 v0.1 quality gộp UNAVAILABLE/VALID/INVALID/STALE đã được user đồng ý trước đây. v0.2 thay bằng value_status + last_input_status sau review AI và user chấp thuận. Không tiếp tục dùng bảng chuyển quality gộp như contract hiện hành.
 Các ID SYS-VD-001..015 từng nêu trong chat là draft trước baseline; bảng trên là revision mới, ID đã diễn đạt lại. Khi baseline phải chốt ID/traceability, không suy diễn ID chat là contract bất biến.
+
+## Notification contract — agreement 2026-11-18
+
+| ID | Hành vi | Verification scenario dự kiến |
+|---|---|---|
+| SYS-VD-011 | Thay đổi value, value_status hoặc last_input_status thuộc phạm vi thông báo latest-state; không yêu cầu giao mọi sample hoặc mọi trạng thái trung gian | Repeated speed=60 không mặc định một notification cho mỗi sample; thay quality quan sát được |
+| SYS-VD-012 | receive_age_ms tăng không tạo event liên tục; khi đọc tính tuổi theo snapshot time. Freshness tiếp tục được làm mới bởi input hợp lệ dù value không đổi | Value không đổi nhưng input tiếp tục; sau đó dừng input dẫn đến STALE |
+| SYS-VD-013 | Initial/reconnect sync không để consumer giữ snapshot lỗi thời vô hạn vì update xảy ra giữa đọc và bắt đầu notification | OFF→ON tại ranh giới sync/subscribe, consumer lấy được current state |
+| SYS-VD-014 | Consumer chậm không chặn ingest hoặc consumer khác; tài nguyên phục vụ consumer hữu hạn | Pause một consumer, ingest và consumer khác tiếp tục trong budget TBD |
+| SYS-VD-015 | Khi không bảo đảm continuity, consumer nhận biết cần resync và lấy lại latest state; backlog không được trình bày như current state | Consumer chậm/reconnect/gap rồi resync |
+
+Event history cần giữ đủ (ví dụ mọi ignition transition) là nhu cầu riêng; không dựa vào latest-state notification. Cơ chế snapshot/subscribe, gap detection, buffer và transport chưa chọn. Deadline sync, notification, interruption detection và consumer quotas phải chốt trước baseline/acceptance test.
+
+Revision v0.3 bổ sung notification đã được user chốt; không thay scope sang lossless stream.

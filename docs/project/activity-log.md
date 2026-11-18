@@ -4,7 +4,7 @@ Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không t�
 
 ## 2026-11-18 — SYS.2 Vehicle Data review
 
-User yêu cầu agent thứ hai phản biện để học business. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. Tiếp tục notification/slow consumer; chưa chốt cơ chế IPC. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.
+User yêu cầu agent thứ hai phản biện để học business. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. User đã chốt notification/slow-consumer principles; lưu SYS-VD-011..015, chưa chốt cơ chế IPC hoặc budgets. SYS.1 v0.2 được đồng bộ các clarification scope, không chỉ ghi ở SYS.2 inputs. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.
 
 ## 2026-11-17 — Khởi tạo dự án và chuẩn bị spec
 

@@ -16,7 +16,7 @@ Cập nhật: 2026-11-18 (Asia/Saigon).
 
 ## Tiếp theo
 
-1. Theo user chuyển trọng tâm SYS.2: [Vehicle Data](../sys2/vehicle-data.md), quality revision đã đồng ý, notification/reconnect đang review.
+1. Theo user chuyển trọng tâm SYS.2: [Vehicle Data](../sys2/vehicle-data.md), quality và notification/reconnect/slow-consumer principles đã đồng ý; còn timing/resource budgets.
 2. User bổ sung Ubuntu version/kernel/môi trường, capacity; review phần còn mở P0.
 3. TASK-004/005: feasibility và quality targets trước implementation.
 
@@ -29,3 +29,5 @@ Nguồn công việc: [backlog](backlog.md). Câu hỏi: [questions](questions.m
 - Đã thảo luận/đồng ý các nhóm nghiệp vụ SYS.1; bản tổng hợp toàn văn còn chờ review. Tài liệu tách SYS.1/SYS.2/SYS.3; chỉ commit local, chưa push.
 
 - User cho phép thêm agent reviewer để thảo luận và học business. Chỉ là review AI, không independent industry validation. Giữ local, chưa push.
+
+- SYS.1 v0.2 đã đồng bộ clarification mới nhất: power loss, queue theo business, 0x11 response-only, CAN/SOME-IP độc lập, caster ngoài và phản ứng ignition/config. Chưa push/baseline.
