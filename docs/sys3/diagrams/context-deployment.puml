@@ -1,43 +1,64 @@
 @startuml context-deployment
-title Proposed SYS.3 deployment - simulation boundary
+title Proposed SYS.3 deployment - independent business processes
 skinparam componentStyle rectangle
 node "Laptop / Ubuntu\nExternal test equipment" {
- component "Test harness / CLI / consumer" as CLI
- component "MQTT broker + backend fixture" as MQTT
- component "SOME/IP ECU + client simulator" as SIP
+ component "Harness / CLI / consumer" as CLI
+ component "MQTT broker + backend fixture" as BROKER
+ component "SOME/IP ECU + consumer simulator" as SIP
  component "DoIP ECU response simulator" as DOIP
- component "Scenario control" as CTRL
 }
 node "BBB / Ubuntu" {
- node "TCU Linux runtime / tcu-ns" as TCU {
-  component "TCU software capabilities\n7 candidate processes" as APPS
+ node "TCU runtime / tcu-ns\nEvery named business service/app is a process" as TCU {
+  package "Platform processes" {
+   component "power-service" as POWER
+   component "lifecycle-service" as LIFE
+   component "configuration-service" as CFG
+   component "health-service" as HEALTH
+   component "connectivity-service" as NET
+   component "vehicle-data-service" as VD
+   component "positioning-service" as POS
+   component "diagnostic-service" as DIAG
+   component "remote-diagnostic-service" as JOB
+  }
+  package "Application processes" {
+   component "telemetry-app" as TEL
+   component "cloud-mqtt-app" as MQTT
+   component "ntrip-app" as NTRIP
+   component "someip-app" as SOMEIP
+  }
   interface "wifi-sim0" as WIFI
   interface "cell-sim0" as CELL
-  interface "vehicle0" as VEHICLE
-  APPS -- WIFI
-  APPS -- CELL
-  APPS -- VEHICLE
+  interface "vehicle0\nfixed in-vehicle route" as VEH
+  NET --> WIFI : Route control
+  NET --> CELL : Route control
+  MQTT -- WIFI
+  MQTT -- CELL
+  NTRIP -- WIFI
+  NTRIP -- CELL
+  SOMEIP -- VEH
+  DIAG -- VEH : DoIP
  }
- component "External test equipment\nCAN source + ISO-TP responder\nvcan0 / same kernel" as CAN
- component "External test equipment\nGNSS generator + receiver sink" as GNSS
- node "wifi-gw / cell-gw\nnamespace forwarding" as GW
+ component "CAN input / ISO-TP responder\nExternal fixture, same Linux kernel" as CAN
+ component "GNSS generator / correction sink\nPTY or explicit test endpoints" as GNSS
+ component "Ignition / power source simulator" as PWR
+ node "wifi-gw / cell-gw\nLinux namespaces + forwarding" as GW
  WIFI -- GW
  CELL -- GW
- CAN -- APPS : SocketCAN / ISO-TP
- GNSS -- APPS : PTY / explicit test adapter
+ CAN -- VD : SocketCAN raw
+ CAN -- DIAG : ISO-TP
+ GNSS -- POS
+ PWR -- POWER
 }
-cloud "External test caster" as CASTER
-GW -- MQTT : host uplink
-GW -- CASTER : host uplink
-CLI -- APPS : management / observation
-SIP -- VEHICLE : fixed vehicle path
-SIP ..> APPS : SOME/IP + SD
-DOIP -- VEHICLE : fixed vehicle path
-DOIP ..> APPS : DoIP / UDS
-CTRL ..> CAN
-CTRL ..> GNSS
+cloud "External NTRIP test caster" as CASTER
+GW -- BROKER : Existing host uplink
+GW -- CASTER : Existing host uplink
+CLI -- TCU : Authenticated management / observation
+SIP -- VEH : SOME/IP + SD
+DOIP -- VEH : DoIP / UDS
 note bottom of TCU
-Real Linux route/interface changes required.
-Labels do not imply real radio modem hardware.
+13 proposed processes: 9 platform business services + 4 applications.
+Adapters, libraries and privilege helpers are not extra business services.
+Only connectivity-service controls external routes.
+No real modem / Wi-Fi radio / GNSS receiver is required.
 end note
 @enduml

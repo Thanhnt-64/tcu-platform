@@ -1,25 +1,29 @@
 @startuml network-failover
-title Proposed route failover and application recovery
+title Proposed real Linux path switch and independent app recovery
 participant "Fault harness" as TEST
-participant "Linux interfaces / routes" as OS
-participant "Connectivity capability" as NET
-participant "MQTT / NTRIP app" as APP
-participant "Remote fixture / caster" as REMOTE
-TEST -> OS : Down / loss on wifi-sim0
-NET -> OS : Probe two independent targets
-OS --> NET : Selected path unavailable
-NET -> NET : Apply policy after 3 failures
-NET -> OS : Select cell-sim0 route
-OS --> NET : Effective route confirmed
-NET -> APP : New path generation + reason
-APP -> APP : Close / recreate affected session
-APP -> REMOTE : Reconnect via selected Linux path
-REMOTE --> APP : Application protocol response
-TEST -> OS : Capture routes + both veth counters / packets
+participant "Linux netdev / routes\nIsolated TCU runtime" as OS
+participant "connectivity-service\nSole path-policy owner" as NET
+participant "cloud-mqtt-app / ntrip-app\nSeparate session owners" as APP
+participant "Broker fixture / external caster" as REMOTE
+TEST -> OS : Down wifi-sim0 or inject path loss
+NET -> OS : Probe two configured fixture targets
+OS --> NET : Path probe failures / observed link-down
+NET -> NET : 3 failed rounds for probe loss; link-down immediate
+NET -> OS : Select cell-sim0 route; preserve vehicle / management routes
+OS --> NET : Effective route confirmed, target <= 2s after selection
+NET -> APP : Path generation + reason, <= 500ms after effective route
+APP -> APP : Close / recreate affected protocol session
+APP -> REMOTE : Reconnect over selected Linux path
+REMOTE --> APP : Protocol handshake / response
+TEST -> OS : Record route lookup + interface packet counters / capture
 note over TEST, REMOTE
-Evidence must demonstrate actual packet path change.
-Broker-only failure does not prove path unavailable.
-TCP sessions may survive some route changes;
-application session recreation is explicit behavior.
+Evidence must prove actual packet path change.
+App reconnect budget is separate from routing budget.
+Broker/caster-only failure does not prove path unavailable.
+Linux does not guarantee existing TCP changes source interface.
 end note
+TEST -> OS : Restore Wi-Fi
+NET -> OS : Verify 30 seconds continuously reachable
+NET -> OS : Switch back according to configured preference
+NET -> APP : New effective path generation
 @enduml

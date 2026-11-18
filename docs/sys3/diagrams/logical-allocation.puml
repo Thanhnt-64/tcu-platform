@@ -1,46 +1,58 @@
 @startuml logical-allocation
-title Proposed SYS.3 logical allocation - not a finalized SWE.2 process diagram
+title Proposed SYS.3 logical layers - reusable platform and separate apps
 skinparam componentStyle rectangle
-package "Application capabilities" {
- component "Cloud telemetry / commands\nMQTT sessions" as CLOUD
- component "NTRIP client" as NTRIP
- component "UDS client workflows" as UDS
- component "SOME/IP methods / events / SD" as SIP
+package "Application - independent processes" {
+ component "telemetry-app\nCadence / snapshot / telemetry-event outbox" as TEL
+ component "cloud-mqtt-app\nMQTT/TLS transport + command ingress" as MQTT
+ component "ntrip-app\nCaster / mountpoint / session / RTCM stream" as NTRIP
+ component "someip-app\nIndependent methods / events / discovery" as SIP
 }
-package "Platform / Core" {
- component "Vehicle state / quality" as VD
- component "Position state" as POS
- component "Diagnostic jobs / results" as JOB
- component "Connectivity policy / routing" as NET
- component "Lifecycle / config / health" as SYS
- component "Bounded persistence / clock / logging\nLibraries and OS facilities" as COMMON
+package "Reusable Platform - each business service is one process" {
+ component "power-service\nPower / ignition context" as POWER
+ component "lifecycle-service\nMode / software-stop coordination" as LIFE
+ component "configuration-service\nDesired / persisted / applied revisions" as CFG
+ component "health-service\nStatus aggregation" as HEALTH
+ component "connectivity-service\nPath policy / route ownership" as NET
+ component "vehicle-data-service\nCAN signal state / quality" as VD
+ component "positioning-service\nFix / GGA / correction sink API" as POS
+ component "diagnostic-service\nUDS sessions / transport execution" as DIAG
+ component "remote-diagnostic-service\nAdmission / durable jobs / results / ack" as JOB
 }
-package "Hardware-facing adapters" {
- component "CAN raw / ISO-TP" as CAN
- component "GNSS input / correction sink" as GNSS
+package "Drivers / adapters / simulation boundary" {
+ component "SocketCAN raw / ISO-TP / DoIP adapters" as CAN
+ component "GNSS input / correction output adapters" as GNSS
  component "Linux netdev / routes" as LINUX
- component "Ignition / power test input" as POWER
+ component "Power / ignition simulation input" as INPUT
 }
-CLOUD --> VD
-CLOUD --> JOB
-CLOUD --> POS
-CLOUD --> NET : availability / generation
-NTRIP --> POS
+TEL --> VD : Current state / observation
+TEL --> POS : Current fix
+TEL --> MQTT : Publish / broker-handoff status
+MQTT --> JOB : Command + authorization / result ack
+JOB --> DIAG : Execute operation / result
+MQTT --> JOB : ObserveJob / GetPendingResults
+VD --> POWER : Read-only ignition projection
+NTRIP --> POS : Fix / GGA + correction output
+MQTT --> NET : Path availability / generation
 NTRIP --> NET
-UDS --> JOB
-JOB --> CAN
-JOB --> COMMON
-VD --> CAN
-POS --> GNSS
-NTRIP --> GNSS : correction output
+POWER --> INPUT
+LIFE --> POWER : Context
 NET --> LINUX
-SYS --> POWER
-SYS ..> CLOUD : config / lifecycle context
-SYS ..> NTRIP
-SYS ..> UDS
-SYS ..> SIP
+VD --> CAN : Raw CAN
+DIAG --> CAN : ISO-TP / DoIP
+POS --> GNSS
+CFG ..> TEL : Owner config API
+CFG ..> NTRIP
+CFG ..> DIAG
+HEALTH ..> LIFE : Aggregate status
 note right of SIP
-Independent from CAN state.
+Independent from CAN vehicle state.
 No mandatory signal fusion.
+Configuration and lifecycle apply via its own API.
+end note
+note bottom of LIFE
+All business processes expose their own config,
+lifecycle and health endpoints; selected arrows shown.
+Shared libraries / journald / clocks / systemd are infrastructure,
+not a single platform process hiding multiple business services.
 end note
 @enduml

@@ -6,7 +6,8 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 
 - [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.
 - [SYS.2 — System requirements](docs/sys2/README.md): Vehicle Data, Platform và Applications; source inputs vẫn giữ để truy vết.
-- [SYS.3 — System architecture](docs/sys3/system-architecture.md): allocation, interfaces, deployment và PlantUML; process view là candidate SWE.2.
+- [SYS.3 — System architecture](docs/sys3/system-architecture.md) và [service catalog](docs/sys3/service-catalog.md): reusable platform, mỗi business service một process; app tách riêng.
+- [Bàn giao SWE.1](docs/project/next-session.md): điểm bắt đầu phiên tiếp theo.
 
 Đọc [tóm tắt thảo luận thiết kế](docs/project/design-discussion.md) để học các đánh đổi trước khi đi vào từng requirement.
 

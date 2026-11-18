@@ -8,6 +8,10 @@ User yêu cầu agent thứ hai phản biện để học business, sau đó ủ
 
 Kết quả ủy quyền: chia platform/app/architecture agents và reviewer; root tích hợp Vehicle Data, traceability, verification plan và checker. 117 system requirements, 6 SYS.3 diagrams. Giải quyết các điểm lệch VIN fixture, diagram/link, acknowledgement, config owner policy và topology route/probe isolation. Chỉ local; chưa push/merge. Review cuối sửa observed-only ignition events, NO_FIX/GGA và duplicate SecurityAccess oracle. Structural check đạt 66 links/117 IDs; PlantUML syntax check đạt 8 source. Product verification đều NOT RUN.
 
+Cập nhật direction sau review user: reusable business platform, mỗi platform service một process, apps riêng, simulated adaptation ở dưới. Sửa SYS.3/catalog và sáu diagram với agents; tách Diagnostic execution/RemoteDiag job, Positioning/NTRIP, Power/Lifecycle/Config/Health. Proposal7 process superseded; allocation mới13 total (9 platform+4 app), APIs/bindings chưa baseline. ADR-001 và next-session chuẩn bị SWE.1. Đợt này một commit local, không amend commit c258536 đã push.
+
+SYS.3 revision theo direction user: reusable business platform, mỗi service một process; 9 platform +4 app candidates. Viết service catalog (API/event, deps, ownership, recovery, requirement allocation), ADR-001 và handoff SWE.1. Sáu diagram được thay theo phân rã mới. Review sửa platform→MQTT dependency, thống nhất Power authoritative ignition/VehicleData projection, Diagnostic per-ECU lease cho direct/remote callers và correction ingress-age/generation xuyên IPC. Structural check87links/117IDs, PlantUML syntax6 SYS.3 source đạt. Chưa chạy code/BBB, chưa push/merge đợt revision này; một commit local.
+
 ## 2026-11-17 — Khởi tạo dự án và chuẩn bị spec
 
 ### Kết quả

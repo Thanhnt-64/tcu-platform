@@ -6,7 +6,7 @@
 |---|---|---|
 | Sample mới lỗi nhưng value cũ hợp lệ thì INVALID nói về cái gì? | Tách value_status và last_input_status; receive age riêng | Trạng thái phải có đối tượng rõ; freshness không chứng minh an toàn mọi nghiệp vụ |
 | Consumer đọc snapshot rồi subscribe có mất update không? | Contract đồng bộ snapshot+stream không khoảng mù, boot/revision là candidate mechanism | Nhu cầu là current state đúng, không phải cứ có event là đủ |
-| Có bắt buộc 15 process vì đã liệt kê 15 capability? | Candidate 7 process; OS/library giải quyết log/time/persistence primitives | Capability, module và process là ba khái niệm khác nhau; cần đo resource |
+| Chia process theo demo hay theo reusable business platform? | User thay proposal 7 process: mỗi platform business service một process; app tách khỏi business, OS/library vẫn giải quyết primitives | Không tự gộp Power/Config/Health hay Diagnostic/RemoteDiag chỉ để giảm process count; budget cần đo lại |
 | MQTT PUBACK đã đủ xóa diagnostic result chưa? | Không; PUBACK là broker handoff, result chờ application ack hoặc TTL | Delivery assurance phải nói rõ điểm đến; không gọi là exactly-once execution |
 | Đổi route có thực sự làm TCP cũ đổi path không? | Actual virtual dual-WAN topology, source-routed probes; fault old path và bắt packet, app reconnect | Route label hay app log không đủ chứng minh failover |
 | Mất caster thì đổi Wi-Fi/cellular? | Endpoint fault khác path fault; route policy dựa probe paths | Phân biệt fault domain tránh ping-pong |

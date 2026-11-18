@@ -1,92 +1,94 @@
-# SYS.3 — TCU system architecture v0.1
+# SYS.3 — TCU system architecture v0.2
 
-Status: **Proposed by agents for review**, 2026-11-18. Không phải baseline hoặc ASPICE assessment. User đã giao các agent hoàn thiện spec/design; các lựa chọn mới dưới đây không được ghi là user đã Accepted.
+Status: **Revised engineering design for review**, 2026-11-18; chưa baseline, chưa kiểm chứng trên BBB, không tuyên bố ASPICE compliance. Revision này thay phương án gom 7 process v0.1. User yêu cầu mỗi business service có process riêng, core tái sử dụng và app protocol tách rõ; thư viện/adapter không mặc định là daemon.
 
-Inputs: [SYS.1](../sys1/stakeholder-requirements.md), [Vehicle Data](../sys2/vehicle-data.md), [platform requirements](../sys2/platform-requirements.md), [application requirements](../sys2/application-requirements.md). Tài liệu này thay vai trò kiến trúc hiện hành của [architecture inputs](architecture-inputs.md); giữ inputs để truy vết.
+Inputs: [SYS.1](../sys1/stakeholder-requirements.md), [Vehicle Data](../sys2/vehicle-data.md), [platform requirements](../sys2/platform-requirements.md), [application requirements](../sys2/application-requirements.md). Catalogue chính: [business services](service-catalog.md). Các yêu cầu SYS.2 giữ nguyên; revision này đổi allocation, không âm thầm đổi behavior, timer hay quotas.
 
-## 1. Boundary và allocation
+## 1. System boundary và hai loại layer
 
-**System of interest:** TCU learning system trên BBB/Ubuntu gồm application software và Linux runtime đã cấu hình. Laptop/Ubuntu cung cấp broker, consumer/CLI, ECU/GNSS generators và test orchestration; các simulator đặt cùng kernel BBB khi protocol đòi điều đó vẫn là external test equipment, không trở thành production capability.
+System of interest là **TCU learning system trên BBB/Ubuntu**, gồm TCU software và Linux runtime được cấu hình. Laptop/Ubuntu cung cấp broker/backend, CLI/test harness, ECU/vehicle/GNSS generators; receiver và source signals đều giả lập. External free caster là dịch vụ ngoài. Simulator đặt cùng BBB kernel để dùng vcan vẫn là external test equipment, không trở thành TCU business service.
 
-Đã được user xác nhận: ba layer; external signal/data giả lập; Linux đổi route/interface thật; CAN và SOME/IP độc lập; ECUReset chỉ response simulation; caster test ngoài; không cắt điện/reboot BBB thật. Agent chọn: deployment/process sơ bộ, IPC profile, topology, quota allocation, recovery protocol. Lựa chọn này có thể thay sau đo và review impact, không làm thay stakeholder need.
+Có hai khái niệm layer khác nhau:
 
-| Element | Allocation / sở hữu | Ngoài trách nhiệm |
+- **Product architecture layers:** adaptation → platform/core → product applications.
+- **OSI/application protocol layer:** UDS, MQTT, NTRIP, SOME/IP đều có semantics tầng application protocol, nhưng không vì thế mọi implementation phải nằm ở product app layer. Diagnostic Service có thể triển khai UDS như một năng lực platform tái sử dụng; Remote Diagnostic Service dùng nó cho workflow. NTRIP App là ứng dụng dùng Positioning Service, không gộp vào positioning.
+
+Đã xác nhận: scope giả lập, route/interface Linux thật, CAN/SOME-IP độc lập, UDS subset và ECUReset response-only, power-loss không cleanup guarantee. Lựa chọn đề xuất: tên service/process, canonical interface operations, event delivery semantics và topology cụ thể dưới đây. Mọi process chuyên biệt cho business service theo hướng user yêu cầu; chi tiết class/thread/library/binding vẫn là SWE.2/SWE.3.
+
+## 2. Functional decomposition
+
+### Adaptation / OS boundary
+
+Modules/adapter contracts: CAN raw signals, ISO-TP, DoIP endpoint, GNSS stream/correction sink, power-source simulator, Linux interface/route observation/control. Linux SocketCAN, UDP/TCP, routing và protocol packets chạy thật. Không mock toàn bộ protocol stack chỉ vì data giả lập. Không cần tự viết modem AT/QMI hoặc Wi-Fi driver khi chưa có thiết bị.
+
+Adapter đặt trong process sở hữu tài nguyên và thay được implementation; privilege helper riêng chỉ khi cần giới hạn quyền. Một helper không tự thành business service mới. Không thêm daemon cho pointer wrapper, logger, serializer, SQLite hay time abstraction.
+
+### Platform / Core — reusable services
+
+Power, Lifecycle, Configuration, Health, Connectivity, Vehicle Data, Positioning, Diagnostic Execution và Remote Diagnostic Workflow. Mỗi service là một process chuyên biệt; API không phụ thuộc MQTT/NTRIP cloud layout.
+
+Remote Diagnostic là business workflow **transport-independent**: CLI, MQTT ingress hoặc caller khác dùng cùng contract; owner job/dedup/result không đổi khi thay cloud protocol. Diagnostic Execution sở hữu UDS session/request timing và ISO-TP/DoIP exchange; không sở hữu durable remote job queue hoặc MQTT connection.
+
+### Product applications
+
+Telemetry App chọn snapshot/events và spool policy; Cloud MQTT App triển khai MQTT/TLS và bridge command/result; NTRIP App triển khai caster session/GGA/RTCM; SOME/IP App consume/expose fixture services riêng, không phụ thuộc CAN Vehicle Data.
+
+Canonical process/API/event catalogue: [service-catalog.md](service-catalog.md). Hiện có **13 dedicated processes (9 platform business services + 4 applications)** trong allocation đề xuất; đây là kết quả các trách nhiệm được chọn, không phải giới hạn cứng. Không cần thêm daemon chỉ để khớp con số 15 ban đầu.
+
+## 3. Service contracts và interaction rules
+
+Canonical contracts **technology-neutral**: operation/event names, typed data meaning, identity, errors, deadlines và ownership. `CommonAPI/Franca` là hướng tham khảo cho IDL/binding, **không phải mandate hoặc dependency đã chọn**. Unix `SOCK_SEQPACKET` + JSON của v0.1 được **mở lại**, không còn là binding mặc định. SWE.2 sẽ chọn binding/encoding và chứng minh tương thích Ubuntu/BBB, không trộn lựa chọn IPC với business API.
+
+Common envelope semantics: major schema version, request/correlation ID khi có, producer instance/boot identity, applied config revision, typed result/error. Version không tương thích bị từ chối; limits nhỏ hơn theo từng operation; local-control payload tổng tối đa 64 KiB theo SYS.2. Event subscription phải resync current state sau connect/reconnect, nhận biết continuity loss; không mặc định lossless delivery.
+
+| Contract | Owner → clients | Meaning / error handling |
 |---|---|---|
-| TCU vehicle capability | CAN receive/decode, state và quality; latest-state API | Không hợp nhất CAN với SOME/IP |
-| TCU SOME/IP capability | Consume ECU test method/events, expose service riêng | Không dùng CAN làm transport cho SOME/IP |
-| TCU positioning capability | GNSS input parsing, fix state, NTRIP session, RTCM forwarding | Không tính nghiệm RTK, không điều khiển GNSS hardware thật |
-| TCU diagnostic capability | Job/admission/dedup, UDS client và transport selection | Không mô phỏng reset vật lý ECU; không làm ECU firmware |
-| TCU cloud capability | MQTT sessions, telemetry outbox, command routing, result transmission | Không sở hữu ECU session hoặc thực thi lại diagnostic jobs |
-| TCU platform capability | Config registry, lifecycle policy, aggregated health | Không thay mọi business quyết định khi config/ignition thay đổi |
-| TCU connectivity capability | Quan sát interface/path, lựa chọn route, generation event | Không proxy MQTT/NTRIP packet hoặc chọn route vì riêng một caster lỗi |
-| Linux runtime | Netdev, route/socket, SocketCAN/ISO-TP, process supervision, journald/time sync | Không cung cấp nghiệp vụ UDS/MQTT |
-| External test equipment | Scenarios, known vectors, faults, broker/caster fixture, observations | Không được tính là TCU feature chỉ để acceptance test pass |
+| PowerState | Power → Lifecycle/Vehicle Data/Health | Supply AVAILABLE/LOST, authoritative ignition value/quality/receive context, origin revision; Vehicle Data chỉ chiếu read-only ignition; LOST không hứa ACK/flush |
+| OperatingContext | Lifecycle → services/apps | mode, ignition value/quality, authoritative flag, stop generation/deadline; subscriber mới lấy current context |
+| Configuration | Configuration ↔ owning business | desired/persisted/applied revision, validate/apply outcome; từng owner quyết định HOT/defer/restart/reject |
+| Health | Each owner → Health/CLI | lifecycle/readiness/health + reason/progress; aggregation không tự sửa business state |
+| NetworkStatus | Connectivity → cloud/NTRIP/Health | selected/effective path, actual interface/routes, generation; app sở hữu protocol reconnect |
+| VehicleState | Vehicle Data → Telemetry/CLI | read/snapshot/observe, split value/input status và receive age; no mandatory SOME/IP fusion |
+| Positioning | Positioning → NTRIP/Telemetry/CLI | current fix/GGA input, clock/fix quality, correction-sink availability; không sở hữu caster session |
+| CorrectionSink | NTRIP → Positioning → receiver simulator | Complete validated RTCM frame + receive context; current stream only, bounded aggregate buffering |
+| DiagnosticJob | CLI/Cloud bridge → Remote Diagnostic | authorization/admission/dedup/job state/result/ack; overload API error không tự map NRC |
+| DiagnosticExecution | Remote Diagnostic → Diagnostic | acquire per-ECU execution context, execute explicit UDS sequence/step, timing/NRC/transport outcome, cancel/deadline; no MQTT |
+| CloudTransport | Telemetry/App-side bridge ↔ Cloud MQTT | App-only publish envelope and broker receipts; Remote Diagnostic exposes neutral pending-result/observation API, never calls MQTT transport |
+| SOME/IP fixture | External peer ↔ SOME/IP App | SD/method/event contracts riêng; CAN không là transport của SOME/IP |
 
-Diagrams: [context/deployment](diagrams/context-deployment.puml), [logical components](diagrams/logical-allocation.puml), [network topology/failover](diagrams/network-failover.puml), [vehicle synchronization](diagrams/vehicle-synchronization.puml), [diagnostic job](diagrams/diagnostic-job.puml), [lifecycle](diagrams/lifecycle.puml).
+Errors: invalid argument, incompatible version, permission denied, not ready, overload, deadline exceeded và transport failure phân biệt ECU NRC. Caller mất kết nối không tự hủy job đã accepted; cancellation chỉ theo owner contract. Owner kiểm tra quyền bằng channel-authenticated context, không tin trường principal từ payload tùy ý.
 
-## 2. Logical three-layer architecture
+### Diagnostic workflow và ownership
 
-**Hardware-facing / adaptation:** CAN interface, GNSS byte input/correction sink, Linux netdev/routing observation/control, ignition/power simulation adapter. Vì thiết bị ngoài đều giả lập, không thêm modem AT/QMI hay Wi-Fi association implementation giả như có hardware. Contract capability giữ chỗ cho adapter thật sau này.
+`MQTT backend → Cloud MQTT App → Remote Diagnostic Service → Diagnostic Service → ECU responder`.
 
-**Platform/Core:** signal state/quality, connection policy, lifecycle/health/config, diagnostic job state, persistent queue primitives và time abstractions. Persist/log/time primitives thường là libraries hoặc OS facility, không mặc định daemon.
+Remote Diagnostic sở hữu admission/dedup, global queue, 8 MiB result store/reservations, job lifecycle và durable acceptance. Nó persist trước `accepted`, rồi điều phối Diagnostic Service. Diagnostic Service là **authoritative per-ECU execution arbiter** và sở hữu UDS/transport state; execution lease gắn owner/caller identity, execution/job ID và deadline. Mọi client kể cả local diagnostic CLI trực tiếp phải acquire cùng lease, không bypass Remote Diagnostic scheduler để interleave session cùng ECU. Remote Diagnostic sở hữu queue/scheduling job, không cấp quyền lock thay execution owner; lower service không tạo queue durable thứ hai. Remote Diagnostic không báo RUNNING cho job chưa được execution chấp nhận. Diagnostic Service crash giữa exchange tạo outcome không chắc chắn; Remote Diagnostic ghi INTERRUPTED/execution-lost và không tự retry thao tác. Không suy từ client/process crash rằng ECU chưa thực hiện.
 
-**Application:** telemetry/command MQTT, NTRIP session, UDS client workflow, SOME/IP services. Một process có thể chứa module ở nhiều layer nhưng dependencies đi qua internal contracts; process boundary không thay thế layer.
+ECU `0x11` chỉ kiểm thử request/response đã chọn; không mô phỏng real ECU reset/session-security-DID effects. Diagnostic Service vẫn xử lý timeout/NRC/malformed response đúng profile. Remote Diagnostic restart không tự chạy lại QUEUED/RUNNING durable jobs, đánh dấu INTERRUPTED theo SYS.2; Diagnostic Service nếu mất workflow owner không được tiếp tục mở-ended operations — deadline/cancel isolation, kết quả orphan không tự tạo job mới.
 
-OS networking sockets được ứng dụng dùng trực tiếp. Connectivity là control plane; data plane là Linux routing. Event chỉ thông báo sự kiện có version/context; business owner tự quyết định apply/continue/reject và báo outcome.
+Result DB **chỉ Remote Diagnostic ghi**. Cloud MQTT chủ động subscribe/pull GetPendingResults/ObserveJob của Remote Diagnostic và truyền result với stable identity; ResultAvailable là platform event trung lập, không là lệnh gọi MQTT. PUBACK chỉ là broker handoff; authorized `(job_id,result_id)` app ACK hoặc retention expiry mới cho release theo SYS-CMD-008/SYS-DIAG-007; tombstone giữ theo dedup policy. Telemetry App không sở hữu diagnostic result và không xóa kết quả khi telemetry quota đầy.
 
-## 3. Deployment view — candidate SWE.2 allocation
+### NTRIP và positioning
 
-Đây là phương án để kiểm chứng SYS.3 allocation, **không tuyên bố software architecture SWE.2 đã review xong**. SYS.3 không bắt buộc 15 process; SYS.1 chưa chốt con số. Chọn 7 process nhẹ vì ownership/lifecycle/failure isolation rõ, tránh daemon wrapper cho từng thư viện.
+NTRIP App lấy current fix/GGA hoặc GGA-building inputs qua Positioning API, quản lý caster/auth/backoff và parse/validate RTCM stream; chuyển frame hợp lệ tới Positioning CorrectionSink. Positioning độc quyền GNSS input/correction sink adapter, báo sink health/fix state độc lập. Không hai process mở cùng PTY/receiver device.
 
-| Candidate process | Owned modules/state | Local persistence | Privilege |
-|---|---|---|---|
-| `platformd` | Lifecycle/config/health aggregation, registry; CLI management | Config versions, applied/pending status | Không CAP_NET_ADMIN; không tùy ý kill systemd bằng API ngoài |
-| `connectivityd` | Network policy, route generation và selected-path status | Policy/applied generation metadata nếu cần | CAP_NET_ADMIN chỉ trong test namespace được cấp; không chạy toàn bộ app root |
-| `vehicled` | CAN adapter, decoder, CAN signal latest state | Không bắt buộc persist current values; history tách riêng | Quyền SocketCAN theo runtime |
-| `someipd` | SOME/IP client/server, own signal state/subscriptions | Không chia sẻ DB với vehicled | Socket/multicast access trong vehicle test network |
-| `positioningd` | GNSS parser/state, NTRIP client, correction sink modules | Config reference; không lưu RTCM backlog | GNSS test endpoint quyền riêng |
-| `diagnosticd` | Admission/dedup, ECU sessions, UDS client, ISO-TP/DoIP adapters | Job/result store 8 MiB, bounded | CAN/TCP permissions, không API cắt nguồn |
-| `telemetryd` | MQTT connection, telemetry/event outbox, command ingress | Telemetry 16 MiB, events 8 MiB | Outbound TLS credentials read-only |
+Staging **aggregate across NTRIP + sink** không vượt SYS-POS-007 (64 KiB/2s), không nhân đôi quota 64 KiB ở mỗi process. Disconnect sink làm drop pending correction; reconnect chỉ forward stream mới. CorrectionSink envelope giữ `ingress_monotonic` ban đầu khi NTRIP nhận complete frame, caster-stream generation, sink generation và TCU boot identity; cả hai process trên BBB dùng cùng monotonic domain. Positioning kiểm tra **tuổi gốc** ngay trước write, không reset 2s khi IPC nhận frame. Sink restart/disconnect thay generation, NTRIP discard pending frames của generation cũ; boot khác không so monotonic trực tiếp. NTRIP crash không làm Positioning ngừng cung cấp fix; GNSS outage không bị giả thành caster failure. PARKED policy thuộc NTRIP App dùng context/config, không do Lifecycle trực tiếp điều khiển socket caster.
 
-Gom GNSS và NTRIP trong positioningd là isolation tradeoff: cùng positioning workload nhưng module API tách để sau này chia process nếu cần. Diagnostic transports không tạo gateway process trước khi có client thứ hai cần chia sẻ. CLI và test harness là tool ngoài, không daemon TCU thứ tám.
+### Telemetry và cloud transport
 
-Systemd units restart từng process với backoff; dependencies readiness mềm qua interface, không dùng chuỗi `Requires=` khiến mất mạng dừng toàn hệ thống. OS supervisor khác product lifecycle. Supervisor và platformd nếu lỗi vẫn giữ journald + systemd status làm đường quan sát dự phòng.
+Telemetry App sở hữu snapshot cadence, event definition và telemetry/event spools 16/8 MiB. Cloud MQTT App sở hữu protocol session/TLS/topic binding, short bounded transport queue, PUBACK và command/result-ack ingress. Persistent payload ownership không chuyển chỉ vì `publish()` đã gọi: Telemetry xóa/mark delivered theo broker receipt cho lớp telemetry, Remote Diagnostic giữ explicit app ACK semantics riêng. Nếu Cloud MQTT restart, owners tái gửi cùng message identity; không claim exactly once.
 
-## 4. Interfaces và ownership
+## 4. Snapshot/event consistency và recovery
 
-Profile IPC agent chọn: Unix domain `SOCK_SEQPACKET` cho request/response và latest-state subscription. Envelope: `schema_major=1`, message type, request/correlation ID, producer boot ID, optional revision; response có status/reason. Payload UTF-8 JSON, giới hạn frame 64 KiB, decode validation trước dispatch. Unknown major bị từ chối; unknown optional field bỏ qua. Schema chính xác và code generation là SWE.2/interface design follow-up, không cần tự viết framework trước.
+Producer boot/instance identity thay khi current-state runtime tái khởi tạo; meaningful state revision hỗ trợ coherent snapshot và observation sau cùng boundary. Revision/boot là semantics, encoding/binding lựa chọn sau. Gộp same-state sample được phép nhưng receive time vẫn cập nhật; age không cần event liên tục. Subscriber chậm không chặn producer/consumer khác; bounded coalescing hoặc disconnect+resync, không present backlog như current.
 
-| Interface | Producer/owner → consumers | Contract / failures |
-|---|---|---|
-| IF-CAN-SIGNAL | Scenario generator → vehicled | SocketCAN `vcan0`, mapping profile có version; malformed frame không sửa arbitrary signal |
-| IF-VD-STATE | vehicled → telemetryd/CLI | Snapshot/read+subscribe, split quality, receive age, boot/revision, resync on gap; latest-state không lossless history |
-| IF-SIP | ECU simulator ↔ someipd ↔ consumer simulator | UDP/TCP SOME/IP + SD; IDs/version/events thuộc app test profile; source namespace khác CAN |
-| IF-GNSS | Generator → positioningd | PTY byte stream local hoặc explicit TCP test adapter; receive timestamp ghi ở TCU, no silent historical replay |
-| IF-RTCM | positioningd → receiver sink simulator | Ordered byte stream, bounded forwarding, current correction only; sink failure không đẩy backlog cũ sau reconnect |
-| IF-NTRIP | positioningd ↔ external test caster | Configured endpoint/mountpoint/auth/GGA; DNS/TLS/auth/stream failure báo riêng network state |
-| IF-NET | connectivityd → apps/platformd | Availability, selected logical path, actual ifindex/routes, generation, reason; app owns session reconnect |
-| IF-LIFECYCLE | platformd ↔ business capabilities | Mode/request generation, per-business outcome; no guaranteed ACK after power loss |
-| IF-CONFIG | platformd ↔ config owner | Validate/stage/apply/result with version; owner báo actual version hoặc rejected/restart-required; owner-specific config policy ưu tiên generic examples, không ép global transaction |
-| IF-DIAG-JOB | telemetryd/CLI → diagnosticd | Command/job identity + target/operation; auth context kiểm tra, bounded admission; busy là API error không tự gán NRC |
-| IF-DIAG-RESULT | diagnosticd → telemetryd | Durable job/result identity, pending transmission, broker-handoff receipt và explicit application acknowledgement; PUBACK không giải phóng result |
-| IF-UDS-CAN | diagnosticd ↔ ECU response simulator | UDS over Linux ISO-TP/SocketCAN; simulator cùng kernel khi dùng vcan |
-| IF-UDS-IP | diagnosticd ↔ ECU response simulator | UDS over DoIP/TCP; target identity vs IP routing tách riêng |
-| IF-MQTT | telemetryd ↔ broker/backend | MQTT 5 QoS1/TLS profile; reconnect/dedup/application semantics theo SYS.2 |
-| IF-HEALTH | processes → platformd/CLI | Lifecycle/readiness/health + reason/generation/applied config, timestamps; no secrets |
+Power là authoritative owner của ignition value/quality/receive context và nguồn cấp mô hình. Power input adapter nhận simulated ignition source; Vehicle Data cung cấp **read-only projection** của ignition trong signal catalog, giữ nguyên origin identity/revision/receive time/quality từ Power, không reset tuổi khi IPC message tới và không chạy timer freshness thứ hai. Speed/fuel vẫn thuộc Vehicle Data. Lifecycle dùng Power context; không có hai service tự tuyên bố source-of-truth cho ignition. Shared signal-quality library có thể reuse nhưng không chia mutable state. Configuration giữ catalogue/revisions, business owner xác nhận applied; Health chỉ tổng hợp report.
 
-CAN raw socket/filter riêng cho vehicled và ISO-TP socket cho diagnosticd là hợp lệ; không ép mọi frame qua vehicled. CAN socket ownership không đồng nghĩa độc quyền toàn bus. ECU simulator handles response scenarios, không tự reset process khi nhận `0x11`.
+Startup services song song theo dependencies mềm, management local quan sát được ≤10s trong reference load; không chain `Requires=` khiến broker/caster lỗi dừng local pipelines. Systemd quản lý process start/restart và crash loop limits, Lifecycle quản lý product mode. Software stop tổng ≤5s khi còn nguồn, job execution allowance theo SYS.2; Power-loss test abrupt termination, không ACK/flush guarantee.
 
-Stores chỉ một business owner ghi. Telemetryd không sửa DB diagnosticd; broker-handoff receipt và authorized application ack đi qua IF-DIAG-RESULT. PUBACK chỉ ghi sent-to-broker; explicit `(job_id,result_id)` ack từ backend/operator mới đánh dấu application-acknowledged cho phép release, hoặc hết TTL 7 ngày theo spec. Dedup tombstone vẫn giữ đến cuối retention. Diagnostic admission dành đủ dung lượng kết quả trước ACK accepted theo SYS.2; storage exhaustion trả error có context. Không share SQLite writable DB giữa process.
+Failure isolation: NTRIP lỗi không kéo Positioning; Cloud MQTT lỗi không mất Remote Diagnostic committed results; Configuration/Health lỗi không dừng ngay data plane đang dùng last applied config. Config admission/health có thể NOT_READY/UNKNOWN, owner report reason khi phục hồi. Restart lại chỉ capability theo systemd policy, không restart toàn TCU để chữa một endpoint fault.
 
-## 5. Snapshot/subscription và backpressure
-
-Producer có `boot_id` mới khi runtime khởi tạo; revision tăng theo meaningful state change. Subscription handshake cấp snapshot tại revision R và stream sau R theo một operation logic nhất quán, tránh snapshot/subscribe gap. Không cần lưu mọi sample; repeated valid same-value chỉ refresh receive time, state age tính khi đọc.
-
-Subscription buffer bounded/coalescing. Consumer quá chậm hoặc revision continuity không bảo đảm nhận `RESYNC_REQUIRED` nếu có thể gửi; nếu connection bị đóng thì reconnect tự là dấu hiệu resync. Không được làm ingest chờ consumer. Producer restart buộc consumer hủy assumptions/cache cũ và sync; stale signal data không được persist rồi quảng cáo FRESH.
-
-Định dạng boot/revision và seqpacket là lựa chọn thiết kế đề xuất, không sửa semantic requirements. Notification latency và per-consumer limits lấy SYS.2 budgets; implementation phải đo dưới load có slow consumer.
-
-## 6. Linux failover topology và quan sát
+## 5. Linux failover topology và quan sát
 
 Tạo `tcu-ns` trên BBB: hai veth `wifi-sim0`, `cell-sim0`, mỗi interface nối một gateway namespace (`wifi-gw`, `cell-gw`). Một veth thứ ba `vehicle0` nối host để tới fixture in-vehicle, không chịu policy failover WAN. Gateway namespace forward/NAT qua host uplink để tới broker/caster hoặc laptop test server. Một rootless functional-test profile có thể dùng loopback/mock adapter nhưng **không đủ** thay acceptance route/interface failover.
 
@@ -102,13 +104,13 @@ Gateway namespaces có veth uplink riêng tới BBB host và forward/NAT theo to
 
 Default main table trong tcu-ns chọn wifi/cell theo policy cho **new unbound outbound connections**. Per-source tables 101/102 giữ đường probe và connection source nhất quán; probe mỗi path bind local source tương ứng, không được để probe Wi-Fi tự đi qua cellular selected default. Script kiểm chứng `ip route get <probe> from <path-source>` trước run; có thể dùng per-path marks/rules thay source routing nếu semantics tương đương và có evidence.
 
-`vcan0` được tạo **bên trong tcu-ns**; vehicled, diagnosticd và external CAN/ISO-TP simulator cùng network namespace/kernel nhìn thấy bus đó. Simulator được harness khởi chạy vào namespace, vẫn là test equipment ngoài software boundary. Không giả định vcan trên laptop kết nối bus BBB.
+`vcan0` được tạo **bên trong tcu-ns**; vehicle-data-service, diagnostic-service và external CAN/ISO-TP simulator cùng network namespace/kernel nhìn thấy bus đó. Simulator được harness khởi chạy vào namespace, vẫn là test equipment ngoài software boundary. Không giả định vcan trên laptop kết nối bus BBB.
 
 SOME/IP/DoIP simulator trên laptop reachable qua vehicle0 và các specific routes, hoặc host fixture endpoint trên 172.22.30.1 làm gateway forwarding tới laptop. Multicast SD dùng vehicle test bridge/forwarding được fixture cấu hình; không giả định multicast tự đi qua router thường. Nếu chưa setup multicast forwarding, đặt SOME/IP ECU simulator trong vehicle network namespace cùng L2 bridge và điều khiển từ laptop; protocol thực vẫn chạy qua Ethernet veth, không đổi thành CAN. Fixture manifest ghi location và interface actual.
 
-Quản lý BBB bằng SSH tới **host** trên physical network; local CLI dùng Unix domain socket shared filesystem của TCU, không đi WAN default và không cần tạo remote unauthenticated API. Không mount network namespace như cơ chế bảo vệ secret filesystem; ACL vẫn riêng.
+Quản lý BBB bằng SSH tới **host** trên physical network; local CLI dùng authenticated local IPC của TCU (Unix domain socket là một candidate binding, chưa mandate), không đi WAN default và không cần tạo remote unauthenticated API. Không mount network namespace như cơ chế bảo vệ secret filesystem; ACL vẫn riêng.
 
-Chỉ script test setup có privilege tạo namespaces/veth/NAT; connectivityd được capability giới hạn ở tcu-ns. CAN `vcan0` tạo trong namespace/runtime tương thích; không giả định vcan trên laptop nối tự động vcan BBB. Traffic vehicle/SOME-IP tách khỏi selected external route để switching không vô cớ làm đứt mọi local bus.
+Chỉ script test setup có privilege tạo namespaces/veth/NAT; connectivity-service được capability giới hạn ở tcu-ns. CAN `vcan0` tạo trong namespace/runtime tương thích; không giả định vcan trên laptop nối tự động vcan BBB. Traffic vehicle/SOME-IP tách khỏi selected external route để switching không vô cớ làm đứt mọi local bus.
 
 Chuyển đường gồm validate candidate path, đổi default route/metric thực, xác minh route via `ip route get`, tăng generation/event. Apps phản ứng network generation bằng reconnect session cần thiết. Chỉ đổi route có thể không cắt TCP nếu endpoint/source route vẫn giữ được; test gây fault old path và quan sát actual packet flow, không dùng việc đổi nhãn hoặc app tự reconnect làm bằng chứng duy nhất.
 
@@ -116,35 +118,21 @@ Evidence tối thiểu: route/interface before/after, tcpdump trên cả hai vet
 
 Timers/defaults theo SYS-NET: probe 1s, timeout 500ms, 3 failures, Wi-Fi stable 30s, route apply ≤2s sau quyết định. Đây không phải cam kết internet/caster reconnect trong 2s.
 
-## 7. Lifecycle/failure behavior
 
-Startup: processes khởi động song song khi được phép, load config và persistent stores, adapters initialize; capability READY không đồng nghĩa source đã có data hoặc internet available. Platformd tổng hợp, software startup target 10s tại môi trường tham chiếu. Ignition unavailable/stale được phát với quality; mode giữ last-known kèm authoritative=false theo SYS.2, không tự ép mọi capability STANDBY. Mỗi business dùng context/quality để áp dụng policy.
+## 6. Resource/security impact và alternatives
 
-Software stop: admission mới đóng, dependency owners giữ network tới app stop deadline; bounded best-effort flush, target 5s; receipt/timeouts được ghi khi còn chạy. Không force job retry để cứu shutdown. Power-loss test kết thúc TCU execution đột ngột bởi harness, không có shutdown handshake/flush guarantee; next boot phục hồi committed state và mark in-flight jobs interrupted.
+13 dedicated processes (9 platform business services + 4 apps) tăng base RSS, IPC edges và deployment units so với phương án 7-process đã thay thế. **RSS target ≤256 MiB, CPU normal ≤60%, data≤128 MiB/log≤32 MiB vẫn là proposed SYS.2 envelope, chưa đạt bằng phép đo**; không chia con số mỗi daemon để tạo cảm giác khả thi. SWE.2/feasibility phải đo empty-process/library costs, reference workload và stress; nếu target không đạt, review optimizations/budget hoặc requirement change với rationale, không ngầm gộp business services trái direction user.
 
-NTRIP default paused PARKED nhưng configurable; telemetry interval mode-specific; diagnostic không tự hủy vì ignition OFF nếu điều kiện business vẫn hợp lệ. Config event mang candidate/applied version; từng owner quyết định apply-now/defer/reject. Platformd không ghi `applied` thay owner.
+Libraries được dùng chung ở source/build nhưng không đồng nghĩa shared mutable state. Cùng một library SQLite/logging/time/codec có thể dùng bởi nhiều process với DB/ownership riêng. Config desired-store, Remote Diagnostic job store, Telemetry spool và application cache tách writable ownership.
 
-Failure isolation: positioningd lỗi không dừng vehicle/MQTT; connectivity down không dừng local CAN/UDS; telemetryd lỗi không mất diagnostic committed result; platformd lỗi tạm ngừng management/config admission nhưng data owners giữ last applied config và tiếp tục bounded operation. Khi lifecycle policy không biết, capability áp dụng conservative own policy, không tự tạo OFF/ON.
+Chạy per-service user/group và least privilege; chỉ Connectivity/privileged adapter helper có quyền route ở namespace cần thiết. Diagnostic grants không cho cloud process arbitrary CAN/control access. Cloud/NTRIP credential file ngoài Git, scope read tối thiểu; test `0x27` không là production security. IPC transport chưa chọn nhưng channel identity/authorization và bounded input là requirement không bỏ qua.
 
-## 8. Resources, security và alternatives
+Rejected v0.1 allocation: `platformd` gom Power/Lifecycle/Config/Health, `positioningd` gom NTRIP, `diagnosticd` gom remote workflow, `telemetryd` gom cloud. Việc gộp thuận tiện RAM nhưng che reusable boundaries và failure ownership, không phù hợp hướng user hiện tại. Direct contracts hoặc common middleware là alternative SWE.2; không chọn centralized event broker như yêu cầu sản phẩm khi chưa có rationale.
 
-Candidate allocation cho RSS ≤256 MiB toàn TCU: platformd 24, connectivityd 16, vehicled 24, someipd 40, positioningd 32, diagnosticd 40, telemetryd 48 MiB (224 MiB +32 margin). Đây là budget đề xuất để đo trên BBB, không phải benchmark đã đạt. Tổng data 128 MiB, logs 32 MiB; tel16/event8/diag8 nằm trong data budget chứ không cộng ngoài. Queue/thread/file descriptors bounded theo SYS.2, tránh unbounded thread per client/job.
+## 7. Traceability, verification và SWE.2 follow-up
 
-Run non-root per-service users, UDS socket directory ACL, no unauthenticated remote management; cloud TLS credential mounted local read-only, never Git/log. Diagnostic `0x27` test algorithm không thay TLS/authorization. Namespace setup/firewall là test deployment artifact được review, không thay host routes production một cách ngầm.
+[Service catalogue](service-catalog.md) phân bổ requirement IDs tới owner. Implementation evidence cần: executable/process identity riêng cho từng business; route/interface packet traces; known vectors/fault scenarios; result durability/ACK; subscriber race/slow consumer; NTRIP sink isolation và process crash recovery. Spec/diagram không phải test Pass.
 
-Alternatives: 15 daemons tăng process/IPC/operational burden; một monolith tiết kiệm IPC nhưng giảm fault isolation. 7 candidates là balance có thể đổi qua SWE.2 measurements. Một custom message broker trung tâm bị loại ở bản đầu để tránh SPOF/framework scope; direct UDS contracts đủ. Real modem/Wi-Fi driver không cần cho scope simulation; adapters có thể thay khi mở rộng. Storage daemon chung không chọn vì transaction/business ownership khác nhau.
+SYS.3 chốt decomposition/allocation/interfaces ở mức hệ thống đề xuất. Candidate process labels thỏa architectural direction nhưng SWE.2 vẫn cần: canonical IDL/types và error signatures, IPC/middleware/binding decision (có thể tham khảo CommonAPI/Franca), code modules/classes/thread models, privilege/unit manifests, dependency/library compatibility, exact security/authorization implementation, end-to-end resource measurement. Wire protocol profiles SYS.2 hiện hành không bị đổi bởi việc chuyển layer/process.
 
-## 9. Verification allocation và completion limits
-
-| Need group | Allocated elements | Evidence cần ở implementation |
-|---|---|---|
-| STK-001/002 | Generator + vehicled + IF-VD | Known vectors, quality boundaries, restart/sync/slow-consumer |
-| STK-003/004 | platformd + individual owners + systemd | Software stop vs abrupt-kill distinct, restart/health isolation |
-| STK-005..007 | connectivityd + Linux topology + app sessions | Actual route/tcpdump/counters, path faults, broker-only failure |
-| STK-008..010 | telemetryd + diagnosticd API/result | QoS duplicate, outbox quotas, auth/admission/dedup |
-| STK-011..014 | diagnosticd + response simulators | ISO-TP/DoIP captures, NRC/timeout/session/test-security profiles, 0x11 response-only |
-| STK-015/016 | positioningd + GNSS/sink + caster | NMEA/fix/reconnect, correction age and sink fault, no RTK claim |
-| STK-017 | someipd + ECU/client simulators | SD/method/event/subscription recovery independent of CAN |
-| STK-018..020 | platform owners + OS tooling | Config outcomes, clock jump, privilege/log review, RAM/disk/load tests |
-
-Architecture coverage is not test Pass. SYS.3 artifact is complete for review at learning-project granularity, not finalized SWE.2/SWE.3. Follow-ups: exact wire schemas, DBC/frame layout, xác nhận SOME/IP fixture IDs đã chọn trong SYS.2, units/package dependencies and chosen library compatibility; these must be concretized before coding affected interface, not invented as tested behavior. Ubuntu kernel namespace/SocketCAN/ISO-TP support and actual resources require feasibility measurement, with alternatives preserving observable requirements.
+Source diagrams: [deployment](diagrams/context-deployment.puml), [logical layers](diagrams/logical-allocation.puml), [network](diagrams/network-failover.puml), [Vehicle Data sync](diagrams/vehicle-synchronization.puml), [Remote Diagnostic](diagrams/diagnostic-job.puml), [lifecycle](diagrams/lifecycle.puml).

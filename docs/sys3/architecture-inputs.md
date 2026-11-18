@@ -1,11 +1,11 @@
 # SYS.3 — Architecture inputs
 
-Status: Candidate design, chưa baseline SYS.3.
+Status: Historical inputs, superseded bởi [kiến trúc platform hiện hành](system-architecture.md) và [service catalog](service-catalog.md). Chưa baseline SYS.3.
 
 Nguồn: [overview](../architecture/overview.md), [discussion record](../requirements/discussion-record.md), [SYS.1](../sys1/stakeholder-requirements.md).
 
 - Hướng ba tầng Hardware-facing → Platform/Core → Application đã thống nhất; external I/O được giả lập.
-- 15 candidate services chưa phải 15 process cam kết. Phân rã theo ownership, lifecycle, isolation và resource cost.
+- Proposal process count cũ không còn hiện hành: user yêu cầu mỗi platform business service một process và app tách riêng. Xem system-architecture/service-catalog cho allocation mới.
 - Lifecycle Coordinator quản lý system mode/điều phối; systemd quản lý process. Chưa quyết định process riêng.
 - Connectivity quản lý policy/route, không proxy tất cả packet; app sở hữu MQTT/NTRIP session.
 - System Management là nhóm capability. Configuration/Health có thể service; logging/journald, time Linux, storage library và test harness là phương án, chưa chốt.

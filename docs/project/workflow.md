@@ -39,3 +39,5 @@ ASPICE chỉ là tham chiếu cách làm: yêu cầu, thiết kế, verification
 ## Cập nhật cách làm 2026-11-17
 
 Được tạo/sửa commit local để lưu tiến độ thảo luận; có thể gộp/amend các commit chưa push trước bàn giao. Không rewrite lịch sử đã chia sẻ. Chờ chốt phạm vi SYS.1 và xác nhận trước push; merge master vẫn cần xác nhận riêng. Xem [ASPICE mapping](aspice-mapping.md).
+
+Mỗi đợt push từ nay chỉ một commit mới; trong đợt có thể amend/squash phần local chưa chia sẻ. Không amend commit đã push chỉ để thay tài liệu. SYS.3 đang được đổi sang reusable business platform trước handoff SWE.1.

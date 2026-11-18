@@ -6,14 +6,14 @@ Cập nhật: 2026-11-18, Asia/Saigon.
 - Branch: project-setup; integration master; remote origin Thanhnt-64/tcu-platform.
 - User ủy quyền agents tự phân tích/chọn chi tiết và thảo luận để hoàn thiện SYS.2/3; không yêu cầu hỏi từng business nhỏ. Decisions mới ghi derived defaults, không giả user đã review từng con số.
 - Bộ draft local: [SYS.1](../sys1/stakeholder-requirements.md), [SYS.2 package](../sys2/README.md), [SYS.3 architecture](../sys3/system-architecture.md).
-- 117 system requirements; SYS.3 có 6 PlantUML, cộng 2 source lịch sử. Process allocation 7 candidates là SWE.2 proposal, không thay đồng ý về boundary.
+- SYS.2 giữ 117 system requirements. SYS.3 đã chuyển theo direction user sang reusable business platform, mỗi service một process; allocation cũ 7 process bị thay thế. Danh sách đề xuất hiện tại: 9 platform services và 4 app processes; chưa baseline từng API.
 - Không có implementation/product test evidence. Engineering targets cần feasibility/measurements trên Ubuntu/BBB. Chưa có release/tag baseline.
-- Git: tiếp tục commit local, chưa push những thay đổi sau lần handoff PR #1. Không merge master; không rewrite lịch sử đã push.
+- Git: c258536 đã push theo yêu cầu user; đợt sửa SYS.3 hiện tại chỉ một commit local chưa push. Không merge master, không rewrite commit đã chia sẻ.
 
-## Tiếp theo
+## Bàn giao phiên tiếp theo — SWE.1
 
-1. Review gói SYS.2/3 và decision rationale để user học; chỉnh draft theo phản hồi.
-2. Khi user yêu cầu, gộp/dọn các commit chưa push, cập nhật PR #1; approval merge là bước riêng.
-3. Trước implementation: inventory Ubuntu/kernel, xác minh namespaces/SocketCAN/ISO-TP và resource feasibility; chốt SWE.1/2/interface schemas theo increment.
+1. Đọc [SYS.3](../sys3/system-architecture.md), [service catalog](../sys3/service-catalog.md), [ADR-001](../architecture/decisions/ADR-001-reusable-business-platform.md) và [next-session](next-session.md).
+2. Phân tích SWE.1 theo từng owner: software requirements và API behavior, trace SYS.2 → service → SWE requirement; không viết lại nguyên SYS.2 để tạo tài liệu trùng.
+3. Tạm để IPC binding/IDL, class/thread/unit cụ thể cho SWE.2; CommonAPI là hướng tham khảo, không mandate. Xác minh feasibility Ubuntu/kernel và tổng resource trước acceptance implementation.
 
-Open points còn cần dữ liệu thực: Ubuntu version/kernel, access/debug và capacity. Không dùng chúng làm lý do bỏ trống business spec. Xem [review/evidence plan](../verification/sys2-sys3-review.md) và [backlog](backlog.md).
+Open points cần dữ liệu thực: Ubuntu version/kernel, access/debug, capacity. Product tests chưa chạy. Mỗi đợt push mới một commit; chỉ push/merge khi user yêu cầu.

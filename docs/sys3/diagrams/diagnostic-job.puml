@@ -1,35 +1,55 @@
 @startuml diagnostic-job
-title Proposed diagnostic ownership and result transmission
-participant "Cloud / CLI" as CALLER
-participant "Telemetry capability" as CLOUD
-participant "Diagnostic capability" as DIAG
-database "Diagnostic-owned store" as DB
+title Proposed diagnostic jobs - workflow vs reusable execution ownership
+participant "Backend / CLI" as CALLER
+participant "MQTT broker" as BROKER
+participant "cloud-mqtt-app" as CLOUD
+participant "remote-diagnostic-service" as JOB
+participant "diagnostic-service" as DIAG
+participant "Transport adapter\nISO-TP / DoIP" as TRANSPORT
 participant "ECU response simulator" as ECU
-CALLER -> CLOUD : Request identity + target + operation
-CLOUD -> DIAG : Validated request + authorization context
-DIAG -> DB : Dedup / reserve result capacity / persist accepted job
-alt Overload or no reserved storage
- DIAG --> CLOUD : API BUSY / RESOURCE_EXHAUSTED
- CLOUD --> CALLER : Rejected, no ECU request sent
+database "Remote diagnostic-owned\njob / dedup / result store" as DB
+CALLER -> BROKER : Publish cloud request identity + target + operation
+BROKER -> CLOUD : Deliver cloud command
+CLOUD -> JOB : Request + verified authorization context
+note over CALLER, JOB
+Local CLI may call remote-diagnostic-service directly;
+job admission and authorization semantics remain the same.
+end note
+JOB -> DB : Dedup / reserve capacity / persist accepted job
+alt Admission rejected
+ JOB --> CLOUD : OVERLOADED / STORAGE_UNAVAILABLE / validation error
+ CLOUD -> BROKER : Publish rejection, no UDS request sent
+ BROKER --> CALLER : Deliver rejection
 else Accepted
- DIAG --> CLOUD : Job identity / accepted
- DIAG -> ECU : UDS request over ISO-TP or DoIP
- ECU --> DIAG : Scripted response / NRC / timeout scenario
- DIAG -> DB : Persist terminal result
- CLOUD -> DIAG : Read pending result
- DIAG --> CLOUD : Stable result identity
- CLOUD -> CALLER : Publish result
- CALLER --> CLOUD : Broker PUBACK, not consumer processing receipt
- CLOUD -> DIAG : Broker-handoff receipt (not release)
- DIAG -> DB : Mark sent-to-broker
- CALLER -> CLOUD : Authorized application ack (job_id, result_id)
- CLOUD -> DIAG : Validated application ack
- DIAG -> DB : Acknowledge result / release per retention, keep tombstone
+ JOB --> CLOUD : Job accepted + identity
+ CLOUD -> BROKER : Publish accepted
+ BROKER --> CALLER : Deliver accepted
+ JOB -> DIAG : Execute job operation / deadline / context
+ DIAG -> TRANSPORT : UDS request and session operation
+ TRANSPORT -> ECU : Wire request
+ ECU --> TRANSPORT : Scripted response / NRC / timeout scenario
+ TRANSPORT --> DIAG : Response or transport failure
+ DIAG --> JOB : Execution outcome
+ JOB -> DB : Commit terminal result
+ CLOUD -> JOB : ObserveJob / GetPendingResults (neutral platform API)
+ JOB --> CLOUD : ResultAvailable / result with stable job_id + result_id
+ CLOUD -> BROKER : Publish MQTT result
+ BROKER --> CLOUD : PUBACK
+ BROKER -> CALLER : Deliver result
+ CLOUD -> JOB : Broker-handoff status, not application acknowledgement
+ JOB -> DB : Mark sent-to-broker, retain result
+ CALLER -> BROKER : Application ack(job_id, result_id)
+ BROKER -> CLOUD : Deliver acknowledgement for authorization
+ CLOUD -> JOB : Validated application acknowledgement
+ JOB -> DB : Ack / release per retention; keep dedup tombstone
 end
 note over DIAG, ECU
-0x11 only checks scripted response.
-No physical reset / reconnect side effects required.
-After TCU restart, running jobs become interrupted,
-not automatically executed again.
+0x11 requires scripted response only, not ECU reset side effects.
+Diagnostic service owns UDS/session execution, not durable job workflow.
+end note
+note over JOB, DB
+After TCU restart running jobs become interrupted,
+not automatically re-executed.
+cloud-mqtt-app owns no durable diagnostic result store.
 end note
 @enduml

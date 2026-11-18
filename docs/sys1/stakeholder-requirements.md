@@ -37,7 +37,7 @@ Mỗi STK là nhu cầu stakeholder. Cách đo và allocation sẽ được truy
 
 ## Giới hạn / để sau
 
-OTA/update từ xa, ECU flashing và điều khiển xe thật chưa thuộc scope. Không cam kết lưu vô hạn, seamless TCP migration hoặc tính toán RTK thật. Binder/Android là hướng mở rộng, chưa thuộc baseline bản đầu. Không chốt số process.
+OTA/update từ xa, ECU flashing và điều khiển xe thật chưa thuộc scope. Không cam kết lưu vô hạn, seamless TCP migration hoặc tính toán RTK thật. Binder/Android là hướng mở rộng, chưa thuộc baseline bản đầu. User clarification: mỗi platform business service là một process riêng; số business service và app cụ thể được phân rã trong SYS.3/SWE.1/2.
 
 CAN và SOME/IP triển khai độc lập, không yêu cầu hợp nhất signal hay arbitration. Hai protocol ở tầng khác nhau; việc hợp nhất chỉ xem xét nếu có nhu cầu mở rộng. Chi tiết signal, mode và SID semantics đã bàn được phân loại tại [SYS.2 inputs](../sys2/requirements-inputs.md). Phân rã/service candidates tại [SYS.3 inputs](../sys3/architecture-inputs.md).
 
@@ -63,3 +63,7 @@ CAN và SOME/IP triển khai độc lập, không yêu cầu hợp nhất signal
 - ECUReset target behavior ngoài scope response simulator. Loại giả định bắt buộc reset/reconnect/session-security-dynamic DID side effects.
 - Không áp dụng policy queue chung cho mọi nghiệp vụ; không tự gán API overload thành UDS NRC.
 - Nội dung cũ vẫn truy vết được qua Git và discussion record; clarification mới ưu tiên hơn các proposal cũ.
+
+## Architecture constraint bổ sung từ user — 2026-11-18
+
+Xây reusable automotive business platform (tham khảo tư duy AAOS/AUTOSAR Adaptive và contract CommonAPI, không claim tương thích). Platform có business API/event ổn định; mỗi business service một process. App tích hợp/giao thức bên ngoài nằm tầng trên và mở rộng độc lập, driver/adaptation giả lập tầng dưới. Remote Diagnostic workflow là platform business, tách Diagnostic execution; không để cloud transport sở hữu business job. Đây là constraint mới thay proposal gom 7 process, không thay protocol scope hoặc mô phỏng ECU response.

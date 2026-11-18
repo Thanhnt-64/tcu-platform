@@ -1,27 +1,35 @@
 @startuml vehicle-synchronization
-title Proposed latest-state synchronization
-participant "CAN source simulator" as SOURCE
-participant "Vehicle capability" as VD
-participant "Consumer" as CLIENT
-SOURCE -> VD : Valid sample
-VD -> VD : Update value / receive time / status
-CLIENT -> VD : Start observation
+title Proposed reusable vehicle-data latest-state synchronization
+participant "CAN source simulator\nSpeed / fuel only" as SOURCE
+participant "CAN adapter\nModule inside vehicle-data-service" as ADAPTER
+participant "vehicle-data-service\nOwns speed/fuel and projects ignition" as VD
+participant "power-service\nAuthoritative ignition" as POWER
+participant "telemetry-app / other consumer" as CLIENT
+SOURCE -> ADAPTER : CAN frame
+ADAPTER -> VD : Decoded signal sample / validation outcome
+VD -> VD : Update last valid value, receive time and independent statuses
+VD -> POWER : Read / observe ignition context
+POWER --> VD : Value / quality / original receive time / revision
+VD -> VD : Read-only projection, no freshness-age reset
+CLIENT -> VD : Begin latest-state observation
 VD -> VD : Establish coherent snapshot R and successor stream
 VD --> CLIENT : boot_id, revision R, current snapshot
-SOURCE -> VD : Meaningful value / status change
-VD --> CLIENT : revision R+1 update
-alt Consumer too slow
- VD -> VD : Bounded coalescing / detect continuity loss
- VD --> CLIENT : RESYNC_REQUIRED or connection closure
+SOURCE -> ADAPTER : Meaningful value / status change
+ADAPTER -> VD : Sample
+VD --> CLIENT : revision R+1 state update
+alt Consumer slow
+ VD -> VD : Bounded coalescing / continuity-loss detection
+ VD --> CLIENT : RESYNC_REQUIRED or observable connection closure
  CLIENT -> VD : Re-establish observation
- VD --> CLIENT : Current snapshot, not stale backlog as current
-else Producer restarted
- VD -> VD : New boot_id, unavailable values until new sample
+ VD --> CLIENT : Current snapshot, not old backlog as current
+else Vehicle data process restarted
+ VD -> VD : New boot_id; values UNAVAILABLE until valid input
  CLIENT -> VD : Reconnect
- VD --> CLIENT : New generation snapshot
+ VD --> CLIENT : New-generation snapshot
 end
 note over VD, CLIENT
-Latest state is not a lossless event history.
+Latest state is not lossless event history.
 Repeated same-value input refreshes receive age.
+SOME/IP remains an independent app, with no mandatory CAN fusion.
 end note
 @enduml

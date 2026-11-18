@@ -78,3 +78,17 @@ This is grouped traceability for review. Requirement tables carry individual exp
 3. Removed duplicate SecurityAccess fixture rows, selected one explicit locked/unlocked/pending-seed/cooldown response oracle. Added regression scenarios in app spec.
 
 Reviewer found no further cross-file contradiction in power-loss/stop, response-only ECUReset, app acknowledgement/admission, route topology or aggregate budgets. This is AI document review, not verification of running software or an ASPICE assessment.
+
+## SYS.3 platform revision review — 2026-11-18
+
+Allocation 7-process ở inspection cũ là lịch sử; bị thay thế theo direction user mỗi business service một process. Review mới yêu cầu: catalog/platform/app layer nhất quán; không có platform→app dependency; Diagnostic vs RemoteDiag và Positioning vs NTRIP có một owner state/DB; power/ignition source-of-truth không trùng; app crash không mất core committed job; direct diagnostic callers không bypass ECU arbitration.
+RSS/CPU budgets SYS.2 không được tuyên bố đã đạt khi tăng process count; cần đo lại cả IPC copies và buffers. Existing E2E campaign vẫn là NOT RUN; implementation evidence cập nhật theo owner mới.
+
+### SYS.3 reusable-platform revision inspection
+
+- 9 platform business services +4 applications, one process each, replaces old7-process proposal; library/adapter helpers remain separate categories.
+- Peer review resolved Power ignition authority with VehicleData read-only projection, Diagnostic per-ECU arbitration for direct and remote clients, RemoteDiag result API client-driven by cloud app (no platform→app dependency), and original RTCM receive age/generation preserved across IPC.
+- API/events, ownership and failure handling described in service-catalog.md; CommonAPI/Franca remains reference, concrete IPC binding reopened for SWE.2.
+- No new product test/benchmark evidence; total resource budgets remain targets to measure under revised process count.
+
+Final revision structural run: 87 local links, 117 requirement IDs, 8 source envelopes passed; six revised SYS.3 PlantUML sources validated with PlantUML1.2025.2 exit0 (font cache warnings only). No runtime/feasibility claim.
