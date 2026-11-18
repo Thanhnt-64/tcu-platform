@@ -1,0 +1,25 @@
+@startuml network-failover
+title Proposed route failover and application recovery
+participant "Fault harness" as TEST
+participant "Linux interfaces / routes" as OS
+participant "Connectivity capability" as NET
+participant "MQTT / NTRIP app" as APP
+participant "Remote fixture / caster" as REMOTE
+TEST -> OS : Down / loss on wifi-sim0
+NET -> OS : Probe two independent targets
+OS --> NET : Selected path unavailable
+NET -> NET : Apply policy after 3 failures
+NET -> OS : Select cell-sim0 route
+OS --> NET : Effective route confirmed
+NET -> APP : New path generation + reason
+APP -> APP : Close / recreate affected session
+APP -> REMOTE : Reconnect via selected Linux path
+REMOTE --> APP : Application protocol response
+TEST -> OS : Capture routes + both veth counters / packets
+note over TEST, REMOTE
+Evidence must demonstrate actual packet path change.
+Broker-only failure does not prove path unavailable.
+TCP sessions may survive some route changes;
+application session recreation is explicit behavior.
+end note
+@enduml

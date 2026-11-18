@@ -1,0 +1,46 @@
+@startuml logical-allocation
+title Proposed SYS.3 logical allocation - not a finalized SWE.2 process diagram
+skinparam componentStyle rectangle
+package "Application capabilities" {
+ component "Cloud telemetry / commands\nMQTT sessions" as CLOUD
+ component "NTRIP client" as NTRIP
+ component "UDS client workflows" as UDS
+ component "SOME/IP methods / events / SD" as SIP
+}
+package "Platform / Core" {
+ component "Vehicle state / quality" as VD
+ component "Position state" as POS
+ component "Diagnostic jobs / results" as JOB
+ component "Connectivity policy / routing" as NET
+ component "Lifecycle / config / health" as SYS
+ component "Bounded persistence / clock / logging\nLibraries and OS facilities" as COMMON
+}
+package "Hardware-facing adapters" {
+ component "CAN raw / ISO-TP" as CAN
+ component "GNSS input / correction sink" as GNSS
+ component "Linux netdev / routes" as LINUX
+ component "Ignition / power test input" as POWER
+}
+CLOUD --> VD
+CLOUD --> JOB
+CLOUD --> POS
+CLOUD --> NET : availability / generation
+NTRIP --> POS
+NTRIP --> NET
+UDS --> JOB
+JOB --> CAN
+JOB --> COMMON
+VD --> CAN
+POS --> GNSS
+NTRIP --> GNSS : correction output
+NET --> LINUX
+SYS --> POWER
+SYS ..> CLOUD : config / lifecycle context
+SYS ..> NTRIP
+SYS ..> UDS
+SYS ..> SIP
+note right of SIP
+Independent from CAN state.
+No mandatory signal fusion.
+end note
+@enduml

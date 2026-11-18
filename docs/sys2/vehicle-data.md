@@ -48,3 +48,22 @@ Các ID SYS-VD-001..015 từng nêu trong chat là draft trước baseline; bả
 Event history cần giữ đủ (ví dụ mọi ignition transition) là nhu cầu riêng; không dựa vào latest-state notification. Cơ chế snapshot/subscribe, gap detection, buffer và transport chưa chọn. Deadline sync, notification, interruption detection và consumer quotas phải chốt trước baseline/acceptance test.
 
 Revision v0.3 bổ sung notification đã được user chốt; không thay scope sang lossless stream.
+
+## Restart, source availability và reference performance profile
+
+Các yêu cầu dưới là **agent-selected proposal** theo ủy quyền hoàn thiện spec ngày 2026-11-18; không diễn đạt như user đã chọn từng default. Không có nguồn timestamp trong profile v1 nên chỉ bảo đảm receive age. Live simulator tạo sample hiện tại; historical replay có timestamp cũ là chế độ mở rộng riêng, chưa yêu cầu tự phát hiện mọi bản phát lại.
+
+| ID | Yêu cầu | Verification scenario dự kiến |
+|---|---|---|
+| SYS-VD-016 | Restart tạo data generation phân biệt được; current state reset theo SYS-VD-004. Cache lịch sử không được phục vụ như current; consumer reconnect resync generation mới | Restart provider trong khi consumer còn chạy |
+| SYS-VD-017 | Availability quan sát được của nguồn độc lập với freshness; disconnect không ép stale trước tuổi, reconnect không tự fresh lại. Không suy diễn ECU disconnected chỉ từ im lặng CAN | Ngắt nguồn ở age 50ms, reconnect trước/sau stale |
+| SYS-VD-018 | Frame không nhận diện được signal bị loại và tăng counter; không đổi last_input_status của signal bất kỳ | Malformed/unmapped frame xen input hợp lệ |
+| SYS-VD-019 | Cung cấp read một signal hoặc toàn catalog: ID, last good value/null, unit nếu áp dụng, cả hai status và receive_age_ms/null. UNKNOWN_SIGNAL khác known signal unavailable | Đọc signal lạ và signal chưa có sample |
+| SYS-VD-020 | Snapshot có thời điểm quan sát nhất quán; age tính riêng từng signal tại thời điểm đó. Không yêu cầu các signal được đo đồng thời | Cập nhật liên tục trong lúc đọc |
+| SYS-VD-021 | Trong tải chuẩn, input được nhận đầy đủ phản ánh vào state ≤100ms; read snapshot ≤100ms; meaningful change tới consumer bình thường ≤200ms | Timestamp monotonic tại biên input/output |
+| SYS-VD-022 | Snapshot không trả FRESH khi tuổi ≥threshold; stale notification ≤100ms sau threshold. Age xuất millisecond không âm, làm tròn xuống, quyết định stale dùng độ chính xác clock nội bộ | Boundary ±1ms và UTC jump |
+| SYS-VD-023 | API ready ≤10s khi config hợp lệ, không đợi sample nguồn. Hỗ trợ 8 consumer; consumer thứ 9 nhận RESOURCE_LIMIT. Resync ≤1s sau channel ổn định | Startup không source, 8+1 consumers, reconnect |
+| SYS-VD-024 | Sau 1s không có tiến triển gửi cho consumer hoặc hết allowance 64KiB/consumer, không tăng buffer: đánh dấu gap hoặc đóng stream để client resync; không chặn ingest/consumer khác | Pause một consumer 30s; các consumer khác vẫn đạt budget |
+| SYS-VD-025 | API đọc không sửa source; injection chỉ qua simulator control. Snapshot numeric tolerance theo input decoded contract; so sánh reference float tolerance 1e-6 đơn vị cho profile hiện tại | Read-only access, zero/boundary vectors |
+
+Tải chuẩn Vehicle Data: ba signal theo catalog, tối đa 8 consumer đọc 1 lần/giây và nhận latest-state notification, một consumer pause trong fault case. CPU/RSS tổng theo platform reference load; không cấp toàn bộ budget cho Vehicle Data. Memory allowance là giới hạn behavior đề xuất, không bắt buộc cách tổ chức queue hoặc IPC cụ thể.

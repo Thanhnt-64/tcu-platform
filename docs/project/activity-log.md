@@ -2,9 +2,11 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
-## 2026-11-18 — SYS.2 Vehicle Data review
+## 2026-11-18 — SYS.2/3 review và hoàn thiện draft
 
-User yêu cầu agent thứ hai phản biện để học business. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. User đã chốt notification/slow-consumer principles; lưu SYS-VD-011..015, chưa chốt cơ chế IPC hoặc budgets. SYS.1 v0.2 được đồng bộ các clarification scope, không chỉ ghi ở SYS.2 inputs. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.
+User yêu cầu agent thứ hai phản biện để học business, sau đó ủy quyền phân công agents hoàn thiện SYS.2/3. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. User đã chốt notification/slow-consumer principles; lưu SYS-VD-011..015, chưa chốt cơ chế IPC hoặc budgets. SYS.1 v0.2 được đồng bộ các clarification scope, không chỉ ghi ở SYS.2 inputs. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.
+
+Kết quả ủy quyền: chia platform/app/architecture agents và reviewer; root tích hợp Vehicle Data, traceability, verification plan và checker. 117 system requirements, 6 SYS.3 diagrams. Giải quyết các điểm lệch VIN fixture, diagram/link, acknowledgement, config owner policy và topology route/probe isolation. Chỉ local; chưa push/merge. Review cuối sửa observed-only ignition events, NO_FIX/GGA và duplicate SecurityAccess oracle. Structural check đạt 66 links/117 IDs; PlantUML syntax check đạt 8 source. Product verification đều NOT RUN.
 
 ## 2026-11-17 — Khởi tạo dự án và chuẩn bị spec
 

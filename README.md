@@ -5,8 +5,10 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 ## Tài liệu theo process
 
 - [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.
-- [SYS.2 — Requirements inputs](docs/sys2/requirements-inputs.md): chi tiết đã bàn và việc cần phân tích.
-- [SYS.3 — Architecture inputs](docs/sys3/architecture-inputs.md): phương án thiết kế chưa baseline.
+- [SYS.2 — System requirements](docs/sys2/README.md): Vehicle Data, Platform và Applications; source inputs vẫn giữ để truy vết.
+- [SYS.3 — System architecture](docs/sys3/system-architecture.md): allocation, interfaces, deployment và PlantUML; process view là candidate SWE.2.
+
+Đọc [tóm tắt thảo luận thiết kế](docs/project/design-discussion.md) để học các đánh đổi trước khi đi vào từng requirement.
 
 ## Bắt đầu mỗi phiên
 

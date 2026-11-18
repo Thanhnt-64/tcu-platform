@@ -15,3 +15,11 @@ Merge PR tài liệu không tự chuyển mọi spec thành Accepted. Không t�
 ## Diagram
 
 User xác nhận mọi diagram dùng PlantUML. Lưu source .puml, link từ spec; xem [quy ước](../architecture/diagrams/README.md).
+
+## Bộ tài liệu hiện hành sau phân loại
+
+- SYS.1: docs/sys1/stakeholder-requirements.md.
+- SYS.2: docs/sys2/README.md và các spec theo domain.
+- SYS.3: docs/sys3/system-architecture.md và diagrams/.
+- docs/requirements và docs/architecture/overview.md giữ nguồn thảo luận/proposal ban đầu; nếu mâu thuẫn, xem clarification mới và bộ sys tương ứng, không triển khai theo draft lịch sử.
+- Agent-completed draft không đồng nghĩa user Accepted; nguồn agreement và derived default phải phân biệt. User cho phép agents hoàn thiện local, chưa push/merge.

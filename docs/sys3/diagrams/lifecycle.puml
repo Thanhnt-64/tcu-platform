@@ -1,0 +1,33 @@
+@startuml lifecycle
+title Proposed startup, software stop, and abrupt power-loss simulation
+participant "Harness / operator" as USER
+participant "systemd" as OS
+participant "Platform lifecycle" as PLATFORM
+participant "Business capabilities" as APP
+database "Owner stores" as DB
+OS -> PLATFORM : Start process
+OS -> APP : Start processes, dependencies may initialize in parallel
+APP -> DB : Load applied config / recover committed records
+APP -> PLATFORM : Lifecycle + readiness + health
+PLATFORM -> APP : Ignition context / mode + authoritative flag
+note over PLATFORM, APP
+Stale ignition does not force global standby.
+Each business applies its documented policy.
+end note
+alt Software stop while power remains
+ USER -> PLATFORM : Stop request
+ PLATFORM -> APP : Stop admission + prepare stop, shared 5s deadline
+ APP -> DB : Best-effort persist / close
+ APP --> PLATFORM : Completion or timeout
+ PLATFORM --> USER : Stop outcome
+ OS -> APP : Stop / enforce deadline
+else Abrupt power-loss test
+ USER -> OS : Terminate TCU execution without cleanup
+ note over APP, DB
+ No flush or final message guarantee.
+ Only committed records may survive.
+ end note
+ OS -> APP : Next boot
+ APP -> DB : Recovery / mark interrupted jobs
+end
+@enduml

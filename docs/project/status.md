@@ -1,33 +1,19 @@
 # Project status
 
-Cập nhật: 2026-11-18 (Asia/Saigon).
+Cập nhật: 2026-11-18, Asia/Saigon.
 
-- Phase: P0 đang review; chuẩn bị P1 ở mức draft, chưa đóng P0.
-- Trạng thái: bộ tài liệu khởi tạo Proposed; đã push project-setup, chờ user review tại [Draft PR #1](https://github.com/Thanhnt-64/tcu-platform/pull/1).
-- Baseline: chưa có. Release/code sản phẩm: chưa có.
-- Repo: local tại /workspace/tcu-platform; origin = https://github.com/Thanhnt-64/tcu-platform.git. Nhánh làm việc: project-setup; nhánh tích hợp: master.
-- GitHub access đã xác minh: private repo, có quyền push. Repo ban đầu trống; master chỉ được khởi tạo bằng commit rỗng, tài liệu đã bàn giao qua Draft PR #1, chưa merge.
-- User đã chấp thuận tên nhánh project-setup. Chỉ merge sau review và xác nhận đạt.
-- Đã làm: khởi tạo Git, charter/workflow, roadmap/backlog, câu hỏi/rủi ro, kiến trúc nháp, [activity log](activity-log.md) tổng hợp.
-- Đã xác nhận mọi external signal/data giả lập; luồng telemetry, signal contract và startup/readiness được review trong chat. Xem [discussion record](../requirements/discussion-record.md).
-- Chưa chốt: Ubuntu version/kernel, capacity, diagnostic protocol details, process boundary và quality targets.
-- Đã bổ sung: business scope, UC-TEL-001 và quy tắc lưu spec; user đồng ý cách làm, kiến trúc chưa chốt.
-- Bị chặn: kiểm chứng phần cứng cần thông tin và thao tác thực tế từ user.
+- Giai đoạn: SYS.1 scope đã trao đổi; theo user tập trung hoàn thiện SYS.2/3. Không tuyên bố process ASPICE assessment hoàn tất hoặc P0/P1 baseline tự động.
+- Branch: project-setup; integration master; remote origin Thanhnt-64/tcu-platform.
+- User ủy quyền agents tự phân tích/chọn chi tiết và thảo luận để hoàn thiện SYS.2/3; không yêu cầu hỏi từng business nhỏ. Decisions mới ghi derived defaults, không giả user đã review từng con số.
+- Bộ draft local: [SYS.1](../sys1/stakeholder-requirements.md), [SYS.2 package](../sys2/README.md), [SYS.3 architecture](../sys3/system-architecture.md).
+- 117 system requirements; SYS.3 có 6 PlantUML, cộng 2 source lịch sử. Process allocation 7 candidates là SWE.2 proposal, không thay đồng ý về boundary.
+- Không có implementation/product test evidence. Engineering targets cần feasibility/measurements trên Ubuntu/BBB. Chưa có release/tag baseline.
+- Git: tiếp tục commit local, chưa push những thay đổi sau lần handoff PR #1. Không merge master; không rewrite lịch sử đã push.
 
 ## Tiếp theo
 
-1. Theo user chuyển trọng tâm SYS.2: [Vehicle Data](../sys2/vehicle-data.md), quality và notification/reconnect/slow-consumer principles đã đồng ý; còn timing/resource budgets.
-2. User bổ sung Ubuntu version/kernel/môi trường, capacity; review phần còn mở P0.
-3. TASK-004/005: feasibility và quality targets trước implementation.
+1. Review gói SYS.2/3 và decision rationale để user học; chỉnh draft theo phản hồi.
+2. Khi user yêu cầu, gộp/dọn các commit chưa push, cập nhật PR #1; approval merge là bước riêng.
+3. Trước implementation: inventory Ubuntu/kernel, xác minh namespaces/SocketCAN/ISO-TP và resource feasibility; chốt SWE.1/2/interface schemas theo increment.
 
-Nguồn công việc: [backlog](backlog.md). Câu hỏi: [questions](questions.md).
-
-- Xác nhận mới: BBB và laptop dùng Ubuntu; mọi diagram dùng PlantUML source .puml. Đã chuyển hai diagram hiện có; chưa xác minh driver/kernel thực tế.
-
-- Nhịp Git mới: cập nhật/commit local, chưa push các thay đổi mới; chờ chốt nội dung SYS.1. Các bản spec trên GitHub cũ hơn local.
-
-- Đã thảo luận/đồng ý các nhóm nghiệp vụ SYS.1; bản tổng hợp toàn văn còn chờ review. Tài liệu tách SYS.1/SYS.2/SYS.3; chỉ commit local, chưa push.
-
-- User cho phép thêm agent reviewer để thảo luận và học business. Chỉ là review AI, không independent industry validation. Giữ local, chưa push.
-
-- SYS.1 v0.2 đã đồng bộ clarification mới nhất: power loss, queue theo business, 0x11 response-only, CAN/SOME-IP độc lập, caster ngoài và phản ứng ignition/config. Chưa push/baseline.
+Open points còn cần dữ liệu thực: Ubuntu version/kernel, access/debug và capacity. Không dùng chúng làm lý do bỏ trống business spec. Xem [review/evidence plan](../verification/sys2-sys3-review.md) và [backlog](backlog.md).

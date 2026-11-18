@@ -1,0 +1,35 @@
+@startuml diagnostic-job
+title Proposed diagnostic ownership and result transmission
+participant "Cloud / CLI" as CALLER
+participant "Telemetry capability" as CLOUD
+participant "Diagnostic capability" as DIAG
+database "Diagnostic-owned store" as DB
+participant "ECU response simulator" as ECU
+CALLER -> CLOUD : Request identity + target + operation
+CLOUD -> DIAG : Validated request + authorization context
+DIAG -> DB : Dedup / reserve result capacity / persist accepted job
+alt Overload or no reserved storage
+ DIAG --> CLOUD : API BUSY / RESOURCE_EXHAUSTED
+ CLOUD --> CALLER : Rejected, no ECU request sent
+else Accepted
+ DIAG --> CLOUD : Job identity / accepted
+ DIAG -> ECU : UDS request over ISO-TP or DoIP
+ ECU --> DIAG : Scripted response / NRC / timeout scenario
+ DIAG -> DB : Persist terminal result
+ CLOUD -> DIAG : Read pending result
+ DIAG --> CLOUD : Stable result identity
+ CLOUD -> CALLER : Publish result
+ CALLER --> CLOUD : Broker PUBACK, not consumer processing receipt
+ CLOUD -> DIAG : Broker-handoff receipt (not release)
+ DIAG -> DB : Mark sent-to-broker
+ CALLER -> CLOUD : Authorized application ack (job_id, result_id)
+ CLOUD -> DIAG : Validated application ack
+ DIAG -> DB : Acknowledge result / release per retention, keep tombstone
+end
+note over DIAG, ECU
+0x11 only checks scripted response.
+No physical reset / reconnect side effects required.
+After TCU restart, running jobs become interrupted,
+not automatically executed again.
+end note
+@enduml

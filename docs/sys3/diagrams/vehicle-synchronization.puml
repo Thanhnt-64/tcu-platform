@@ -1,0 +1,27 @@
+@startuml vehicle-synchronization
+title Proposed latest-state synchronization
+participant "CAN source simulator" as SOURCE
+participant "Vehicle capability" as VD
+participant "Consumer" as CLIENT
+SOURCE -> VD : Valid sample
+VD -> VD : Update value / receive time / status
+CLIENT -> VD : Start observation
+VD -> VD : Establish coherent snapshot R and successor stream
+VD --> CLIENT : boot_id, revision R, current snapshot
+SOURCE -> VD : Meaningful value / status change
+VD --> CLIENT : revision R+1 update
+alt Consumer too slow
+ VD -> VD : Bounded coalescing / detect continuity loss
+ VD --> CLIENT : RESYNC_REQUIRED or connection closure
+ CLIENT -> VD : Re-establish observation
+ VD --> CLIENT : Current snapshot, not stale backlog as current
+else Producer restarted
+ VD -> VD : New boot_id, unavailable values until new sample
+ CLIENT -> VD : Reconnect
+ VD --> CLIENT : New generation snapshot
+end
+note over VD, CLIENT
+Latest state is not a lossless event history.
+Repeated same-value input refreshes receive age.
+end note
+@enduml

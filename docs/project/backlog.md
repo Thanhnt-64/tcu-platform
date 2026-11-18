@@ -9,6 +9,7 @@
 | TASK-005 | Chốt quality scenarios và resource budgets cho increment đầu | User + Assistant | P1 | Todo | TASK-003, TASK-004 |
 | TASK-006 | Phân tích ownership/process và contracts theo use case | Assistant + User | P1 | Todo | TASK-003, TASK-005 |
 | TASK-008 | Tổng hợp stakeholder agreement, phân loại SYS.1/2/3 và review open points | Assistant + User | P0 | In review | docs/sys1/stakeholder-requirements.md; chưa baseline/push |
+| TASK-009 | Hoàn thiện draft SYS.2/3, cross-review và verification plan | Assistant + delegated agents | P0 | In review | 117 requirements, 6 SYS.3 diagrams; chưa user baseline hoặc product tests |
 | TASK-007 | Thiết lập remote nếu user cung cấp repo/đích và yêu cầu đồng bộ | User + Assistant | P2 | Done | Đã push project-setup và tạo Draft PR #1; master chỉ có commit bootstrap rỗng, chưa merge |
 
 P0/P1/P2 ở cột ưu tiên nghĩa là cao/tiếp theo/để sau. Acceptance completion chưa được suy ra từ tiến độ viết code.
