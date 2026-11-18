@@ -2,6 +2,10 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-11-18 — SYS.2 Vehicle Data review
+
+User yêu cầu agent thứ hai phản biện để học business. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. Tiếp tục notification/slow consumer; chưa chốt cơ chế IPC. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.
+
 ## 2026-11-17 — Khởi tạo dự án và chuẩn bị spec
 
 ### Kết quả
