@@ -1,0 +1,49 @@
+@startuml diagnostic-physical
+title Proposed physical request - local and external branches
+actor "CLI" as CLI
+participant "ADA" as ADA
+participant "RemoteDiag" as R
+participant "Local Diagnostic server" as D
+participant "MCU communication service" as M
+participant "Kernel ISO-TP / vcan" as CAN
+participant "External ECU simulator" as ECU
+CLI -> ADA : ReadVIN(PHYSICAL, target)
+ADA -> R : ResolvePlan(target)
+R --> ADA : Plan revision / route capabilities
+ADA -> ADA : Validate request / authorization / profile
+opt External route needs partial network
+ ADA -> M : AcquirePartialNetwork(plan.network_id)
+ M --> ADA : READY + token or error
+end
+note over ADA, R
+If required, send ordinary 10 03 through same path,
+validate 50 03, then dispatch main request.
+end note
+ADA -> R : Open and dispatch context with plan revision
+R -> R : Reserve affected channel; reject stale plan or BUSY
+alt Target LOCAL_TCU
+ R -> D : LocalRequest(context, tester, 22 F1 90)
+ D -> D : Server business / session / security checks
+ D --> R : Local response PDU
+else Target external ECU A
+ R -> M : SendUdsPdu(context, target A, 22 F1 90)
+ M -> CAN : Physical ISO-TP channel 7E0 / 7E8
+ CAN -> ECU : CAN Single Frame request
+ M --> R : TX_COMPLETE / transport context
+ R --> ADA : Request transmitted
+ ECU -> CAN : First Frame of VIN response
+ CAN -> ECU : Flow Control on physical 7E0
+ ECU -> CAN : Consecutive Frames
+ CAN -> M : Reassembled UDS response
+ M --> R : PduReceived(context, source A, bytes)
+end
+R --> ADA : Raw PDU + source / receive time
+ADA -> ADA : Validate SID / DID / length; classify response
+ADA -> R : Close context when final or deadline
+ADA --> CLI : Validated result or distinct validation/transport error
+note over ADA, CAN
+ADA chooses UDS timer policy; RemoteDiag executes configured waits.
+ISO-TP timers and Flow Control belong MCU/kernel.
+Cancel does not undo ECU-side effects.
+end note
+@enduml

@@ -17,3 +17,4 @@
 - Mọi diagram dùng PlantUML source .puml; không dùng Mermaid. Link source từ spec, tránh code trùng.
 - User cho phép tạo/sửa commit chưa push trong lúc thảo luận; chỉ push khi chốt nội dung và user xác nhận. Không rewrite commit đã chia sẻ.
 - Mỗi đợt push chỉ một commit mới: amend/squash các commit chưa push trước bàn giao. Không amend hoặc force-push lịch sử đã chia sẻ nếu chưa được yêu cầu.
+- Trước diagnostic design/code đọc docs/proposals/diagnostic/open-points.md; giải quyết hoặc scope-out rõ các DP liên quan, không dùng unaccepted default làm requirement.

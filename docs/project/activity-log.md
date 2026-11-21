@@ -2,6 +2,10 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-11-21 — ADA / diagnostic routing proposal
+
+User yêu cầu root và2 agent phân tích design mới. Ghi rõ Diagnostic là local UDS server, RemoteDiag routing, ADA validation/tester policy, MCU ISO-TP/CAN, external ECU responder simulator độc lập. Viết proposal và3 diagram, addressing fixture/functional fan-out, API/error/timer/lease boundaries, scope-change matrix và verification plan. Không mang mặc định cloud durable job sang CLI route mới; chưa globally replace SYS.2/3 đã push. Review agent bổ sung opaque UDS at RemoteDiag, receiver lifetime, TX timestamps/partial dispatch, pinned-plan authorization. User cung cấp ISO14229-1:2013; targeted source review với agent xác nhận §7.1/7.5.6/9.2/9.6/AnnexA.1 và example2s. Sửa prohibition TesterPresent tuyệt đối, ghi direct MCU PN API và ADA timer-policy/RemoteDiag timer-execution. PDF/full text không đưa Git. User loại request lifecycle/status requirement; chấp thuận bộ lỗi tối giản, detailed internal tracking để sau. User chốt one-final-result contract: requestID, overall error, per-ECU raw responses/validationError; functional overall outcome theo operation policy, không có public lifecycle stream. Một commit local amend, chưa push.
+
 ## 2026-11-18 — SYS.2/3 review và hoàn thiện draft
 
 User yêu cầu agent thứ hai phản biện để học business, sau đó ủy quyền phân công agents hoàn thiện SYS.2/3. Đã review và user chốt tạm quality model tách value_status/last_input_status, receive_age_ms và latest-state reconnect. Lưu vehicle-data.md; quality cũ superseded. User đã chốt notification/slow-consumer principles; lưu SYS-VD-011..015, chưa chốt cơ chế IPC hoặc budgets. SYS.1 v0.2 được đồng bộ các clarification scope, không chỉ ghi ở SYS.2 inputs. Làm rõ power loss vs software stop, queue theo context, CAN/SOME-IP độc lập và ECUReset chỉ response simulation. Không push/merge.

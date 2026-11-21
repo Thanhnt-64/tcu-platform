@@ -1,0 +1,37 @@
+@startuml diagnostic-layers
+title Diagnostic redesign proposal - CLI gateway, local server and external transport
+skinparam componentStyle rectangle
+actor Operator
+component "Diagnostic CLI" as CLI
+package "Platform business - each service one process" {
+ component "ADA service\nAbstract Diagnostic Access\nRequest/response validation\nUDS tester policy" as ADA
+ component "RemoteDiag service\nRoute / correlation / channel leases\nRaw response stream" as REMOTE
+ component "Diagnostic service\nCurrent ECU UDS server\nLocal DID / session / security" as LOCAL
+}
+package "Lower MCU adaptation - simulated service" {
+ component "MCU communication service\nISO-TP / CAN mapping / bus errors" as MCU
+ component "Linux CAN_ISOTP + SocketCAN\nvcan - real CAN frames" as CAN
+}
+component "External ECU A simulator\nUDS server + ISO-TP" as A
+component "External ECU B simulator\nUDS server + ISO-TP" as B
+Operator --> CLI
+CLI --> ADA : Physical / functional operation
+ADA --> REMOTE : Validated PDU + immutable route plan
+REMOTE --> LOCAL : Local UDS request (no CAN)
+REMOTE --> MCU : MCU API envelope + UDS PDU
+ADA --> MCU : Acquire / release partial network
+MCU --> CAN
+CAN <--> A
+CAN <--> B
+REMOTE --> ADA : Raw responses + responder / transport events
+ADA --> CLI : Validated per-ECU result / collection summary
+note right of LOCAL
+0x11 response only.
+No real board or simulator reset required.
+end note
+note bottom of MCU
+RemoteDiag does not segment/reassemble CAN.
+MCU implementation may delegate ISO-TP to Linux kernel.
+No physical MCU hardware required.
+end note
+@enduml

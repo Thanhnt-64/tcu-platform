@@ -11,6 +11,8 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 
 Đọc [tóm tắt thảo luận thiết kế](docs/project/design-discussion.md) để học các đánh đổi trước khi đi vào từng requirement.
 
+Đang review [diagnostic redesign proposal](docs/proposals/diagnostic/architecture.md): ADA gateway, RemoteDiag routing, local Diagnostic server và MCU ISO-TP; chưa thay baseline tự động.
+
 ## Bắt đầu mỗi phiên
 
 1. Đọc [status](docs/project/status.md).

@@ -1,0 +1,36 @@
+# Diagnostic — deferred decisions register
+
+Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm thầm biến proposal thành agreement. Owner mặc định Assistant + reviewer agents; User review những đánh đổi nghiệp vụ cần thiết. Không phải tất cả điểm mở đều chặn thảo luận, nhưng mỗi điểm có mốc bắt buộc xử lý trước implementation tương ứng.
+
+## Cách sử dụng
+
+- Trước task thiết kế/code, kiểm tra các DP liên quan; chưa đóng thì task chưa Ready cho phần behavior đó.
+- Đóng điểm cần ghi quyết định/lý do, spec/requirement liên quan, scenario kiểm chứng và reviewer; chỉ có code chưa đủ đóng.
+- Có thể defer khỏi increment với scope/exclusion rõ ràng; không đánh Done chỉ để qua gate.
+- Ngày xử lý theo milestone/dependency, chưa cam kết deadline lịch khi capacity chưa có.
+
+| ID / state | Cần làm rõ | Owner | Gate bắt buộc / artifact cần có |
+|---|---|---|---|
+| DP-001 Open | ADA request queue: FIFO/ưu tiên, độ dài, admission/overload, cancel, tránh starvation; tuần tự mặc định theo user, scope toàn ADA hay từng ECU cần phân tích | Assistant/ADA reviewer | Trước implement ADA scheduler; queue contract + saturation/cancel tests |
+| DP-002 Open | Reuse extended session cho request kế tiếp cùng ECU; khi nào cần10 03 lại, idle retention/release; session cache không là bằng chứng ECU vẫn ở extended | Assistant/session reviewer | Trước session orchestration; state model + expiry/recovery scenarios |
+| DP-003 Open | Quản lý nhiều ECU/session, tester identity, per-ECU exclusion và functional/physical overlap; không tự lấy proposal16 concurrent thành agreed behavior | Assistant/ADA+Remote reviewers | Trước concurrent dispatch; arbitration/lease contract + conflict tests |
+| DP-004 Open | TesterPresent theo session: lịch ADA, RemoteDiag timer execution, traffic refresh, chức năng bypass functional3E80, pending ở server khác; S3/chu kỳ cần reference phù hợp | Assistant/protocol reviewer | Trước keepalive; ISO14229-1:2013 clauses + timing reference/profile + scheduling tests |
+| DP-005 Open | Functional response policy từng operation: first valid positive, collect-until-timer, pending, negative/invalid responses; không policy chung chờ hết tất cả | Assistant/operation reviewer | Trước implement từng functional operation; operation policy table + multi-response tests |
+| DP-006 Open | Functional preparation từng operation/group: network/session không đủ có tiếp tục subset không; all-or-fail chưa được chọn | Assistant/ADA reviewer | Trước functional preparation; partial-preparation behavior + no-false-success tests |
+| DP-007 Open | Sau first-positive/timeout/cancel: late response drain/guard, MCU receive-context lifetime, chống ghép response cũ sang request mới; UDS wire không có requestID tổng quát | Assistant/Remote+MCU reviewers | Trước release/reuse channel; close/drain semantics + late same-SID tests |
+| DP-008 Open | MCU partial network shared acquisition/refcount, token lifecycle, retry hữu hạn và backoff/count/deadline, mất caller, network-ready vs command-accepted | Assistant/MCU reviewer | Trước network preparation; acquire/release/fault/retry contract. User chốt có retry, con số chưa chốt |
+| DP-009 Open | Timer types/mốc start, unit và ownership thực thi: request queue wait, network/session prep, P2/P2*, overall, transport; ADA chọn policy Remote thực thi wait | Assistant/protocol+Remote reviewers | Trước timer implementation; timer ownership table, source references và boundary tests |
+| DP-010 Open | Error names/semantics và final result (requestID/error/responses with source+raw+validationError) đã đồng ý; còn numeric codes/schema và operation-specific overall-error rules. User không yêu cầu lifecycle/progress/stage API; không tự thêm chúng. Không bịa ISO NRC cho lỗi local | Assistant/API reviewer | Trước CLI failure handling; error spec và examples cho network/session/timeout/invalid-response |
+| DP-011 Open | ISO14229-2, applicable CAN implementation và ISO15765-2 edition; response suppression/timing/service matrices cần xác minh | Assistant/protocol reviewer | Trước claim timing/conformance hoặc test expected result theo chuẩn; reference matrix. Part1 đã được user cung cấp |
+| DP-012 Open | ECU→CAN channel→partial-network→address/profile table; actual Linux kernel ISO-TP/broadcast/TX confirmation và frame fixtures | Assistant/MCU reviewer; User cung cấp OS khi cần | Trước MCU integration; config schema/golden CAN vectors + kernel feasibility evidence |
+| DP-013 Open | Reconcile old SYS-CMD/SYS-DIAG durable-cloud-job requirements/catalog với ADA routing/local server; retire/defer/reallocate có truy vết, không âm thầm xóa | Assistant/integrator | Trước baseline diagnostic SWE.1; change/impact matrix có review |
+
+## Đã thống nhất — không hỏi lại nếu không có impact mới
+
+- Local TCU path: CLI→ADA validate→RemoteDiag→Diagnostic→RemoteDiag→ADA validate→CLI; không cần CAN/partial network.
+- Network preparation lỗi: retry hữu hạn rồi fail về tester; request chính chưa gửi. Retry này không phải retry request UDS có side effect.
+- Extended-session preparation lỗi: fail kèm nguyên nhân, không gửi request chính; ECU NRC nếu có được giữ riêng.
+- Main request timeout: fail RESPONSE_TIMEOUT, không tự retransmit; kết quả ECU thực thi có thể chưa xác định.
+- Response format/SID/DID lỗi: fail validation, không coi thành công.
+- Tester gửi request; không áp bắt buộc OpenAccess/CloseAccess từ proposal cũ. ADA tự quản lý request/session theo policy sẽ định nghĩa.
+- Functional completion/preparation tùy operation; all-or-fail và collect-all không được coi là mặc định đã chốt.
