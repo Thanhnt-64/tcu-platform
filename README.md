@@ -15,6 +15,8 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 
 Local Diagnostic: [SWE.1](docs/swe1/diagnostic-requirements.md), [DID/DTC catalog +vectors](docs/swe1/diagnostic-data-catalog.md).
 
+MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs/swe1/mcu-interface-contract.md), [network profile](docs/swe1/mcu-network-profile.md), [transport profile](docs/swe1/mcu-transport-profile.md), [verification](docs/verification/mcu-verification.md). Toàn bộ software specs: [reading index](docs/swe1/README.md).
+
 ## Bắt đầu mỗi phiên
 
 1. Đọc [status](docs/project/status.md).

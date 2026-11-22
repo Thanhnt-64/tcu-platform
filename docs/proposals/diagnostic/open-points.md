@@ -1,6 +1,6 @@
 # Diagnostic — deferred decisions register
 
-Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm thầm biến proposal thành agreement. Owner mặc định Assistant + reviewer agents; User review những đánh đổi nghiệp vụ cần thiết. Không phải tất cả điểm mở đều chặn thảo luận, nhưng mỗi điểm có mốc bắt buộc xử lý trước implementation tương ứng.
+Updated 2026-11-22. User yêu cầu theo dõi các điểm để sau, không âm thầm biến proposal thành agreement. Owner mặc định Assistant + reviewer agents; User review những đánh đổi nghiệp vụ cần thiết. Không phải tất cả điểm mở đều chặn thảo luận, nhưng mỗi điểm có mốc bắt buộc xử lý trước implementation tương ứng.
 
 ## Cách sử dụng
 
@@ -18,14 +18,13 @@ Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm
 | DP-005 Open | Functional response policy từng operation: first valid positive, collect-until-timer, pending, negative/invalid responses; không policy chung chờ hết tất cả | Assistant/operation reviewer | Trước implement từng functional operation; operation policy table + multi-response tests |
 | DP-006 Open | Functional preparation từng operation/group: network/session không đủ có tiếp tục subset không; all-or-fail chưa được chọn | Assistant/ADA reviewer | Trước functional preparation; partial-preparation behavior + no-false-success tests |
 | DP-007 Open | Sau first-positive/timeout/cancel: late response drain/guard, MCU receive-context lifetime, chống ghép response cũ sang request mới; UDS wire không có requestID tổng quát | Assistant/Remote+MCU reviewers | Trước release/reuse channel; close/drain semantics + late same-SID tests |
-| DP-008 Open | MCU partial network shared acquisition/refcount, token lifecycle, retry hữu hạn và backoff/count/deadline, mất caller, network-ready vs command-accepted | Assistant/MCU reviewer | Trước network preparation; acquire/release/fault/retry contract. User chốt có retry, con số chưa chốt |
-| DP-009 Open | Timer types/mốc start, unit và owner: hai sync API budgets ADA–Remote và Remote–MCU khác nhau; queue wait/network/session prep/P2/P2*/transport cần xác định inclusion và nesting. Không tự coi API timeout là P2 | Assistant/protocol+Remote reviewers | Trước timer implementation; timer ownership table, source references và boundary tests |
+| DP-008 Specified: MCU-SIM-1 | MCU partial network shared acquisition/refcount, token lifecycle, retry hữu hạn và backoff/count/deadline, mất caller, network-ready vs command-accepted | Assistant/MCU reviewer | Trước network preparation; acquire/release/fault/retry contract. User chốt có retry, con số chưa chốt |
+| DP-009 Partly specified | Timer types/mốc start, unit và owner: hai sync API budgets ADA–Remote và Remote–MCU khác nhau; queue wait/network/session prep/P2/P2*/transport cần xác định inclusion và nesting. Không tự coi API timeout là P2 | Assistant/protocol+Remote reviewers | Trước timer implementation; timer ownership table, source references và boundary tests |
 | DP-010 Open | Error names/semantics và final result (requestID/error/responses with source+raw+validationError) đã đồng ý; còn numeric codes/schema và operation-specific overall-error rules. User không yêu cầu lifecycle/progress/stage API; không tự thêm chúng. Không bịa ISO NRC cho lỗi local | Assistant/API reviewer | Trước CLI failure handling; error spec và examples cho network/session/timeout/invalid-response |
 | DP-011 Open | ISO14229-2, applicable CAN implementation và ISO15765-2 edition; response suppression/timing/service matrices cần xác minh | Assistant/protocol reviewer | Trước claim timing/conformance hoặc test expected result theo chuẩn; reference matrix. Part1 đã được user cung cấp |
-| DP-012 Open | ECU→CAN channel→partial-network→address/profile table; actual Linux kernel ISO-TP/broadcast/TX confirmation và frame fixtures | Assistant/MCU reviewer; User cung cấp OS khi cần | Trước MCU integration; config schema/golden CAN vectors + kernel feasibility evidence |
+| DP-012 Profile specified / kernel tests pending | ECU→CAN channel→partial-network→address/profile table; actual Linux kernel ISO-TP/broadcast/TX confirmation và frame fixtures | Assistant/MCU reviewer; User cung cấp OS khi cần | Trước MCU integration; config schema/golden CAN vectors + kernel feasibility evidence |
 | DP-013 Open | Reconcile old SYS-CMD/SYS-DIAG durable-cloud-job requirements/catalog với ADA routing/local server; retire/defer/reallocate có truy vết, không âm thầm xóa | Assistant/integrator | Trước baseline diagnostic SWE.1; change/impact matrix có review |
-
-| DP-014 Open | MCU sync result có complete UDS records/partial collection/transport error như thế nào; Remote hết timebudget mà MCU call chưa trả thì cơ chế deadline/cancel/result-safe ra sao; không gọi fragment là valid PDU | Assistant/Remote+MCU reviewers | Trước MCU API implementation; sync return schema + subset/incomplete-PDU/late-return tests |
+| DP-014 Specified: MCU-SIM-1 | MCU sync result có complete UDS records/partial collection/transport error như thế nào; Remote hết timebudget mà MCU call chưa trả thì cơ chế deadline/cancel/result-safe ra sao; không gọi fragment là valid PDU | Assistant/Remote+MCU reviewers | Trước MCU API implementation; sync return schema + subset/incomplete-PDU/late-return tests |
 
 ## Additional open points from Remote/local server review
 
@@ -45,3 +44,7 @@ Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm
 - Functional completion/preparation tùy operation; all-or-fail và collect-all không được coi là mặc định đã chốt.
 
 2026-11-22: User chốt synchronous ADA→RemoteDiag→MCU API; MCU sở hữu response matching/source, RemoteDiag chờ timebudget và forward kết quả. Chi tiết partial-result semantics/nested timeouts tiếp tục DP-009/014, không tự đánh closed.
+
+## MCU completion update — 2026-11-22
+
+User delegated full MCU draft. [MCU SRS](../../swe1/mcu-requirements.md), [ICD](../../swe1/mcu-interface-contract.md), [PN](../../swe1/mcu-network-profile.md), [transport](../../swe1/mcu-transport-profile.md) now supply bounded API/deadline/token/chunk/guard choices and [verification](../../verification/mcu-verification.md). DP008/014 and profile definition portion ofDP012 are specified/reviewed for MCU-SIM-1; tests not run. DP009 onlyMCUcallbounds/deadlines resolved here, not allADA/RemoteUDSpolicy. DP007 guard assumptions documented, arbitrarylatewireambiguitynotclaimedsolved. DP011 missingstandardsconformanceevidence andDP015 multicallerremainexplicit. LocalSYS-LD andnewSYS-MCU parentaddenda are traceable;DP013 otherglobaldiagnosticallocation remains separate.

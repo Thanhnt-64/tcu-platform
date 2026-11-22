@@ -1,0 +1,28 @@
+@startuml mcu-network-states
+title Simulated partial-network resource states - not tester request status
+[*] --> OFF
+OFF --> STARTING : Authorized Acquire / reserve slot
+STARTING --> READY : Interface usable + fixture ready / commit lease
+STARTING --> FAULT : Failure / start deadline
+STARTING --> OFF : All demand cancelled / no late grant
+READY --> READY : Acquire / renew / release with remaining demand
+READY --> STOPPING : No live leases and no transfer/guard hold
+STOPPING --> READY : New Acquire and readiness still valid
+STOPPING --> STARTING : New demand, readiness requires reinitialization
+STOPPING --> OFF : Stop grace100ms
+READY --> FAULT : Interface hard fault / epoch revoked
+STOPPING --> FAULT : Hard fault
+FAULT --> STARTING : Explicit new acquisition recovery
+note right of READY
+Release/expiry denies new transfer immediately.
+An admitted transfer can retain bounded resource hold:
+TX/RX<=30s + guard<=2s, total<=32s.
+Result retention5s is separate and adds no network hold.
+OFF does not mandate ip-link-down on a shared interface.
+end note
+note right of FAULT
+Transport quarantine fault is not cured by PN alone.
+Operator reinitialization/capability checks required.
+No physical BBB power command in this profile.
+end note
+@enduml

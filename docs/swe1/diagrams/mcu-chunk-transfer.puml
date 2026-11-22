@@ -1,0 +1,56 @@
+@startuml mcu-chunk-transfer
+title MCU API - complete transport PDU, chunk delivery and bounded control
+participant ADA
+participant RemoteDiag as RD
+participant "MCU control / transfer API" as MCU
+participant "Linux ISO-TP" as K
+participant "ECU simulator" as ECU
+ADA -> MCU : AcquireNetwork(PN_CAN_1, acquire_id)
+MCU --> ADA : READY + lease token
+ADA -> RD : Request + execution configuration + token
+RD -> MCU : BeginTransfer(operation_id, branches, PDU, deadlines)
+MCU -> MCU : Validate / reserve / arm receivers / pin network
+MCU -> K : Send UDS PDU
+K -> ECU : CAN request frames
+K --> MCU : Confirmed TX outcome
+MCU --> RD : Handle + branch TX timestamps
+ECU -> K : SF or FF/CF with physical FC exchange
+alt Complete 4095-byte PDU received
+ K --> MCU : Complete immutable PDU
+ MCU -> MCU : Reserve full PDU + DATA descriptors
+ RD -> MCU : ReadChunk(cursor=0, bounded wait)
+ MCU --> RD : DATA(offset=0, total=4095, bytes=256)
+ RD -> RD : Copy into own response buffer
+ RD -> MCU : AckRecords(through=0)
+ MCU --> RD : ACK; full PDU still retained
+ alt Remote budget sufficient
+  loop Remaining chunks
+   RD -> MCU : ReadChunk(next cursor)
+   MCU --> RD : Same response_id / increasing offsets
+   RD -> MCU : ACK contiguous accepted prefix
+  end
+  note over RD, MCU
+  Final chunk: offset3840, length255, END_PDU.
+  Only after all chunks ACKed is PDU credit freed.
+  END_PDU does not end a functional collection.
+  end note
+  RD --> ADA : Complete received data for validation
+ else Remote budget expired
+  RD --> ADA : Partial API bytes + timeout/incomplete result
+ end
+else ISO-TP incomplete or invalid
+ K --> MCU : Transport error, no promised partial PDU bytes
+ RD -> MCU : ReadChunk(next cursor)
+ MCU --> RD : TRANSPORT_ERROR record
+ RD --> ADA : Typed transport failure
+end
+RD -> MCU : CloseTransfer(handle)
+MCU --> RD : Bounded control ACK, not proof guard already done
+MCU -> MCU : Stop RX / quiet guard max2s / release transfer pin
+ADA -> MCU : ReleaseNetwork(token) when policy allows
+note over RD, MCU
+Read retries same unACKed cursor are immutable.
+No API retry automatically resends UDS.
+Retained results after terminal do not keep PN pinned.
+end note
+@enduml

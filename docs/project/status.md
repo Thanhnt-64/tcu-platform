@@ -33,3 +33,7 @@ SWE.1 đang thực hiện: [ADA draft](../swe1/ada-requirements.md),13 yêu cầ
 RemoteDiag review22/11: sync API chain và MCU correlation theo proposal§15, timer contracts tách biệt; DP-014 mới. RD requirements đang thảo luận, chưa coi bảng chat là accepted toàn bộ.
 
 Local Diagnostic draft complete: [SWE.1](../swe1/diagnostic-requirements.md), [DID/DTC catalog +golden vectors](../swe1/diagnostic-data-catalog.md), [SYS-LD allocation](../sys2/local-diagnostic-addendum.md).26software requirements +20data rules; default-only22/19(01/02/03)/2C(01/03); DP016/017 now specified/reviewed, no product implementation claim.
+
+## MCU-SIM-1 detailed spec complete for review
+
+User ủy quyền root+agents hoàn thiện MCU: [SRS](../swe1/mcu-requirements.md), [API/record ICD](../swe1/mcu-interface-contract.md), [PN](../swe1/mcu-network-profile.md), [CAN/ISO-TP](../swe1/mcu-transport-profile.md), [verification](../verification/mcu-verification.md).74software requirements, originalJSONconfig/vectors,3PlantUMLsources. Business/interface decisions chosen and reviewed, not runtimeverified. Next implementation work is MCU SWE.2/capability gates; parentSYS-MCU addendum separates this slice from broader olddiagnosticcatalog. One local commit after060a6eb, no push/merge until requested.
