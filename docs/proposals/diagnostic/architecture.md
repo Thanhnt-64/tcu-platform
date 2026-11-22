@@ -2,6 +2,8 @@
 
 Date: 2026-11-21. Author: root with protocol and architecture peer agents. **For discussion**, not a silently accepted replacement baseline. User constraints: CLI only; ADA = Abstract Diagnostic Access; ADA validates requests/responses; RemoteDiag routes local/external; Diagnostic is the current ECU UDS server; MCU owns ISO-TP/CAN. Product behavior not yet tested. UDS reference: ISO14229-1:2013 per user selection; see [source review](../../references/iso14229-1-2013-review.md).
 
+Current clarification: §15 supersedes earlier asynchronous/correlation-owner assumptions. ADA→RemoteDiag→MCU request/response calls are synchronous; MCU owns transport matching, RemoteDiag forwards source metadata and observes its own response budget.
+
 ## 1. Scope and vocabulary
 
 This proposal replaces the old interpretation Diagnostic=external tester execution and RemoteDiag=durable cloud-job manager **for this diagnostic slice**. MQTT remains a telemetry application but is not diagnostic ingress/result delivery here. No historical jobs/durable cloud ACK policy is assumed automatically.
@@ -170,3 +172,19 @@ Failure cases may carry already collected responses; no complete-history promise
 ## 14. Input contract agreed and SWE.1 allocation started
 
 User accepted request_id/addressing/logical target/raw UDS request; ADA resolves ECU configuration and operation policy, no caller-supplied CAN/PN/timer requirement. First derived spec: [ADA SWE.1](../../swe1/ada-requirements.md). Sources and unresolved SYS.2 reconciliation are explicit; no false full trace or implementation-readiness claim.
+
+## 15. Synchronous contract and MCU correlation — 2026-11-22
+
+User clarification: ADA→RemoteDiag and RemoteDiag→MCU use synchronous request/response API calls. Queues/arbitration in ADA/MCU may support that contract; synchronous call semantics do not dictate thread implementation or imply ECU wire traffic is synchronous. Do not reintroduce callback/progress stream as required public behavior.
+
+MCU owns matching external responses to the active transport request and identifying their source; RemoteDiag is not a second ECU-response correlator. RemoteDiag associates its current API invocation with the returned MCU result and forwards source/context metadata unchanged. Earlier RD-004/010 proposal wording assigning wire matching to RemoteDiag is replaced accordingly. Boundary validation remains mandatory.
+
+MCU API may deliver one response in multiple chunks. RemoteDiag assembles these API chunks within its configured MCU response budget; this is distinct from MCU-owned CAN/ISO-TP reassembly. If the budget expires before the complete response is available, return partial received bytes with timeout/incomplete metadata to ADA, never label them a successful complete UDS response. MCU still reports ISO-TP reassembly/transport faults separately. A subset of complete ECU responses in a functional collection is a different partial-result case and follows operation policy; functional silence alone does not prove incompleteness. Exact chunk length/order/end markers, partial-result schema and bounded synchronous-read/deadline behavior remain DP-014. ADA validates complete UDS data and handles incomplete/timeout outcomes without misclassifying truncated data as normal success.
+
+Timer agreements between ADA/RemoteDiag and RemoteDiag/MCU are distinct; neither is automatically equivalent to ECU P2/P2*, S3/session maintenance or ISO-TP timers. Queue wait, network/session preparation and API transport overhead must have documented inclusion/exclusion. Compatible nesting/deadline propagation required before implementation, not one shared hardcoded timeout.
+
+ISO-TP segmentation/control (SF/FF/CF/FC, sequence, Flow Control and transport timing) belongs MCU/kernel under ISO15765-2. UDS DiagnosticSessionControl SID0x10 (e.g.1003 extended) under ISO14229-1 changes ECU diagnostic behavior/security context, not message fragmentation. ISO-TP transport connection/context is not a UDS diagnostic session.
+
+## 16. Local server first increment
+
+User proposes minimal22/19/2C server,1901/02/03, others unsupported initially as protocol permits. See [local profile proposal](local-server-profile.md); static/dynamic DID catalog, DTC/snapshot storage and session gating must align. Other functional scope/user agreements not silently changed.

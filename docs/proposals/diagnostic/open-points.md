@@ -19,11 +19,20 @@ Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm
 | DP-006 Open | Functional preparation từng operation/group: network/session không đủ có tiếp tục subset không; all-or-fail chưa được chọn | Assistant/ADA reviewer | Trước functional preparation; partial-preparation behavior + no-false-success tests |
 | DP-007 Open | Sau first-positive/timeout/cancel: late response drain/guard, MCU receive-context lifetime, chống ghép response cũ sang request mới; UDS wire không có requestID tổng quát | Assistant/Remote+MCU reviewers | Trước release/reuse channel; close/drain semantics + late same-SID tests |
 | DP-008 Open | MCU partial network shared acquisition/refcount, token lifecycle, retry hữu hạn và backoff/count/deadline, mất caller, network-ready vs command-accepted | Assistant/MCU reviewer | Trước network preparation; acquire/release/fault/retry contract. User chốt có retry, con số chưa chốt |
-| DP-009 Open | Timer types/mốc start, unit và ownership thực thi: request queue wait, network/session prep, P2/P2*, overall, transport; ADA chọn policy Remote thực thi wait | Assistant/protocol+Remote reviewers | Trước timer implementation; timer ownership table, source references và boundary tests |
+| DP-009 Open | Timer types/mốc start, unit và owner: hai sync API budgets ADA–Remote và Remote–MCU khác nhau; queue wait/network/session prep/P2/P2*/transport cần xác định inclusion và nesting. Không tự coi API timeout là P2 | Assistant/protocol+Remote reviewers | Trước timer implementation; timer ownership table, source references và boundary tests |
 | DP-010 Open | Error names/semantics và final result (requestID/error/responses with source+raw+validationError) đã đồng ý; còn numeric codes/schema và operation-specific overall-error rules. User không yêu cầu lifecycle/progress/stage API; không tự thêm chúng. Không bịa ISO NRC cho lỗi local | Assistant/API reviewer | Trước CLI failure handling; error spec và examples cho network/session/timeout/invalid-response |
 | DP-011 Open | ISO14229-2, applicable CAN implementation và ISO15765-2 edition; response suppression/timing/service matrices cần xác minh | Assistant/protocol reviewer | Trước claim timing/conformance hoặc test expected result theo chuẩn; reference matrix. Part1 đã được user cung cấp |
 | DP-012 Open | ECU→CAN channel→partial-network→address/profile table; actual Linux kernel ISO-TP/broadcast/TX confirmation và frame fixtures | Assistant/MCU reviewer; User cung cấp OS khi cần | Trước MCU integration; config schema/golden CAN vectors + kernel feasibility evidence |
 | DP-013 Open | Reconcile old SYS-CMD/SYS-DIAG durable-cloud-job requirements/catalog với ADA routing/local server; retire/defer/reallocate có truy vết, không âm thầm xóa | Assistant/integrator | Trước baseline diagnostic SWE.1; change/impact matrix có review |
+
+| DP-014 Open | MCU sync result có complete UDS records/partial collection/transport error như thế nào; Remote hết timebudget mà MCU call chưa trả thì cơ chế deadline/cancel/result-safe ra sao; không gọi fragment là valid PDU | Assistant/Remote+MCU reviewers | Trước MCU API implementation; sync return schema + subset/incomplete-PDU/late-return tests |
+
+## Additional open points from Remote/local server review
+
+- DP-015 Deferred: extra caller/transport concurrency postponed by user; no multithreading/parallel service requirement selected. Revisit before adding a second independent caller/backend, not a blocker for ADA-only first slice.
+- DP-016 Specified/reviewed for LOCAL-DIAG-1: catalog, dynamic bounds/lifetime and default/no-security policy fixed in ../../swe1/diagnostic-requirements.md +diagnostic-data-catalog.md. User delegated definitions; agent cross-review done, not product test Pass. Reopen on profile change.
+- DP-017 Specified/reviewed for LOCAL-DIAG-1: three DTCs,mask09/format01, stored captures, persistence/admin injection defined in diagnostic-data-catalog.md. No full monitor/aging. Agent cross-review done; implementation and fault tests NOT RUN.
+- DP-014 clarification: RemoteDiag also assembles MCU API chunks into a complete diagnostic response; timeout can return partial bytes+timeout metadata. This is distinct from MCU ISO-TP reassembly, and partial bytes never enter successful complete-PDU validation. Chunk identity/order/length/deadline details before MCU API implementation.
 
 ## Đã thống nhất — không hỏi lại nếu không có impact mới
 
@@ -34,3 +43,5 @@ Updated 2026-11-21. User yêu cầu theo dõi các điểm để sau, không âm
 - Response format/SID/DID lỗi: fail validation, không coi thành công.
 - Tester gửi request; không áp bắt buộc OpenAccess/CloseAccess từ proposal cũ. ADA tự quản lý request/session theo policy sẽ định nghĩa.
 - Functional completion/preparation tùy operation; all-or-fail và collect-all không được coi là mặc định đã chốt.
+
+2026-11-22: User chốt synchronous ADA→RemoteDiag→MCU API; MCU sở hữu response matching/source, RemoteDiag chờ timebudget và forward kết quả. Chi tiết partial-result semantics/nested timeouts tiếp tục DP-009/014, không tự đánh closed.

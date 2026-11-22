@@ -1,6 +1,6 @@
 # Project status
 
-Cập nhật: 2026-11-21, Asia/Saigon.
+Cập nhật: 2026-11-22, Asia/Saigon.
 
 - Giai đoạn: SYS.1 scope đã trao đổi; theo user tập trung hoàn thiện SYS.2/3. Không tuyên bố process ASPICE assessment hoàn tất hoặc P0/P1 baseline tự động.
 - Branch: project-setup; integration master; remote origin Thanhnt-64/tcu-platform.
@@ -29,3 +29,7 @@ User supplied ISO14229-1:2013 PDF. [Targeted source review](../references/iso142
 Diagnostic deferred decisions: [DP-001..013](../proposals/diagnostic/open-points.md). Trước design/code từng slice, kiểm tra gate tương ứng; chưa dùng proposal queue/session/functional defaults như agreement. Next: request lifecycle và error catalogue trên chat trước, chưa triển khai session manager.
 
 SWE.1 đang thực hiện: [ADA draft](../swe1/ada-requirements.md),13 yêu cầu derived từ agreement; row-level DP gates, SYS.2 diagnostic impact reconciliation chưa đóng. Next review ADA table trên chat, rồi RemoteDiag/Diagnostic/MCU allocation; không implementation trước gates.
+
+RemoteDiag review22/11: sync API chain và MCU correlation theo proposal§15, timer contracts tách biệt; DP-014 mới. RD requirements đang thảo luận, chưa coi bảng chat là accepted toàn bộ.
+
+Local Diagnostic draft complete: [SWE.1](../swe1/diagnostic-requirements.md), [DID/DTC catalog +golden vectors](../swe1/diagnostic-data-catalog.md), [SYS-LD allocation](../sys2/local-diagnostic-addendum.md).26software requirements +20data rules; default-only22/19(01/02/03)/2C(01/03); DP016/017 now specified/reviewed, no product implementation claim.

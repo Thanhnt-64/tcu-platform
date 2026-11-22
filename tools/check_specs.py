@@ -17,8 +17,9 @@ for path in [root / 'README.md', root / 'AGENTS.md', *sorted((root / 'docs').rgl
         if not (path.parent / target.split('#')[0]).exists():
             errors.append(f'{path.relative_to(root)}: missing target {target}')
 ids = {}
-for path in (root / 'docs/sys2').glob('*.md'):
-    for ident in re.findall(r'^\|\s*(?:`)?(SYS-[A-Z]+-\d+)(?:`)?\s*\|', path.read_text(), re.M):
+for path in [*sorted((root / 'docs/sys2').glob('*.md')), *sorted((root / 'docs/swe1').glob('*.md'))]:
+    prefix = 'SWE' if path.parent.name == 'swe1' else 'SYS'
+    for ident in re.findall(r'^\|\s*(?:`)?(' + prefix + r'-[A-Z]+-\d+)(?:`)?\s*\|', path.read_text(), re.M):
         if ident in ids:
             errors.append(f'duplicate requirement {ident}: {path.name} and {ids[ident]}')
         ids[ident] = path.name
