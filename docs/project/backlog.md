@@ -14,6 +14,7 @@
 | TASK-011 | Theo dõi diagnostic deferred decisions và gate trước code | Assistant + agents | P0 | In progress | docs/proposals/diagnostic/open-points.md DP-001..013; đóng theo từng owner/implementation slice |
 | TASK-012 | Hoàn thiện local Diagnostic engineering draft/catalog và cross-review | Assistant + agents | P1 | Done |26SWE-DIAG+20SWE-DATA, SYS-LD parent allocation,2agent reviews, structural/vector inspection; artifacts for user review, no product tests |
 | TASK-013 | Complete professional MCU-SIM-1 spec/ICD/profiles/examples and peer review | Assistant + agents | P1 | Done |74SWErequirements,3PlantUML,typedAPI/header64,PN/transportlimits/tests; engineering artifacts for user review, product testsNOTRUN |
+| TASK-014 | Correct missing standalone RemoteDiag SWE.1 and publish requested package | Assistant | P0 | Done |24SWE-RD+7SYS-RDparents,peer review/structural checks; user-requested handoff, policy gates remain; no product tests |
 | TASK-007 | Thiết lập remote nếu user cung cấp repo/đích và yêu cầu đồng bộ | User + Assistant | P2 | Done | Đã push project-setup và tạo Draft PR #1; master chỉ có commit bootstrap rỗng, chưa merge |
 
 P0/P1/P2 ở cột ưu tiên nghĩa là cao/tiếp theo/để sau. Acceptance completion chưa được suy ra từ tiến độ viết code.

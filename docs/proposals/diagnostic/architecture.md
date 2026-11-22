@@ -4,6 +4,8 @@ Date: 2026-11-21. Author: root with protocol and architecture peer agents. **For
 
 Current clarification: §15 supersedes earlier asynchronous/correlation-owner assumptions. ADA→RemoteDiag→MCU request/response calls are synchronous; MCU owns transport matching, RemoteDiag forwards source metadata and observes its own response budget.
 
+RemoteDiag standalone contract: [SWE.1](../../swe1/remote-diagnostic-requirements.md), which consolidates later user clarifications. Older proposal alternatives here are retained for provenance, not competing current requirements.
+
 ## 1. Scope and vocabulary
 
 This proposal replaces the old interpretation Diagnostic=external tester execution and RemoteDiag=durable cloud-job manager **for this diagnostic slice**. MQTT remains a telemetry application but is not diagnostic ingress/result delivery here. No historical jobs/durable cloud ACK policy is assumed automatically.
