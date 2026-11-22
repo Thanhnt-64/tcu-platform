@@ -4,6 +4,8 @@ Status: Proposed decomposition, 2026-11-18; no baseline or runtime evidence. Ref
 
 Each **business service/application below owns one dedicated process**. Catalogue has **9 platform business services + 4 applications = 13 proposed dedicated processes**, not a permanent count of every future process. Library, OS facility, simulator and privilege helper are different categories, not extra business services. Execution units/package names remain SWE.2 deployment detail.
 
+PowerMgr refinement under review (2026-11-22): [discussion](../proposals/power/design-discussion.md), [SYS.2 addendum](../sys2/power-policy-addendum.md), [SWE.1](../swe1/power-manager-requirements.md). Proposed hold/idle ownership stays within `power-service`; LifecycleMgr retains operating mode/stop. This extension and its stop-gate dependency are not user-accepted allocation; the catalogue row below records the earlier scope.
+
 ## 1. Platform services
 
 | Display / process | Business and owned state | Provided operations / events (semantic names, not bound IDL) | Dependencies | Failure/recovery | Requirement allocation |

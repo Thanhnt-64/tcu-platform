@@ -1,4 +1,14 @@
-# Handoff — phiên tiếp theo SWE.1
+# Handoff — PowerMgr SWE.1 và bước kế tiếp
+
+Cập nhật 2026-11-22, Asia/Saigon. Diagnostic slices đã có standalone SRS; current work là PowerMgr, không còn là phiên bắt đầu SWE.1.
+
+## Slice đang review
+
+Đọc [trao đổi ba vai PowerMgr](../proposals/power/design-discussion.md) → [system addendum](../sys2/power-policy-addendum.md) → [PowerMgr SRS](../swe1/power-manager-requirements.md) → [review](../verification/power-manager-review.md).
+
+Hold/epoch/idle là agent proposal chờ user review, đặc biệt TTL15s, cap60s và restart khi OFF có budget0. Chỉ quan sát eligibility; không dừng service hoặc sleep thật. LifecycleMgr vẫn sở hữu operating mode và tổng software-stop deadline5s.
+
+Next action: review PP-001..005 trong PowerMgr SRS; tiếp tục LifecycleMgr SWE.1 để làm rõ stop-gate/reconnect contract PP-002, rồi SWE.2 theo slice đã đủ gate. Chưa cần chọn class/thread/IPC hoặc bổ sung board-power MCU.
 
 ## Đã thống nhất hướng
 
@@ -13,14 +23,14 @@ Reusable automotive business platform; mỗi platform business service một pro
 ## Mục tiêu SWE.1
 
 - Tạo software requirements allocation từ SYS.2 theo business/service boundary mới, không viết lại vô ích hoặc gán tất cả system requirements cho mọi service.
-- Ưu tiên RemoteDiag / Diagnostic: API externally observable, admission/deadline, execution ownership, failure/restart contract và traceability.
+- Dùng [reading index](../swe1/README.md) cho ADA, RemoteDiag, Diagnostic, MCU và PowerMgr; xử lý deferred gates của từng slice trước code phụ thuộc.
 - Phân biệt requirements cần cho platform API với app-specific workflow/transport. Đổi MQTT adapter không làm đổi RemoteDiag business.
 - Giữ constraints quality/snapshot/source independence và điều kiện trước các test đã chốt.
 - Chỉ chọn IPC technology/library, thread model, exact schemas/IDL và class design tại SWE.2/3 khi đủ requirement; CommonAPI/SOME-IP không mặc định thay mọi IPC.
 
 ## Git
 
-Branch project-setup; master chưa merge. Đợt SYS.3 revision chỉ một commit local, chưa push nếu user chưa yêu cầu. Khi chỉnh tiếp trước push có thể amend commit đó; không amend/rewrite c258536 đã được push. Mỗi lần push từ nay một commit mới.
+Branch project-setup; master chưa merge. User cho phép publish PowerMgr draft ngày 2026-11-22. Tập hợp spec và cập nhật handoff của đợt này vào một commit mới; không rewrite các commit đã push. Mỗi đợt push một commit mới, không tự merge hoặc tạo baseline.
 
 ## Còn phải đo trước implementation acceptance
 

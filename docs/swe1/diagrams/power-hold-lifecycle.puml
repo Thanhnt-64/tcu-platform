@@ -1,0 +1,59 @@
+@startuml
+title PowerMgr PWR-SIM-1 - holds, retry, stop and model power loss
+actor "Scenario harness" as H
+participant "Client fixture" as C
+participant "PowerMgr" as P
+participant "LifecycleMgr" as L
+
+== Observed parking epoch (same producer generation) ==
+L -> P : RUNNING stop gate (generation, revision)
+H -> P : supply AVAILABLE; valid ON, then OFF at t=0
+note over H,P
+  Supply is latched. Keep sending valid OFF each second
+  in this scenario so ignition remains FRESH.
+end note
+P -> P : epoch_end=t60; no hold initially
+C -> P : AcquireHold(epoch, operation, ttl15, not_after)
+P -> P : validate identity / envelope / limits
+P -> P : create hold expiring t15; cache result
+P -x C : reply lost
+C -> P : retry identical operation + envelope
+P --> C : historical result + current hold state
+note over C,P : One hold; no renewed lifetime from retry.
+
+alt no renewal
+  P -> P : at now>=t15, hold expired
+  P --> C : idle_eligible=true at this revision
+else renew / release / reacquire within same epoch
+  C -> P : authorized new mutations before deadlines
+  P --> C : expiry always <= t60
+  P -> P : at now>=t60, no hold can veto idle
+end
+note over C,P
+  Bad/stale input still blocks eligibility even after cap.
+  No service is stopped by this decision.
+end note
+
+== Independent scenario: explicit software stop with an active hold ==
+L -> L : start total 5s stop budget
+L -> C : close workload admission / stop request
+L -> P : STOPPING gate (delivery may lag)
+note over P,L
+  Acquire before observing gate can succeed.
+  That hold never blocks Lifecycle stop or admits new work.
+end note
+P -> P : once STOPPING observed, reject acquire / renew
+C -> P : AcquireHold(...)
+P --> C : STOPPING
+L -> L : continue stop; never wait for hold expiry
+
+== Independent scenario: model power loss with an active hold ==
+H -> H : authorized abrupt-loss injection
+H -x C : terminate scoped client workload
+H -x P : terminate scoped PowerMgr workload
+H -x L : terminate scoped Lifecycle workload
+note over H,L
+  LOST notification may never arrive.
+  No flush or last result guarantee; no real BBB power cut.
+end note
+@enduml

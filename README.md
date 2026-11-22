@@ -17,6 +17,8 @@ RemoteDiag: [standalone SWE.1](docs/swe1/remote-diagnostic-requirements.md), inc
 
 Local Diagnostic: [SWE.1](docs/swe1/diagnostic-requirements.md), [DID/DTC catalog +vectors](docs/swe1/diagnostic-data-catalog.md).
 
+PowerMgr đang được đề xuất qua [trao đổi ba vai](docs/proposals/power/design-discussion.md): [SWE.1](docs/swe1/power-manager-requirements.md), [system addendum](docs/sys2/power-policy-addendum.md), hai PlantUML trong spec. Hold/idle profile chưa user acceptance, chưa thực thi sleep/power-off.
+
 MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs/swe1/mcu-interface-contract.md), [network profile](docs/swe1/mcu-network-profile.md), [transport profile](docs/swe1/mcu-transport-profile.md), [verification](docs/verification/mcu-verification.md). Toàn bộ software specs: [reading index](docs/swe1/README.md).
 
 ## Bắt đầu mỗi phiên

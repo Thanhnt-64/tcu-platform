@@ -9,6 +9,8 @@ Trạng thái: agent-authored working draft cho dự án học tập; chưa user
 3. [Applications](application-requirements.md): cloud, diagnostic, positioning/NTRIP và SOME/IP độc lập.
 4. [Traceability và verification](../verification/sys2-sys3-review.md): coverage, inspection evidence và các kiểm chứng còn phải chạy.
 
+PowerMgr refinement: [power-policy addendum](power-policy-addendum.md) cung cấp parents cho SWE.1 và đánh dấu hold/idle là agent proposal chờ user review, không thay scope đã chốt một cách ngầm định.
+
 ## Quy ước
 
 SYS.1 mô tả nhu cầu/constraint; SYS.2 đặc tả hành vi và acceptance targets; [SYS.3](../sys3/system-architecture.md) phân bổ lên phần tử hệ thống/interface. Phân rã process và library chi tiết được ghi rõ candidate SWE.2, không gọi tất cả là SYS.3 đã chốt.

@@ -8,6 +8,7 @@ Các tài liệu hiện là engineering drafts đã review theo phạm vi ghi tr
 | RemoteDiag | [RemoteDiag SRS](remote-diagnostic-requirements.md) | [System parents](../sys2/remote-diagnostic-addendum.md), [MCU ICD](mcu-interface-contract.md), [open decisions](../proposals/diagnostic/open-points.md) |
 | Diagnostic local | [Local server SRS](diagnostic-requirements.md) | [DID/DTC catalog and vectors](diagnostic-data-catalog.md), [local review](../verification/local-diagnostic-review.md) |
 | MCU communication | [MCU SRS](mcu-requirements.md) | [API ICD](mcu-interface-contract.md), [PN profile](mcu-network-profile.md), [transport profile](mcu-transport-profile.md), [verification](../verification/mcu-verification.md) |
+| PowerMgr (proposed) | [PowerMgr SRS](power-manager-requirements.md) | [System parents](../sys2/power-policy-addendum.md), [full three-role discussion](../proposals/power/design-discussion.md), [review](../verification/power-manager-review.md) |
 
 MCU implementation reading order: SRS→ICD→PN/transport→JSON examples→verification cases. Choose architecture/binding/module/thread layout in SWE.2 while preserving these contracts; first run documented kernel capability gates. Shared function signatures/data layout are specified, not a promise every Linux kernel supports all selected socket behavior.
 
