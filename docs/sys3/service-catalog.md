@@ -8,6 +8,8 @@ PowerMgr refinement under review (2026-11-22): [discussion](../proposals/power/d
 
 Lifecycle refinement under review (2026-11-24): [SRS](../swe1/lifecycle-manager-requirements.md), [shared Power contract](../swe1/lifecycle-power-contract.md), [system clarification](../sys2/lifecycle-control-addendum.md). `lifecycle-service` remains one business process; OS/scoped supervisor owns stop latch, process enforcement and post-exit evidence outside the workload group. No additional business daemon or implemented systemd capability is assumed. Earlier rows/diagram show high-level allocation, not proof of the refined stop guarantees.
 
+Config refinement under review (2026-11-24): [SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md), [system parents](../sys2/configuration-control-addendum.md). One `configuration-service` owns trusted catalog/durable desired state; owner processes activate independently and report actual settings. Proposed static catalog removes an online owner-registration dependency. No global apply transaction, automatic restart, or secret plaintext store is introduced.
+
 ## 1. Platform services
 
 | Display / process | Business and owned state | Provided operations / events (semantic names, not bound IDL) | Dependencies | Failure/recovery | Requirement allocation |

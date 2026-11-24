@@ -21,6 +21,8 @@ PowerMgr đang được đề xuất qua [trao đổi ba vai](docs/proposals/pow
 
 LifecycleMgr: [SWE.1 draft](docs/swe1/lifecycle-manager-requirements.md), [Lifecycle–Power contract](docs/swe1/lifecycle-power-contract.md), [trao đổi ba vai](docs/proposals/lifecycle/design-discussion.md). Supervisor latch, stop evidence và timing clarification còn gates trước implementation/baseline.
 
+ConfigMgr: [SWE.1 draft](docs/swe1/configuration-manager-requirements.md), [owner contract](docs/swe1/configuration-owner-contract.md), [fixture catalog](docs/swe1/configuration-reference-catalog.md), [trao đổi ba vai](docs/proposals/configuration/design-discussion.md). Desired persistence và actual owner activation được theo dõi riêng, không tự restart service.
+
 MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs/swe1/mcu-interface-contract.md), [network profile](docs/swe1/mcu-network-profile.md), [transport profile](docs/swe1/mcu-transport-profile.md), [verification](docs/verification/mcu-verification.md). Toàn bộ software specs: [reading index](docs/swe1/README.md).
 
 ## Bắt đầu mỗi phiên
