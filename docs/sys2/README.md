@@ -11,6 +11,8 @@ Trạng thái: agent-authored working draft cho dự án học tập; chưa user
 
 PowerMgr refinement: [power-policy addendum](power-policy-addendum.md) cung cấp parents cho SWE.1 và đánh dấu hold/idle là agent proposal chờ user review, không thay scope đã chốt một cách ngầm định.
 
+Lifecycle refinement: [lifecycle-control addendum](lifecycle-control-addendum.md) làm rõ control authority, bounded stop, process-exit evidence và proposed timing markers. Admission1s cộng stop5s từ acceptance không được gọi là target5s từ request đã đạt; clarification chờ review trước baseline.
+
 ## Quy ước
 
 SYS.1 mô tả nhu cầu/constraint; SYS.2 đặc tả hành vi và acceptance targets; [SYS.3](../sys3/system-architecture.md) phân bổ lên phần tử hệ thống/interface. Phân rã process và library chi tiết được ghi rõ candidate SWE.2, không gọi tất cả là SYS.3 đã chốt.

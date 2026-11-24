@@ -1,0 +1,43 @@
+@startuml
+title LifecycleMgr LCM-SIM-1 - proposed ownership and observation
+left to right direction
+skinparam componentStyle rectangle
+actor "Operator" as USER
+
+rectangle "Outside modeled TCU workload scope" as OUT {
+  component "CLI / observer" as CLI
+  component "OS supervision + scoped test adapter\nstop latch / deadline / process evidence\nexact mechanism is a SWE.2 gate" as SUP
+  component "Scenario harness\nabrupt model power loss" as HAR
+}
+rectangle "Configured TCU workload scope (one process per business service)" as TCU {
+  component "LifecycleMgr\nlifecycle-service\noperating context + stop coordination" as LIFE
+  component "PowerMgr\npower-service\nsource / ignition / holds" as POWER
+  component "HealthMgr\nhealth-service\naggregated health reports" as HEALTH
+  component "ConfigMgr\nconfiguration-service\nversioned owner config" as CFG
+  component "Other core services / apps\nowner admission + cleanup + storage" as APP
+}
+USER --> CLI : status / authorized software stop
+CLI --> LIFE : GetOperatingContext / RequestSoftwareStop
+CLI --> SUP : QueryStop / process evidence\nworks after LifecycleMgr exit
+LIFE --> SUP : commit/query immutable stop intent\nscope + control epoch + manifest
+SUP --> LIFE : active control state / fixed deadline
+SUP ..> TCU : scoped start/restart inhibition\nbounded force-stop / exit observation
+POWER --> LIFE : canonical input snapshot / changes\noriginal receive context + quality
+LIFE --> POWER : stop gate v1\nno dependency on Power READY
+LIFE --> APP : operating context / prepare stop\nfixed remaining budget
+APP --> LIFE : bounded quiesce/cleanup evidence
+LIFE --> HEALTH : own readiness / health
+LIFE --> CFG : read validated owner config
+HAR ..> TCU : abrupt termination\nno flush or final event promise
+
+note bottom of LIFE
+  Gate RUNNING != every app READY.
+  PARKED != software stop or sleep.
+  STOPPED requires supervisor-confirmed exit.
+end note
+note bottom of OUT
+  No host shutdown/reboot/suspend or BBB power cut.
+  Supervision is not automatically a new business daemon.
+  No guarantee of enforcement if the supervisor itself fails.
+end note
+@enduml

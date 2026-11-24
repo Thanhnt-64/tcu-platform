@@ -241,7 +241,7 @@ Normal ignition fixtures must continue valid samples at the catalog cadence when
 | Open point | Owner / resolution gate |
 |---|---|
 | PP-001 | User + simulated Customer: review proposed hold/epoch recovery policy,60s/15s/capacity defaults; no user approval inferred from agent agreement |
-| PP-002 | Lifecycle/Power owners: exact lifecycle gate generation/revision/unknown semantics and field contract; preserve nonblocking5s stop before integration |
+| PP-002 | Specified as proposed semantics in [Lifecycle–Power contract v1](lifecycle-power-contract.md): authority, fields, generation/revision/UNKNOWN/resync and nonblocking stop. Not user baseline or runtime verified; authentication/binding remain PP-003 and Lifecycle LP-002/003, timing clarification LP-001 must be reviewed before integration |
 | PP-003 | Architect + Developer, SWE.2: IPC/identity authentication, canonical content-bound envelope, clock-domain encoding, bounded owner/token history and retry representation |
 | PP-004 | Developer + platform: Ubuntu/kernel inventory, finite byte/observer/log budgets, API/event latency and RSS/CPU allocation, measured verification; product tests NOT RUN |
 | PP-005 | Future system change: physical sleep/wake, battery/voltage, board-power/MCU scope and action commit/recovery protocol; re-review OFF-after-restart tradeoff before any actual action |

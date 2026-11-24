@@ -1,0 +1,68 @@
+@startuml
+title LifecycleMgr LCM-SIM-1 - stop acceptance, crash and evidence
+actor "External CLI / observer" as CLI
+participant "LifecycleMgr" as L
+participant "Supervisor / scoped adapter\n(outside TCU workload group)" as S
+participant "PowerMgr" as P
+participant "Consumer / provider participants" as B
+
+== Admission and externally latched intent ==
+CLI -> L : RequestSoftwareStop(scope, control_epoch,\nimmutable operation, not_after)
+L -> S : CommitStopIntent(same operation, manifest)
+S -> S : validate authority / context / deadline\natomically latch intent at t0
+S -> S : deadline=t0+5s; cleanup_until=t0+4s\ninhibit normal starts/restarts in scope
+S --> L : ACCEPTED(stop_id, t0, deadline)
+L -x CLI : accepted reply may be lost
+CLI -> S : query/retry identical operation
+S --> CLI : same historical acceptance / current evidence
+note over CLI,S
+  Proposed admission budget <=1s is separate.
+  Do not claim 5s end-to-end from CLI request.
+end note
+
+== Prepare while owner observation may lag ==
+L -> P : STOPPING gate v1 (generation, revision, stop_id)
+L -> B : PREPARING_STOP / owner admission close\nremaining shared deadline
+note over P,B
+  A pre-observation hold grant may still occur.
+  It never extends stop or authorizes new work after stop.
+  Owner cleanup acknowledgment != durable storage proof.
+end note
+B --> L : bounded cleanup/quiesce evidence
+
+== Coordinator crash does not restart the budget ==
+L -> L : simulated crash at t0+2s
+P -> P : gate UNKNOWN while Lifecycle stream absent
+S -> S : keep original intent / timer / manifest
+opt recovery-only Lifecycle instance is permitted
+  S -> L : recovery instance (new lc_generation)
+  L -> S : authenticated resync current control state
+  S --> L : same stop_id / original deadline
+  L -> P : current-generation STOPPING snapshot
+end
+note over L,S
+  Normal workload restart remains inhibited.
+  Ignition ON does not cancel stop or rearm control epoch.
+end note
+
+== One global deadline and honest outcome ==
+S -> S : at cleanup_until, begin scoped enforcement if needed
+S -> B : force-stop remaining pinned process instances
+S -> L : stop coordinator instance within same scope
+S -> S : record exit evidence / deadline outcome
+CLI -> S : QueryStop(stop_id)
+alt every scoped process exit confirmed by deadline
+  S --> CLI : STOPPED + GRACEFUL or FORCED\nowner durability evidence remains separate
+else exit unconfirmed or process still present at deadline
+  S --> CLI : STOP_INCOMPLETE + unknown/remaining instances
+  note over CLI,S
+    Late exit may update observations.
+    The missed deadline result remains incomplete.
+  end note
+end
+note over S
+  A kill request is not proof of exit.
+  Supervisor failure itself invalidates enforcement/observation claims.
+  No real BBB power/suspend/reboot action.
+end note
+@enduml

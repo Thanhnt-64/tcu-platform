@@ -19,6 +19,8 @@ Local Diagnostic: [SWE.1](docs/swe1/diagnostic-requirements.md), [DID/DTC catalo
 
 PowerMgr đang được đề xuất qua [trao đổi ba vai](docs/proposals/power/design-discussion.md): [SWE.1](docs/swe1/power-manager-requirements.md), [system addendum](docs/sys2/power-policy-addendum.md), hai PlantUML trong spec. Hold/idle profile chưa user acceptance, chưa thực thi sleep/power-off.
 
+LifecycleMgr: [SWE.1 draft](docs/swe1/lifecycle-manager-requirements.md), [Lifecycle–Power contract](docs/swe1/lifecycle-power-contract.md), [trao đổi ba vai](docs/proposals/lifecycle/design-discussion.md). Supervisor latch, stop evidence và timing clarification còn gates trước implementation/baseline.
+
 MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs/swe1/mcu-interface-contract.md), [network profile](docs/swe1/mcu-network-profile.md), [transport profile](docs/swe1/mcu-transport-profile.md), [verification](docs/verification/mcu-verification.md). Toàn bộ software specs: [reading index](docs/swe1/README.md).
 
 ## Bắt đầu mỗi phiên

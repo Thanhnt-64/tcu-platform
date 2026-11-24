@@ -6,6 +6,8 @@ Each **business service/application below owns one dedicated process**. Catalogu
 
 PowerMgr refinement under review (2026-11-22): [discussion](../proposals/power/design-discussion.md), [SYS.2 addendum](../sys2/power-policy-addendum.md), [SWE.1](../swe1/power-manager-requirements.md). Proposed hold/idle ownership stays within `power-service`; LifecycleMgr retains operating mode/stop. This extension and its stop-gate dependency are not user-accepted allocation; the catalogue row below records the earlier scope.
 
+Lifecycle refinement under review (2026-11-24): [SRS](../swe1/lifecycle-manager-requirements.md), [shared Power contract](../swe1/lifecycle-power-contract.md), [system clarification](../sys2/lifecycle-control-addendum.md). `lifecycle-service` remains one business process; OS/scoped supervisor owns stop latch, process enforcement and post-exit evidence outside the workload group. No additional business daemon or implemented systemd capability is assumed. Earlier rows/diagram show high-level allocation, not proof of the refined stop guarantees.
+
 ## 1. Platform services
 
 | Display / process | Business and owned state | Provided operations / events (semantic names, not bound IDL) | Dependencies | Failure/recovery | Requirement allocation |

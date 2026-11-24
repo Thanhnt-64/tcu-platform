@@ -2,6 +2,14 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-11-24 — LifecycleMgr và shared Power contract
+
+User yêu cầu tiếp tục handoff LifecycleMgr. Giữ workflow ba vai Customer/Architect/Developer và toàn bộ [trao đổi công khai](../proposals/lifecycle/design-discussion.md). Tạo [LifecycleMgr SRS](../swe1/lifecycle-manager-requirements.md), [Lifecycle–Power contract](../swe1/lifecycle-power-contract.md), [system clarification](../sys2/lifecycle-control-addendum.md), hai PlantUML và [peer review](../verification/lifecycle-manager-review.md). Power PP-002 được liên kết tới proposed semantic contract; không tự đóng authentication/binding/runtime gates.
+
+Proposal giữ Power input/quality/holds, Lifecycle operating mode/stop coordination, OS/scoped supervisor ngoài group giữ intent/deadline/enforcement/evidence. Stop identity/control epoch chống replay qua restart; normal restart/rearm bị chặn khi chưa confirmed old exit. STOPPED chỉ khi có bằng chứng process exit, durability riêng; INCOMPLETE/late exit không biến thành Pass. Supervisor failure không tự có enforcement guarantee.
+
+Timing được ghi rõ là clarification chưa user chốt: admission<=1s rồi stop5s tính từ acceptance, proposed cleanup4s/enforce reserve1s; có thể gần6s từ request, không claim5s end-to-end. Developer nêu LCM-REV-001/002 về coalesced Power freshness và same-epoch normal recovery; Architect sửa, Developer xác nhận clarified ở mức tài liệu. Root thêm câu hỏi recovery/descendant membership vào LP-002 trước code.34SWE-LCM/21VLM cases,8SYS parents; checker PASS282links/379IDs/19PUMLenvelopes, PlantUML engine PASS hai source mới. Product tests/BBB actions NOT RUN; exact supervisor/manifest/IPC/resource budgets còn LP gates. Chưa push/merge; giữ một commit local cho toàn bộ milestone.
+
 ## 2026-11-22 — PowerMgr qua ba vai công khai
 
 User yêu cầu ba agent đóng vai Customer, Software Architect, Developer và hiện toàn bộ trao đổi. Root điều phối tuần tự, lưu [transcript](../proposals/power/design-discussion.md) cùng [PowerMgr SRS](../swe1/power-manager-requirements.md), [system addendum](../sys2/power-policy-addendum.md) và hai PlantUML. Customer mô phỏng không đại diện user acceptance. Thống nhất proposal: canonical supply/ignition quality; idle eligibility quan sát được; hold max15s, cap60s mỗi observed parking epoch; restartOFF budget0; identity/generation/deadline chống stale token/retry; Lifecycle stop5s độc lập, harness abrupt-loss không chờ event. MCU PN/CAN/ISO-TP scope giữ nguyên, chưa board power/sleep/wake.
