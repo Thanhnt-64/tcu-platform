@@ -11,6 +11,12 @@ Các tài liệu hiện là engineering drafts đã review theo phạm vi ghi tr
 | PowerMgr (proposed) | [PowerMgr SRS](power-manager-requirements.md) | [System parents](../sys2/power-policy-addendum.md), [full three-role discussion](../proposals/power/design-discussion.md), [review](../verification/power-manager-review.md) |
 | LifecycleMgr (proposed) | [LifecycleMgr SRS](lifecycle-manager-requirements.md) | [System parents](../sys2/lifecycle-control-addendum.md), [Lifecycle–Power contract](lifecycle-power-contract.md), [public discussion](../proposals/lifecycle/design-discussion.md), [review](../verification/lifecycle-manager-review.md) |
 | ConfigMgr (proposed) | [ConfigMgr SRS](configuration-manager-requirements.md) | [System parents](../sys2/configuration-control-addendum.md), [owner contract](configuration-owner-contract.md), [reference catalog](configuration-reference-catalog.md), [public discussion](../proposals/configuration/design-discussion.md), [review](../verification/configuration-manager-review.md) |
+| HealthMgr (draft) | [HealthMgr SRS](health-manager-requirements.md) | [Report contract](health-report-contract.md), [platform peer review](../verification/core-platform-services-review.md) |
+| Connectivity (draft) | [Connectivity SRS](connectivity-manager-requirements.md) | [Network profile](connectivity-network-profile.md), [platform peer review](../verification/core-platform-services-review.md) |
+| VehicleData (draft) | [VehicleData SRS](vehicle-data-requirements.md) | [Signal/CAN fixture profile](vehicle-data-signal-profile.md), [data peer review](../verification/core-data-services-review.md) |
+| Positioning/GNSS (draft) | [Positioning SRS](positioning-manager-requirements.md) | [Fix/correction contract](positioning-data-contract.md), [data peer review](../verification/core-data-services-review.md) |
+
+User priority 2026-12-05: hoàn thiện bốn core-service drafts trên trước; **Telemetry, Cloud MQTT, NTRIP và SOME/IP app SWE.1 để sau**. Định nghĩa consumer/sink API và fixture cho core không tự thực hiện app. [Batch integration review](../verification/core-service-drafts.md) giữ phạm vi coverage, findings và planned verification; scenario `NOT RUN` không phải product Pass.
 
 MCU implementation reading order: SRS→ICD→PN/transport→JSON examples→verification cases. Choose architecture/binding/module/thread layout in SWE.2 while preserving these contracts; first run documented kernel capability gates. Shared function signatures/data layout are specified, not a promise every Linux kernel supports all selected socket behavior.
 

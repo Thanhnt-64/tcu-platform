@@ -1,0 +1,71 @@
+@startuml connectivity-failover
+title NET-SIM-1 Proposed — real Linux failover and preferred-path recovery
+autonumber
+participant "Controlled fault harness" as TEST
+participant "connectivity-service\nSole policy owner" as NET
+participant "Scoped Linux adapter\nSerialized route writer" as ADAPTER
+participant "tcu-ns Linux kernel\nwifi-sim0 / cell-sim0" as OS
+participant "Probe A / B + canary sink\nControlled fixtures" as FIX
+participant "Driver / subscribers\nMQTT and NTRIP own sessions" as APP
+
+TEST -> OS : Inject Wi-Fi path loss
+loop Every 1000ms, two targets per path, timeout 500ms each
+  NET -> ADAPTER : ProbePath(path, instance, round, target, deadline)
+  ADAPTER -> OS : Source/path-bound packet
+  OS -> FIX : Actual packet over named Linux netdev
+  FIX --> NET : Correlated result or timeout
+end
+NET -> NET : 3 all-fail rounds => unhealthy
+note right of NET
+Observed link/address/path-route loss is immediate unusable.
+Missing slot / evidence age >=1500ms => UNKNOWN, unusable.
+Reset stability/streak; missing is not an all-fail round.
+Old/duplicate round or candidate results are discarded.
+Endpoint authentication failures do not trigger this policy.
+end note
+NET -> NET : Select healthy cellular, pin decision_at / evidence / config
+note over NET, OS
+Keep healthy old effective route while staging candidate.
+NONE only when neither path is usable; UNKNOWN is separate knowledge.
+end note
+NET -> ADAPTER : PrepareRoute(tx, candidate, expected scoped fingerprint)
+ADAPTER -> OS : Inspect actual route and protected set
+OS --> ADAPTER : Current state
+alt Scope conflict or candidate no longer usable
+  ADAPTER --> NET : CONFLICT / NOT_USABLE, no blind mutation
+  NET -> NET : Reconcile / reselect, retain verified healthy effect if possible
+else Prepared candidate
+  NET -> ADAPTER : ApplyRoute(tx, absolute deadline = decision_at + 2000ms)
+  ADAPTER -> ADAPTER : Pin effect_not_before_at before potential kernel write
+  ADAPTER -> OS : Change owned external default only
+  NET -> ADAPTER : VerifyRoute(tx)
+  ADAPTER -> OS : App-equivalent route lookup + new unbound canary
+  OS -> FIX : Canary egress on cell-sim0
+  FIX --> ADAPTER : Correlated egress/receiver evidence
+  ADAPTER --> NET : Effect observation + separate verification_completed_at
+  NET -> NET : Increment effective network_generation
+  NET -> APP : Verified snapshot <=effect_not_before_at + 500ms
+  APP -> APP : Recreate affected app session with its own recovery budget
+end
+note over ADAPTER, OS
+At most 3 apply+verify attempts share one 2s deadline.
+Verification consumes the actual-effect publication budget.
+Earliest unresolved effect marker survives uncertain retries.
+Late verify/publish is MISS/UNPROVEN, never a fresh 500ms budget.
+Ambiguous effect is re-read/reconciled, never false success.
+Host SSH/default, loopback Driver and vehicle routes remain protected.
+Route query plus captures on both netdevs are acceptance evidence.
+Existing TCP source/interface migration is not guaranteed.
+end note
+TEST -> OS : Restore Wi-Fi path
+NET -> NET : Track 30s continuous reachable evidence
+note right of NET
+Any all-fail / missing / expired round or path loss resets stability.
+Fresh success after a gap starts a new continuous interval.
+Cellular remains effective during the wait.
+Cellular-first symmetry is a gated proposal, not a default change.
+end note
+NET -> ADAPTER : Prepare / apply / verify preferred Wi-Fi under same budgets
+ADAPTER --> NET : Current verified Wi-Fi effect
+NET -> APP : New effective generation + original timestamps
+@enduml

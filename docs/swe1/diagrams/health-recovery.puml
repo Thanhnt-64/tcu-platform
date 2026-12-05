@@ -1,0 +1,62 @@
+@startuml
+title HLT-SIM-1 — Report timeout, instance fencing và stop
+skinparam shadowing false
+participant "Owner instance A" as A
+participant "Driver router" as Driver
+participant "HealthMgr generation H1" as H
+actor "CLI / observer" as CLI
+participant "Lifecycle / supervisor\nindependent stop and exit authority" as L
+
+A -> Driver : Full report seq N, original observation t0
+Driver -> H : Authenticated current binding
+H -> H : Save reported state; deadline=min(original+6s,receipt+6s)
+alt Provider link disconnect observed
+  Driver -> H : Provider disconnected
+  H -> H : Authority UNKNOWN; last report HISTORICAL;
+  H --> CLI : Link=DISCONNECTED, reason PROVIDER_DISCONNECTED
+end
+H -> H : Timer: now >= freshness deadline; no valid new report
+H --> CLI : Derived UNKNOWN/UNRESPONSIVE + last owner facts
+note right of H
+  Expiry publication participates in observer fence,
+  including during initial-to-stream handoff.
+  No later report/query is needed to deliver latest
+  or explicit gap/close + resync.
+end note
+note over H, L
+  Timeout/disconnect does not prove process death,
+  alter actual owner health, restart owner or stop TCU.
+end note
+A -> H : Replay seq N / new self-declared UUID+seq1
+H --> A : STALE_SEQUENCE / RESYNC_REQUIRED; no timer refresh
+
+group Driver recovery or authorized producer replacement
+  A -> Driver : Reconnect, authenticated instance proof
+  Driver -> H : Bind/resync candidate
+  H --> A : New expiring challenge/current collector generation
+  A -> H : Newly evaluated complete snapshot + increasing sequence
+  H -> H : Verify actual instance; accept atomically;
+  H -> H : Retire old binding; current authority recovers
+end
+
+group Collector restart
+  H -> H : H2 generation; volatile current facts UNKNOWN
+  A -> H : Old H1 session report
+  H --> A : RESYNC_REQUIRED; history is not fresh evidence
+  H --> A : Authenticated H2 challenge
+  A -> H : New full current snapshot
+  H -> H : Rebuild current observation only after acceptance
+end
+
+L -> H : Current STOPPING + remaining cleanup deadline
+H -> H : Close new binding/subscription admission;
+H -> H : Bounded existing read/report drain <=min(500ms,remaining)
+H --> CLI : Last STOPPING observation if delivery possible
+L -> L : Enforce independent scoped stop; confirm process exit
+CLI -> L : Query outside observer after Health exits
+L --> CLI : Stop intent + actual exit evidence separately
+note over H, L
+  No final STOPPED event guaranteed from exited Health.
+  Owner reported STOPPED is not supervisor exit evidence.
+end note
+@enduml

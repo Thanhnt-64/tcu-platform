@@ -8,7 +8,7 @@
 | TASK-004 | Ghi hardware/OS inventory và kế hoạch kiểm chứng từng interface | User + Assistant | P1 | Blocked | Q-001, Q-002 |
 | TASK-005 | Chốt quality scenarios và resource budgets cho increment đầu | User + Assistant | P1 | Todo | TASK-003, TASK-004 |
 | TASK-006 | Phân tích ownership/process và contracts theo use case | Assistant + User | P1 | Todo | TASK-003, TASK-005 |
-| TASK-008 | Tổng hợp stakeholder agreement, phân loại SYS.1/2/3 và review open points | Assistant + User | P0 | In review | docs/sys1/stakeholder-requirements.md; chưa baseline/push |
+| TASK-008 | Tổng hợp stakeholder agreement, phân loại SYS.1/2/3 và review open points | Assistant + User | P0 | In review | docs/sys1/stakeholder-requirements.md; đã publish draft, chưa formal baseline |
 | TASK-009 | Hoàn thiện draft SYS.2/3, cross-review và verification plan | Assistant + delegated agents | P0 | In review | 117 requirements, 6 SYS.3 diagrams; chưa user baseline hoặc product tests |
 | TASK-010 | Sửa SYS.3 reusable platform, service catalog/diagrams và handoff SWE.1 | Assistant + agents | P0 | In review | Một business service/process; 9 platform+4 app candidates, direction user accepted; APIs proposed |
 | TASK-011 | Theo dõi diagnostic deferred decisions và gate trước code | Assistant + agents | P0 | In progress | docs/proposals/diagnostic/open-points.md DP-001..013; đóng theo từng owner/implementation slice |
@@ -20,6 +20,13 @@
 | TASK-017 | ConfigMgr SWE.1, owner activation contract, fixture catalog và crash/retry peer review ba vai | Customer/Architect/Developer agents + root moderator | P1 | In review | [SRS](../swe1/configuration-manager-requirements.md), [contract](../swe1/configuration-owner-contract.md), [catalog](../swe1/configuration-reference-catalog.md), [discussion](../proposals/configuration/design-discussion.md); CP gates và product tests NOT RUN |
 | TASK-018 | Ghi user decision tái sử dụng SocketDesignService làm IPC và đồng bộ architecture/handoff | Assistant | P1 | Done | [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), user direction accepted2026-12-05; self-check tài liệu, không code integration/runtime tests |
 | TASK-019 | Thiết kế integration/bindings trên SocketDesignService và giải quyết IPC-001..006 trước affected code | Assistant + User | P1 | Todo | ADR-002; auth/deadline/byte quota/recovery/Driver deployment/dependency pin và BBB verification còn mở |
+| TASK-020 | Soạn HealthMgr SWE.1 draft, report contract,2PlantUML và peer review | health_swe1 + core_platform_review agents | P1 | Done | [SRS](../swe1/health-manager-requirements.md), [review](../verification/core-platform-services-review.md);32SWE-HLT/25planned cases, HLT-DP gates, product tests NOT RUN |
+| TASK-021 | Soạn Connectivity SWE.1 draft, Linux network profile,2PlantUML và peer review | connectivity_swe1 + core_platform_review agents | P1 | Done | [SRS](../swe1/connectivity-manager-requirements.md), [review](../verification/core-platform-services-review.md);36SWE-NET/31planned cases, NET-DP gates, chưa route mutation |
+| TASK-022 | Soạn VehicleData SWE.1 draft, original CAN profile/vectors,2PlantUML và peer review | vehicle_data_swe1 + core_data_review agents | P1 | Done | [SRS](../swe1/vehicle-data-requirements.md), [review](../verification/core-data-services-review.md);32SWE-VD/26planned cases, VD-DP gates, product tests NOT RUN |
+| TASK-023 | Soạn Positioning SWE.1 draft, fix/correction contract,2PlantUML và peer review | positioning_swe1 + core_data_review agents | P1 | Done | [SRS](../swe1/positioning-manager-requirements.md), [review](../verification/core-data-services-review.md);36SWE-POS/29planned cases, POS-DP gates; NTRIP app deferred |
+| TASK-024 | Lập verification strategy/matrix toàn dự án; refine allocation và evidence cho SWE.4/5/6,SYS.4/5 | Assistant + User | P1 | Todo | [Batch intent](../verification/core-service-drafts.md) là đầu vào; exact SoftwareItem/system-element allocation và executable tests chưa có |
 | TASK-007 | Thiết lập remote nếu user cung cấp repo/đích và yêu cầu đồng bộ | User + Assistant | P2 | Done | Đã push project-setup và tạo Draft PR #1; master chỉ có commit bootstrap rỗng, chưa merge |
 
 P0/P1/P2 ở cột ưu tiên nghĩa là cao/tiếp theo/để sau. Acceptance completion chưa được suy ra từ tiến độ viết code.
+
+Ưu tiên user ngày2026-12-05: core service drafts trước; Telemetry/Cloud MQTT/NTRIP/SOME-IP app SWE.1 để sau. Done của TASK-020..023 chỉ nghĩa draft package đã được soạn/review theo evidence; artifact vẫn Proposed và implementation gates còn mở.

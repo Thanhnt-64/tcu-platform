@@ -1,0 +1,58 @@
+@startuml
+title HLT-SIM-1 — Owner reporting và cached aggregate
+skinparam shadowing false
+actor "CLI / authorized observer" as CLI
+participant "Capability owner\nseparate business process" as Owner
+participant "SocketDesignService\nDriver router (infrastructure)" as Driver
+participant "HealthMgr\nhealth-service" as Health
+database "Trusted deployed roster\n+ committed owner config" as Roster
+
+Health -> Roster : Read versioned roster/config; validate whole profile
+Health -> Health : Self-status available without producers READY
+Owner -> Driver : BindProducer (authenticated channel)
+Driver -> Health : Route request + bound transport context
+Health -> Health : Verify principal, actual process instance,
+note right of Health
+  Driver source/session and UUID alone
+  do not prove authorization.
+end note
+Health --> Owner : ResyncChallenge (generation/session, expires in 1s)
+Owner -> Owner : Evaluate fresh complete owner capability set
+Owner -> Driver : Full ReportEnvelope (sequence, original observation)
+Driver -> Health : Deliver bounded report <=4KiB
+Health -> Health : Validate whole bound set + sequence/clock/quota;
+Health -> Health : Atomically replace cached owner report
+Health --> Owner : Volatile accepted receipt (not business success)
+
+loop While reporting; maximum interval 2s
+  Owner -> Driver : Full latest owner report, increasing sequence
+  Driver -> Health : Bounded latest slot; reject/coalesce by policy
+  Health -> Health : Preserve reported lifecycle/readiness/health;
+  Health -> Health : Evaluate separate current observation
+end
+
+CLI -> Driver : QueryStatus / ObserveHealth
+Driver -> Health : Read-only authorized request
+Health -> Health : One evaluated_at across complete cached roster;
+opt ObserveHealth admission
+  Health -> Health : Atomic capture snapshot R + install observer fence;
+  Health -> Health : Order subsequent report/link/expiry publications after R
+end
+note right of Health
+  No synchronous owner fan-out.
+  Missing required row remains UNKNOWN.
+  Collector READY/OK does not mean all owners OK.
+end note
+Health --> CLI : Initial full snapshot R or newer <=64KiB, generation/revision
+opt Change R+1 during initial-to-stream handoff
+  Health -> Health : Publish FAULT/link loss or timer-driven expiry;
+  Health -> Health : Retain latest pending even with no later report/query
+  Health --> CLI : Full latest successor or explicit gap/close+RESYNC_REQUIRED
+end
+note over CLI, Health
+  Initial/reconnect full snapshot; <=8 observers,
+  one pending latest snapshot each; no event-history FIFO.
+  Old initial cannot overwrite a newer successor.
+  Owner source facts, report ages and derived reasons remain separate.
+end note
+@enduml

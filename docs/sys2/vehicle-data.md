@@ -10,7 +10,7 @@ Source: SYS.1 STK-002/STK-020. User đồng ý quality revision trong chat ngày
 | ignition_state | OFF/ACC/ON/START | On change + mỗi 1 giây | 3 giây |
 | fuel_level | 0–100 % | 1 giây | 3 giây |
 
-Wire mapping, encoding, timestamp nguồn và replay dữ liệu cũ còn mở.
+Wire mapping, encoding, timestamp nguồn và replay dữ liệu cũ chưa có user baseline. [VehicleData SWE.1](../swe1/vehicle-data-requirements.md) và [signal/CAN fixture profile](../swe1/vehicle-data-signal-profile.md) bổ sung engineering proposals để triển khai/kiểm chứng sau; fixture mapping không phải DBC thực hoặc user agreement mới.
 
 ## Quality revision đã đồng ý
 

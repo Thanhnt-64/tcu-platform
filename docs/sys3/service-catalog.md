@@ -12,6 +12,8 @@ Lifecycle refinement under review (2026-11-24): [SRS](../swe1/lifecycle-manager-
 
 Config refinement under review (2026-11-24): [SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md), [system parents](../sys2/configuration-control-addendum.md). One `configuration-service` owns trusted catalog/durable desired state; owner processes activate independently and report actual settings. Proposed static catalog removes an online owner-registration dependency. No global apply transaction, automatic restart, or secret plaintext store is introduced.
 
+Core-service SWE.1 refinement (2026-12-05): [HealthMgr](../swe1/health-manager-requirements.md), [Connectivity](../swe1/connectivity-manager-requirements.md), [VehicleData](../swe1/vehicle-data-requirements.md), [Positioning/GNSS](../swe1/positioning-manager-requirements.md), with [batch review](../verification/core-service-drafts.md). These are agent-authored engineering drafts under user delegation, not a runtime baseline. Existing business ownership remains: Power is canonical ignition; Health aggregates reports; Connectivity owns route policy; Positioning owns GNSS/sink and NTRIP owns caster protocol. Application SRS work is deferred by user priority, not folded into these core services.
+
 ## 1. Platform services
 
 | Display / process | Business and owned state | Provided operations / events (semantic names, not bound IDL) | Dependencies | Failure/recovery | Requirement allocation |

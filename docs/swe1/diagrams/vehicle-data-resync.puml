@@ -1,0 +1,46 @@
+@startuml vehicle-data-resync
+title VD-SIM-1 Proposed - latest-state resync and owner revalidation
+participant "CAN adapter" as CAN
+participant "vehicle-data-service" as VD
+participant "power-service\nCanonical ignition" as Power
+participant "Consumer" as Client
+Client -> VD : Authenticate and ObserveState
+VD -> VD : Atomic snapshot + successor fence
+VD --> Client : generation G, revision R, full snapshot
+CAN -> VD : Valid unchanged speed at t1
+VD -> VD : Refresh last-valid ingress time\nNo event required for timestamp alone
+Power -> Power : New equal-value ignition input/revision\nEvent may be coalesced
+VD -> Power : Bounded current-context revalidation\nBefore using cache beyond ceiling
+Power --> VD : Current owner record, origin t2, input revision\nPower generation/revision/evaluated_at
+VD -> VD : Preserve owner quality/origin\nDo not reset age to IPC receipt
+alt Current read fails / cache ceiling reached
+  VD -> VD : current=null, authority UNCONFIRMED\nRetain last-known owner record + as_of
+  VD --> Client : Latest view: CACHE_UNCONFIRMED\nNo invented canonical STALE
+else Power current assessment reports STALE
+  VD --> Client : Latest view with owner canonical STALE
+end
+alt Slow consumer / buffer or progress allowance exhausted
+  VD -> VD : Bounded coalescing; continuity not provable
+  VD --> Client : RESYNC_REQUIRED or observable stream close
+  Client -> VD : Re-authenticate / resync
+  VD --> Client : Coherent latest snapshot G, Rn\nNot historical backlog as current
+else Unexpected provider generation event
+  VD --> Client : Event with unbound generation H
+  Client -> Client : Do not apply / mark continuity unconfirmed
+  Client -> VD : Authenticated current-generation resync
+  VD --> Client : Current generation + fenced snapshot
+end
+alt VehicleData restart
+  VD -> VD : New generation J\nSpeed/fuel UNAVAILABLE/null\nIgnition current waits for Power sync
+  Client -> VD : Authenticated reconnect/resync
+  VD --> Client : Generation J initial snapshot and successor stream
+else Power same-generation disconnect
+  VD -> VD : Projection authority unconfirmed\nKeep last-known owner fact, no freshness reset
+end
+note over VD, Client
+Revision skips can be valid coalescing/quiet metadata updates.
+Duplicates/lower revisions and retired generations never refresh age.
+A snapshot is coherent at observation time, not simultaneous measurement.
+No lossless event-history or final-notification guarantee on abrupt loss.
+end note
+@enduml

@@ -25,6 +25,8 @@ LifecycleMgr: [SWE.1 draft](docs/swe1/lifecycle-manager-requirements.md), [Lifec
 
 ConfigMgr: [SWE.1 draft](docs/swe1/configuration-manager-requirements.md), [owner contract](docs/swe1/configuration-owner-contract.md), [fixture catalog](docs/swe1/configuration-reference-catalog.md), [trao đổi ba vai](docs/proposals/configuration/design-discussion.md). Desired persistence và actual owner activation được theo dõi riêng, không tự restart service.
 
+Core-service draft package: [HealthMgr](docs/swe1/health-manager-requirements.md), [Connectivity](docs/swe1/connectivity-manager-requirements.md), [VehicleData](docs/swe1/vehicle-data-requirements.md), [Positioning/GNSS](docs/swe1/positioning-manager-requirements.md). [Batch review](docs/verification/core-service-drafts.md) ghi planned verification và integration gates. User chọn làm service trước; app SWE.1 để sau.
+
 MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs/swe1/mcu-interface-contract.md), [network profile](docs/swe1/mcu-network-profile.md), [transport profile](docs/swe1/mcu-transport-profile.md), [verification](docs/verification/mcu-verification.md). Toàn bộ software specs: [reading index](docs/swe1/README.md).
 
 ## Bắt đầu mỗi phiên
