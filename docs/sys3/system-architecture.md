@@ -37,7 +37,9 @@ Canonical process/API/event catalogue: [service-catalog.md](service-catalog.md).
 
 ## 3. Service contracts và interaction rules
 
-Canonical contracts **technology-neutral**: operation/event names, typed data meaning, identity, errors, deadlines và ownership. `CommonAPI/Franca` là hướng tham khảo cho IDL/binding, **không phải mandate hoặc dependency đã chọn**. Unix `SOCK_SEQPACKET` + JSON của v0.1 được **mở lại**, không còn là binding mặc định. SWE.2 sẽ chọn binding/encoding và chứng minh tương thích Ubuntu/BBB, không trộn lựa chọn IPC với business API.
+Canonical business contracts **technology-neutral**: operation/event names, typed data meaning, identity, errors, deadlines và ownership. **User decision 2026-12-05: tái sử dụng SocketDesignService làm middleware IPC giữa các service**, theo [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), mốc đã review `d057cda` trên nhánh `codex/reorganize-project-layers`. SWE.2 thiết kế service adapters/schema/deployment và chứng minh compatibility với requirements Ubuntu/BBB trên nền đã chọn. `CommonAPI/Franca` còn là tham khảo; Unix `SOCK_SEQPACKET` + JSON v0.1 không được tự coi là binding mặc định.
+
+Topology tham chiếu dùng Driver router process cho registry/routing/session, là **middleware infrastructure**, không phải business service, MCU hoặc kernel driver. Mỗi business service vẫn giữ process riêng; số business processes trong allocation cũ không phải tổng runtime processes sau thêm infrastructure. Startup/stop/failure ordering và diagrams cần refine khi tích hợp; Lifecycle enforcer không được phụ thuộc Driver còn sống. Quyết định reuse không chứng minh đã tích hợp hoặc đã đạt auth/deadline/resource/resync requirements.
 
 Common envelope semantics: major schema version, request/correlation ID khi có, producer instance/boot identity, applied config revision, typed result/error. Version không tương thích bị từ chối; limits nhỏ hơn theo từng operation; local-control payload tổng tối đa 64 KiB theo SYS.2. Event subscription phải resync current state sau connect/reconnect, nhận biết continuity loss; không mặc định lossless delivery.
 

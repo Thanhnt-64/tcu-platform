@@ -2,6 +2,12 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-05 — Chốt hướng tái sử dụng SocketDesignService cho IPC
+
+User yêu cầu ghi nhận SocketDesignService là phần IPC của platform dùng cho giao tiếp giữa các service. Lưu [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), Accepted chỉ cho direction reuse; source tham chiếu đã review là codex/reorganize-project-layers@d057cda99ac0face8a1079d4ea95a1c60db43b82. Đồng bộ SYS.3/catalog, ADR index/refinement ADR-001, README, status/backlog/handoff; không tiếp tục mô tả framework IPC là chưa chọn.
+
+Driver được ghi riêng là middleware infrastructure process, không phải business/MCU/kernel driver. Business APIs và service/process ownership giữ nguyên. Ghi IPC-001..006 để không bỏ sót auth/deadline/quota/lifetime/frame timeout/recovery/supervision/dependency và test evidence. Chưa import dependency, sửa source SocketDesignService hoặc chạy framework/BBB tests. Workspace phiên này đã reset; restore project-setup từ GitHub tại18b1ecf trước thay đổi. Structural link/ID và whitespace checks dùng tooling hiện có; self-check không là independent review hoặc product Pass. Một commit local, chưa push/merge theo task ghi chú.
+
 ## 2026-11-24 — ConfigMgr và owner activation contract
 
 User yêu cầu push Lifecycle rồi tiếp tục ConfigMgr; đã push/verify aa4f5a9 lên project-setup trước thiết kế Config. Giữ ba vai Customer/Architect/Developer và [trao đổi công khai](../proposals/configuration/design-discussion.md). Tạo [ConfigMgr SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md), [system parents](../sys2/configuration-control-addendum.md), hai PlantUML và [peer review](../verification/configuration-manager-review.md).

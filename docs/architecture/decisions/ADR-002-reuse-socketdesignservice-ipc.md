@@ -1,0 +1,41 @@
+# ADR-002 — Tái sử dụng SocketDesignService cho IPC của platform
+
+Ngày: 2026-12-05, Asia/Saigon. **Accepted by User: lựa chọn tái sử dụng framework IPC**. Thiết kế binding/deployment, các thay đổi cần tích hợp và runtime verification chưa hoàn tất; không coi quyết định này là toàn bộ platform đã baseline hoặc source đã đạt mọi yêu cầu TCU.
+
+## Context và nguồn
+
+User yêu cầu: “note vào là sẽ dùng cái kia là 1 phần của platform, tái sử dụng thay cho cơ chế IPC để giao tiếp giữa các service”. Quyết định tiếp nối review chỉ đọc repo; giai đoạn review trước không sửa source hoặc tích hợp code.
+
+- Repo nguồn: [Thanhnt-64/SocketDesignService](https://github.com/Thanhnt-64/SocketDesignService).
+- Nhánh đã review: `codex/reorganize-project-layers`.
+- Mốc source đã review: [`d057cda99ac0face8a1079d4ea95a1c60db43b82`](https://github.com/Thanhnt-64/SocketDesignService/tree/d057cda99ac0face8a1079d4ea95a1c60db43b82). Đây là mốc tham chiếu cố định, không tuyên bố là HEAD mới nhất hoặc một release đã được chứng nhận cho TCU.
+- `master@03fbb26` là prototype cũ đã đối chiếu trong review, không phải mốc tái sử dụng đã đề xuất.
+
+## Decision và ownership
+
+1. Dùng SocketDesignService làm **phần middleware/core IPC của platform**, phục vụ giao tiếp giữa các business service/process; tái sử dụng protocol, transport, RPC, Proxy/Stub và runtime phù hợp. Định hướng này thay trạng thái “framework IPC chưa chọn”, thay vì xây thêm một core IPC độc lập từ đầu.
+2. Giữ business API và semantics trong SRS của từng owner; service adapters/bindings ánh xạ chúng lên framework. Driver giữ registry/routing/session/correlation; UDS/session/PN, power policy, configuration persistence/activation và nghiệp vụ ứng dụng vẫn thuộc các service tương ứng.
+3. Topology brokered của source tham chiếu có **Driver router là process middleware infrastructure riêng**. Đây không phải Linux kernel driver hoặc MCU service, không gộp business services vào Driver. Protocol/RPC/runtime libraries không tự thành một daemon cho mỗi lớp; process count phải tách business và infrastructure.
+4. C++17/standalone Asio, TCP và Protocol V1 của source là implementation tham chiếu để tích hợp. Exact schema/IDL, service-specific codec, dependency packaging và các điều chỉnh transport/profile được thiết kế ở SWE.2; không tự chuyển sang CommonAPI, D-Bus hoặc một IPC khác như lựa chọn mặc định. Thay hướng đã chốt cần decision/impact review có truy vết.
+5. Giữ các yêu cầu hiện có về payload, identity, deadlines, quality, latest-state resync và tài nguyên. Framework defaults không tự thay SYS.2/SWE.1; RPC request ID không thay durable operation ID của ConfigMgr hoặc response matching CAN/ISO-TP của MCU.
+
+## Integration points cần xử lý trước affected code/acceptance
+
+| ID | Nội dung còn mở / owner |
+|---|---|
+| IPC-001 | Architect/Developer: authenticated principal và quyền register/call/report; endpoint/session ID hoặc source do Driver đóng dấu chưa là OS/user/service authorization |
+| IPC-002 | Service owners/Developer: ánh xạ client deadline, Driver route timeout và server admission/execution budgets; timeout không chứng minh no effect, không tự retry mutation; tránh synchronous-call cycles trên executor cần để hoàn tất call |
+| IPC-003 | Developer: quota theo byte cho Stub/Looper/service queues, overflow và Handler lifetime/drain; frame-read timeout/progress policy; đo tổng RSS/CPU trên BBB thay vì dùng nguyên defaults |
+| IPC-004 | Service owners: session/instance generation, register/resolve/subscribe lại, snapshot/revision/resync và late-response handling sau Driver/provider failure; không phục hồi historical state như current proof |
+| IPC-005 | Integrator: khai báo Driver trong deployment; readiness/startup/stop ordering, recovery policy và CLI fallback. Lifecycle stop latch/enforcer/exit observer phải hoạt động độc lập khi IPC/Driver mất; không hứa graceful cleanup trong abrupt power loss |
+| IPC-006 | Integrator/verification: pin dependency version thực tế và packaging, map framework tests sang requirements TCU, chạy trên Ubuntu/BBB và giữ build/environment/result evidence. Review source/README về tests không thay test integration của dự án này |
+
+Các điểm này liên quan CP-003/004/006 của [ConfigMgr](../../swe1/configuration-manager-requirements.md), LP-002/003/004/006 của [LifecycleMgr](../../swe1/lifecycle-manager-requirements.md) và PP-003/004 của [PowerMgr](../../swe1/power-manager-requirements.md); quyết định reuse không đóng chúng.
+
+## Alternatives, consequences và review boundary
+
+CommonAPI/Franca, D-Bus hoặc tự viết IPC mới vẫn là kiến thức/tham khảo, không còn là các lựa chọn mặc định ngang nhau cho increment này. [ADR-001](ADR-001-reusable-business-platform.md) vẫn giữ direction business service/process và product layering; ADR-002 chỉ refine lựa chọn IPC còn mở trước đó.
+
+Tái sử dụng giảm phần core phải viết lại, đồng thời đưa dependency Driver và chi phí IPC vào startup/stop/failure/resource design. [SYS.3](../../sys3/system-architecture.md) và [catalog](../../sys3/service-catalog.md) ghi nhận decision; diagram/deployment/binding chi tiết cập nhật theo integration slice, không dùng diagram cũ làm bằng chứng đã tích hợp.
+
+Reviewer/authority: User xác nhận hướng reuse trong hội thoại 2026-12-05; assistant ghi nhận và self-check tài liệu. Chưa import/vendor source, thêm dependency/submodule, sửa repo SocketDesignService hoặc chạy tests của framework trong task ghi chú này.

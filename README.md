@@ -2,6 +2,8 @@
 
 Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone Black.
 
+IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://github.com/Thanhnt-64/SocketDesignService) để giao tiếp giữa các service; [ADR-002](docs/architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md) lưu mốc source đã review, ownership và các integration points còn mở.
+
 ## Tài liệu theo process
 
 - [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.

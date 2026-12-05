@@ -23,3 +23,7 @@ Tách process tăng chi phí IPC và tài nguyên; tổng budget SYS.2 phải đ
 ## Review boundary
 
 User đồng ý nguyên tắc phân tầng/process trên; chưa review từng API, candidate service list hoặc resource allocation. Handoff tiếp theo: SWE.1 theo business owner, không implementation trước requirement allocation.
+
+## Refinement — 2026-12-05
+
+Phần lựa chọn IPC còn mở bên trên được refine bởi [ADR-002](ADR-002-reuse-socketdesignservice-ipc.md): User chọn tái sử dụng SocketDesignService. Nguyên tắc phân tầng và business service/process của ADR-001 giữ nguyên; exact binding/profile và evidence vẫn cần SWE.2/integration review.

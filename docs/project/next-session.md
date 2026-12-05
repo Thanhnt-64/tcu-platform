@@ -1,6 +1,10 @@
-# Handoff — ConfigMgr SWE.1 và owner activation contract
+# Handoff — IPC reuse decision và SWE.1 tiếp theo
 
-Cập nhật 2026-11-24, Asia/Saigon. Diagnostic, PowerMgr và LifecycleMgr đã có published drafts; current work là ConfigMgr. Không gọi các artifact này là runtime-verified baseline.
+Cập nhật 2026-12-05, Asia/Saigon. ConfigMgr đã publish ở18b1ecf; HealthMgr là SWE.1 slice tiếp theo. Current task ghi nhận lựa chọn IPC, không tích hợp implementation.
+
+## Quyết định IPC mới
+
+Đọc [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md) trước thiết kế service binding. User đã chọn tái sử dụng SocketDesignService làm IPC giữa các service, mốc đã review d057cda trên nhánh codex/reorganize-project-layers. Driver là process middleware infrastructure; business service vẫn process riêng. IPC-001..006 giữ auth/deadline/quota/recovery/deployment/version/evidence work còn mở. Không mở lại lựa chọn framework từ đầu hoặc coi framework defaults là thay thế requirements.
 
 ## Slice đang review
 
@@ -12,7 +16,7 @@ CP gates trước code: storage atomicity/durability/provisioning/compaction, id
 
 Giữ Lifecycle LP-001 timing review: admission<=1s riêng +stop5s từ supervisor acceptance có thể gần6s từ request; chưa claim5s end-to-end. LP-002/003/004 supervisor/manifest/IPC/resources còn mở. Shared contract làm rõ Power PP-002 về semantics, không runtime verified. Config không reset Power budgets hoặc Lifecycle active stop/deadline.
 
-Next slice đề xuất HealthMgr. Giữ CP/LP/PP/diagnostic open points trước implementation liên quan; không tự chọn class/thread/IPC hoặc bổ sung board-power MCU.
+Next slice đề xuất HealthMgr. Giữ CP/LP/PP/diagnostic open points trước implementation liên quan; class/thread/service binding tiếp tục thiết kế theo yêu cầu trên nền SocketDesignService đã chọn. Không bổ sung board-power MCU trong decision IPC.
 
 ## Đã thống nhất hướng
 
@@ -30,11 +34,11 @@ Reusable automotive business platform; mỗi platform business service một pro
 - Dùng [reading index](../swe1/README.md) cho ADA, RemoteDiag, Diagnostic, MCU, PowerMgr, LifecycleMgr và ConfigMgr; xử lý deferred gates của từng slice trước code phụ thuộc.
 - Phân biệt requirements cần cho platform API với app-specific workflow/transport. Đổi MQTT adapter không làm đổi RemoteDiag business.
 - Giữ constraints quality/snapshot/source independence và điều kiện trước các test đã chốt.
-- Chỉ chọn IPC technology/library, thread model, exact schemas/IDL và class design tại SWE.2/3 khi đủ requirement; CommonAPI/SOME-IP không mặc định thay mọi IPC.
+- IPC framework reuse đã được user chốt qua ADR-002. SWE.2/3 còn service adapters, schemas/IDL, thread/class design, exact profile và integration evidence; CommonAPI/SOME-IP không mặc định thay nền IPC đã chọn.
 
 ## Git
 
-Branch project-setup; master chưa merge. PowerMgr đã publish ở72ebe20, LifecycleMgr ởaa4f5a9 theo user authorization. User đã yêu cầu publish ConfigMgr ngày2026-11-24; một commit mới cho cả milestone và final review. Không rewrite commit đã push, không tự merge hoặc tạo baseline.
+Branch project-setup; master chưa merge. PowerMgr đã publish ở72ebe20, LifecycleMgr ởaa4f5a9, ConfigMgr ở18b1ecf. IPC decision được lưu trong một commit local mới, chưa push nếu user chưa yêu cầu. Không rewrite commit đã push, không tự merge hoặc tạo baseline.
 
 ## Còn phải đo trước implementation acceptance
 
