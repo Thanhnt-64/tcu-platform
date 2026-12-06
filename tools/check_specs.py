@@ -19,7 +19,12 @@ for path in [root / 'README.md', root / 'AGENTS.md', *sorted((root / 'docs').rgl
 ids = {}
 for path in [*sorted((root / 'docs/sys2').glob('*.md')), *sorted((root / 'docs/swe1').glob('*.md'))]:
     prefix = 'SWE' if path.parent.name == 'swe1' else 'SYS'
-    for ident in re.findall(r'^\|\s*(?:`)?(' + prefix + r'-[A-Z]+-\d+)(?:`)?\s*\|', path.read_text(), re.M):
+    # Older SYS/SWE specs define requirements in tables. Readable service
+    # specs define them as headings; trace tables use links, not definitions.
+    content = path.read_text()
+    definitions = re.findall(r'^\|\s*(?:`)?(' + prefix + r'-[A-Z]+-\d+)(?:`)?\s*\|', content, re.M)
+    definitions += re.findall(r'^###\s+(' + prefix + r'-[A-Z]+-\d+)\s+[—–-]\s+', content, re.M)
+    for ident in definitions:
         if ident in ids:
             errors.append(f'duplicate requirement {ident}: {path.name} and {ids[ident]}')
         ids[ident] = path.name

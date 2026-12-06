@@ -1,5 +1,20 @@
 # HealthMgr — Đặc tả yêu cầu phần mềm
 
+## Vai trò của tài liệu
+
+HealthMgr thu report từ các service và cho CLI/consumer đọc trạng thái tổng hợp. Nó giữ riêng điều owner đã báo và điều collector hiện còn xác nhận được.
+
+Owner báo lifecycle/readiness/health của mình; Health đánh giá tuổi report và kết nối; supervisor chịu restart/enforcement. Health không tự đổi dữ liệu business hoặc DTC của owner.
+
+**Thuật ngữ cần biết.**
+
+- **Capability/roster:** chức năng cần giám sát / danh sách chức năng và owner được deployment khai báo.
+- **Heartbeat/progress:** report cho biết còn báo cáo / tiến độ công việc; một loại không tự chứng minh loại kia.
+- **Reported/derived health:** health owner báo / đánh giá hiện tại sau khi xét nguồn, tuổi và kết nối.
+- **Observe/coalescing:** đăng ký nhận trạng thái / gộp cập nhật và giữ bản mới nhất trong quota.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document ID:** SRS-HLT-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-12-05, Asia/Saigon.
 **Profile:** HLT-SIM-1 (mã package HLT-SIM1). **Owner/process:** HealthMgr / `health-service`.
 **Status:** Proposed; assistant soạn theo ủy quyền engineering defaults; chưa user baseline. Scoped review/disposition được ghi tại [core platform review](../verification/core-platform-services-review.md), không mặc định approved.
@@ -79,7 +94,7 @@ Response failure/timeout không chứng minh report chưa accepted; producer ti�
 Observe fence phải bao phủ report/link-loss/expiry publications giữa initial capture và stream handoff; initial cũ không overwrite successor. Latest cuối cùng phải được deliver hoặc explicit gap/close+RESYNC_REQUIRED, kể cả sau đó không còn report/query; expiry phải tự evaluate/publish theo monotonic deadline.
 Collector tự đọc deployed roster và committed config/catalog để init; không đợi chính producer READY hoặc Lifecycle RUNNING để cung cấp status/error, tránh vòng startup.
 Sau khi quan sát Lifecycle STOPPING: đóng BindProducer/observer admission mới, không mở lại từ message generation cũ; existing reports/reads chỉ trong cleanup window được cấp.
-Profile đề xuất drain tối đa 500ms từ lúc collector quan sát STOPPING, và luôn không vượt remaining Lifecycle cleanup deadline; hết window từ chối STOPPING/đóng stream, không chờ consumer ACK.
+Profile đề xuất drain tối đa 500 ms từ lúc collector quan sát STOPPING, và luôn không vượt remaining Lifecycle cleanup deadline; hết window từ chối STOPPING/đóng stream, không chờ consumer ACK.
 Lifecycle authority UNKNOWN chặn binding/subscription mới nhưng vẫn cho bounded read và authenticated existing reports; tự nó không là stop intent.
 Nếu remaining deadline chưa biết hoặc đã hết, collector không kéo dài drain; stop adoption phải được Lifecycle owner/integrator bind tại HLT-DP-004 trước code.
 Collector có thể báo last STOPPING; không hứa tự gửi final STOPPED sau exit. CLI fallback query supervisor/journald theo quyền, không dùng Health làm exit observer.
@@ -101,51 +116,470 @@ Tất cả byte limits là encoded bytes tính cả envelope; validate count/len
 | Logging/counters | Health allocation đề xuất1MiB trong quota persistent toàn hệ thống32MiB; invalid-input log ≤1/s burst5 toàn collector và counters tổng; uint64 saturates, không wrap |
 | Performance allocation | Health target riêng RSS≤16MiB, CPU≤3% một core/60s tại fixture chuẩn bên dưới; IPC Driver và workload khác vẫn nằm trong SYS-OPS-009, chưa chứng minh tổng≤256MiB |
 
-Health component fixture chuẩn đề xuất: 64 mock producers/64 capabilities, report mỗi2s,8 observers đọc latest mỗi1s và1 QueryStatus/s, chạy≥10 phút; fault/stress đo riêng.
+Health component fixture chuẩn đề xuất: 64 mock producers/64 capabilities, report mỗi 2 s,8 observers đọc latest mỗi 1 s và1 QueryStatus/s, chạy≥10 phút; fault/stress đo riêng.
 Integrated benchmark dùng actual deployed roster/tải chuẩn SYS.2 và bao gồm IPC Driver; benchmark component không thay resource evidence toàn platform.
-New targets: valid report admission verdict≤250ms tại local collector ingress; expiry read đánh giá chính xác mốc6s, change notification target≤250ms sau decision; không cam kết external transit.
-Manifest/identity/transport và mọi limit là RESTART_REQUIRED trong full owner config; timing parent2s/6s không expose HOT key cho operator tự thay.
+New targets: valid report admission verdict≤250 ms tại local collector ingress; expiry read đánh giá chính xác mốc6 s, change notification target≤250 ms sau decision; không cam kết external transit.
+Manifest/identity/transport và mọi limit là RESTART_REQUIRED trong full owner config; timing parent2 s/6 s không expose HOT key cho operator tự thay.
 V1 cho HOT chỉ `health.log_verbosity` trong enum ERROR/WARN/INFO; áp whole-owner snapshot theo CONFIG-OWNER-1, report actual độc lập Health aggregate.
-Mixed HOT+RESTART_REQUIRED difference giữ toàn owner target WAIT_RESTART; invalid config giữ last applied, NOT_READY nếu chưa có hợp lệ; thay2s/6s cần parent impact/user review, không silent HOT override.
+Mixed HOT+RESTART_REQUIRED difference giữ toàn owner target WAIT_RESTART; invalid config giữ last applied, NOT_READY nếu chưa có hợp lệ; thay2 s/6 s cần parent impact/user review, không silent HOT override.
 
 ## 6. Software requirements
 
-Mỗi dòng dưới đây là một requirement definition; chi tiết contract/profile là phần tham chiếu của yêu cầu, không tạo ID trùng.
+Mỗi mục có mã bên dưới là một yêu cầu. Contract/profile bổ sung chi tiết; bảng truy vết thu gọn giữ nguồn và case tham chiếu, không định nghĩa lại ID.
 
-| ID | Yêu cầu quan sát được | Parent | Planned verification |
-|---|---|---|---|
-| SWE-HLT-001 | HealthMgr phải là process riêng, chỉ sở hữu aggregate/report observation; không sửa canonical owner state hoặc triển khai app/DTC/UDS business | SYS-LC-001/003; SYS-OPS-001 | VHLT-01/03/23 |
-| SWE-HLT-002 | Local collector status/config error phải có trong startup target≤10s, cached status query target≤1s; không đợi producer/app/external dependency READY | SYS-LC-002; SYS-OPS-001 | VHLT-01/02 |
-| SWE-HLT-003 | Mỗi row phải tách lifecycle/readiness/reported health và reasons, last_report khỏi current observation; collector health không đại diện tất cả capability | SYS-LC-001; SYS-OPS-001/002 | VHLT-03 |
-| SWE-HLT-004 | Roster phải trusted/versioned, bind explicit owner/expected capabilities; unknown/duplicate/foreign dynamic registration không được thêm hoặc xóa required row | SYS-LC-001; SYS-OPS-006/010 | VHLT-04/05 |
-| SWE-HLT-005 | Read/bind/report/observe phải enforce authenticated principal/role/actual process-instance binding; Driver source/session, PID hay UUID riêng không đủ authorization | SYS-OPS-006/008 | VHLT-05/12 |
-| SWE-HLT-006 | Producer chỉ được report toàn bound owner set; sai/missing/duplicate capability, invalid enum/type/count phải reject toàn report trước replace, không partial refresh | SYS-LC-001; SYS-OPS-010/011 | VHLT-06/17 |
-| SWE-HLT-007 | Owner adapter phải emit heartbeat/progress full snapshot tối đa mỗi2s khi capability còn reporting; heartbeat không tự đổi readiness/health hoặc chứng minh business progress | SYS-OPS-002; SYS-LC-001 | VHLT-03/07 |
-| SWE-HLT-008 | Tại≥6s không có current report hợp lệ phải derived UNKNOWN/UNRESPONSIVE; never-reported dùng expected_since; không tự đổi actual owner health hay kết luận process dead | SYS-OPS-002 | VHLT-07/08 |
-| SWE-HLT-009 | Cùng host phải giữ original observation/receipt/evaluation timestamps riêng và dùng min ceiling §3; replay, old observation, invalid/over-quota report không gia hạn freshness | SYS-OPS-002/004/005 | VHLT-08/09/17 |
-| SWE-HLT-010 | Provider disconnect phải invalid current authority và công bố link reason ngay khi được quan sát; no-report timeout là fact riêng, last report chỉ còn lịch sử | SYS-OPS-001/002; SYS-LC-003 | VHLT-10 |
-| SWE-HLT-011 | Mỗi accepted producer snapshot phải bind collector generation/session và sequence tăng; duplicate/non-increasing/retired-instance reports không thay facts/timers, sequence gap có counter riêng | SYS-OPS-002/005/010 | VHLT-09/11 |
-| SWE-HLT-012 | Instance replacement/reset sequence chỉ sau authenticated resync xác nhận actual authorized instance và retire binding cũ; đổi UUID tự khai không tạo authority mới | SYS-OPS-005/006 | VHLT-11/12 |
-| SWE-HLT-013 | Collector/Driver reconnect hoặc collector restart phải resync latest full owner snapshot; historical cache không trở lại current/LIVE chỉ vì đọc lại hoặc kết nối lên | SYS-LC-006/008; SYS-OPS-005 | VHLT-10/12/13 |
-| SWE-HLT-014 | Aggregate read phải từ cached coherent roster tại một evaluated_at, kèm generation/revision/source/age/reasons; không synchronous fan-out hoặc bỏ missing owner để trả success | SYS-OPS-001; SYS-LC-006 | VHLT-02/14 |
-| SWE-HLT-015 | Observe phải atomic capture initial/install observer tại revision fence chung với publication; successor/latest không mất qua handoff/coalescing, expiry tự publish dù không report/query; thiếu continuity proof phải explicit gap/close+RESYNC_REQUIRED, không bảo đảm mọi intermediate event | SYS-LC-006; SYS-OPS-002/010 | VHLT-14/18 |
-| SWE-HLT-016 | Timeout/age/rate/backoff phải dùng bound monotonic domain; UTC jump±1h không đổi verdict; boot/domain mismatch không được so age trực tiếp | SYS-OPS-004/005 | VHLT-15 |
-| SWE-HLT-017 | Remote fixture phải explicit RECEIPT_ONLY, source-age UNKNOWN và derived UNKNOWN/SOURCE_AGE_UNVERIFIED; không tự suy source-fresh hoặc tự fallback từ wrong same-host clock | SYS-OPS-002/004/005 | VHLT-15/16 |
-| SWE-HLT-018 | Report/request/snapshot/roster/counter limits phải theo §5; reject trước unbounded allocation, toàn required set cùng failure granularity và saturation không wrap | SYS-OPS-010/011 | VHLT-06/17/19 |
-| SWE-HLT-019 | Ingress/read/resync/observer/framework staging phải hữu hạn theo count+bytes; overflow reject hoặc latest coalesce đúng §5, không refresh timer bằng input bị reject | SYS-OPS-010/011 | VHLT-17/18/19 |
-| SWE-HLT-020 | V1 chỉ giữ một last report/capability và bounded latest snapshot; không durable health replay/history spool; collector restart không khôi phục historical thành fresh | SYS-LC-008; SYS-OPS-005/010 | VHLT-13/19 |
-| SWE-HLT-021 | Errors/logs phải structured platform codes, UTC quality/monotonic/correlation; không NRC hoặc secret/raw payload; flood rate-limit giữ tổng counters | SYS-OPS-003/008/010 | VHLT-20 |
-| SWE-HLT-022 | Health config phải validate full-owner snapshot, report actual theo CONFIG-OWNER-1; RESTART_REQUIRED/HOT và mixed-target WAIT_RESTART theo §5, không tự đổi parent2s/6s | SYS-CFG-002/004/005/007; SYS-OPS-002 | VHLT-21 |
-| SWE-HLT-023 | Health report không thay Config actual activation evidence; desired/receipt/health OK không được tổng hợp thành actual APPLIED hoặc sửa owner config | SYS-CFG-001/004/005; SYS-LC-001 | VHLT-21/23 |
-| SWE-HLT-024 | Collector phải tự bootstrap từ deployed roster+committed config/catalog, local error còn đọc được khi invalid; không runtime producer registration/startup dependency cycle | SYS-LC-002/003; SYS-CFG-006 | VHLT-01/04 |
-| SWE-HLT-025 | Quan sát STOPPING phải đóng new bind/observer admission, bounded existing reads/reports/drain≤500ms trong remaining Lifecycle window; không đợi final observer ACK | SYS-LC-007; SYS-OPS-010 | VHLT-22 |
-| SWE-HLT-026 | Lifecycle authority UNKNOWN chỉ chặn new binding/subscription, không giả stop intent; stale RUNNING không mở STOPPING; Health không hứa final STOPPED event hay process-exit evidence | SYS-LC-001/007/008 | VHLT-22 |
-| SWE-HLT-027 | Health/Driver outage không được tự dừng/restart data owners hoặc cản Lifecycle stop; Health chỉ phản ánh mất authority, supervisor giữ restart policy≤3/60s | SYS-LC-003/007; SYS-OPS-012 | VHLT-10/13/23 |
-| SWE-HLT-028 | Fault injection chỉ test-admin trong sandbox Ubuntu, không cắt nguồn/reboot BBB, reset DTC hay tự tạo diagnostic/NRC outcomes | SYS-LC-009; SYS-OPS-006/013 | VHLT-20/24 |
-| SWE-HLT-029 | IPC phải reuse ADR-002 Driver/router và owner semantics; binding phải map auth, deadline, queues, reconnect/resync, không nhận framework default như bằng chứng đạt target | SYS-OPS-001/006/010/011 | VHLT-12/17/25 |
-| SWE-HLT-030 | Verification phải pin software/profile/roster/config/clock/Driver revisions, seed/fault schedule và expected/actual; mọi chưa chạy ghi NOT RUN hoặc BLOCKED có reason | SYS-OPS-013 | VHLT-24/25 |
-| SWE-HLT-031 | Health process target RSS≤16MiB/CPU≤3% một core và parent budgets/startup/query/report timing phải đo thực tế; không claim feasibility từ byte caps/source review | SYS-LC-002; SYS-OPS-001/002/009 | VHLT-02/07/25 |
-| SWE-HLT-032 | Trước affected code/baseline phải chốt relevant HLT-DP về parent delta, auth/binding/adoption/stop và actual performance; defaults chưa review không được coi user-accepted | SYS-LC-001/007; SYS-OPS-006/009/013 | VHLT-21/22/25 |
+
+<a id="swe-hlt-001"></a>
+### SWE-HLT-001 — Giữ HealthMgr là nơi tổng hợp quan sát
+
+**Mục đích nghiệp vụ.** Cho phép giám sát độc lập mà không thay nghiệp vụ của service khác.
+
+**Yêu cầu chính xác.**
+
+- HealthMgr phải là process riêng, chỉ sở hữu aggregate/report observation.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không sửa canonical owner state hoặc triển khai app/DTC/UDS business.
+
+
+<a id="swe-hlt-002"></a>
+### SWE-HLT-002 — Cung cấp trạng thái khi các producer chưa có
+
+**Mục đích nghiệp vụ.** Giúp CLI thấy lỗi khởi động thay vì bị chờ dependency.
+
+**Yêu cầu chính xác.**
+
+- Local collector status/config error phải có trong startup target ≤10 s.
+- cached status query target ≤1 s.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không đợi producer/app/external dependency READY.
+
+
+<a id="swe-hlt-003"></a>
+### SWE-HLT-003 — Tách sự thật owner báo và đánh giá hiện tại
+
+**Mục đích nghiệp vụ.** Tránh dùng health của collector để đại diện toàn bộ platform.
+
+**Yêu cầu chính xác.**
+
+- Mỗi row phải tách lifecycle/readiness/reported health/reasons, last_report và current observation.
+- Collector health không đại diện mọi capability.
+
+
+<a id="swe-hlt-004"></a>
+### SWE-HLT-004 — Giữ danh sách capability từ deployment tin cậy
+
+**Mục đích nghiệp vụ.** Tránh report tùy ý thêm hoặc xóa chức năng cần giám sát.
+
+**Yêu cầu chính xác.**
+
+- Roster phải tin cậy, có version và liên kết owner với expected capabilities rõ.
+- Unknown/duplicate/foreign dynamic registration không được thêm/xóa required row.
+
+
+<a id="swe-hlt-005"></a>
+### SWE-HLT-005 — Xác thực người đọc và producer báo cáo
+
+**Mục đích nghiệp vụ.** Ngăn process tự khai UUID hoặc endpoint để mạo danh owner.
+
+**Yêu cầu chính xác.**
+
+- Read/bind/report/observe phải kiểm tra authenticated principal/role và actual process-instance binding.
+- Driver source/session, PID hoặc UUID riêng không đủ authorization.
+
+
+<a id="swe-hlt-006"></a>
+### SWE-HLT-006 — Nhận toàn bộ báo cáo của một owner
+
+**Mục đích nghiệp vụ.** Tránh chỉ làm mới capability khỏe và che capability lỗi.
+
+**Yêu cầu chính xác.**
+
+- Producer phải report toàn bound owner set.
+- không partial refresh.
+
+**Giới hạn và xử lý lỗi.**
+
+- Sai/missing/duplicate capability hoặc enum/type/count không hợp lệ phải reject toàn report trước replace.
+
+
+<a id="swe-hlt-007"></a>
+### SWE-HLT-007 — Giữ heartbeat riêng với tiến độ nghiệp vụ
+
+**Mục đích nghiệp vụ.** Giúp nhận biết service còn báo cáo mà không giả định công việc đã hoàn thành.
+
+**Yêu cầu chính xác.**
+
+- Owner adapter phải phát full snapshot heartbeat/progress tối đa mỗi 2 s khi capability còn reporting.
+- Heartbeat không tự đổi readiness/health hoặc chứng minh business progress.
+
+
+<a id="swe-hlt-008"></a>
+### SWE-HLT-008 — Đánh dấu thiếu report sau sáu giây
+
+**Mục đích nghiệp vụ.** Cho phép thấy mất khả năng quan sát mà không kết luận process đã chết.
+
+**Yêu cầu chính xác.**
+
+- Khi ≥6 s không có current report hợp lệ, derived phải UNKNOWN/UNRESPONSIVE.
+- Never-reported dùng expected_since.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tự đổi actual owner health hoặc kết luận process dead.
+
+
+<a id="swe-hlt-009"></a>
+### SWE-HLT-009 — Giữ mốc quan sát gốc của report
+
+**Mục đích nghiệp vụ.** Tránh report tới muộn hoặc phát lại làm dữ liệu trông mới.
+
+**Yêu cầu chính xác.**
+
+- Cùng host phải giữ riêng original observation, receipt và evaluation timestamps.
+- dùng min ceiling ở §3.
+- Replay, old observation và report invalid/over-quota không gia hạn freshness.
+
+
+<a id="swe-hlt-010"></a>
+### SWE-HLT-010 — Hạ mức xác nhận khi producer mất kết nối
+
+**Mục đích nghiệp vụ.** Giữ report cũ để điều tra nhưng không trình bày như trạng thái hiện hành.
+
+**Yêu cầu chính xác.**
+
+- Provider disconnect phải invalidate current authority và công bố link reason ngay khi quan sát.
+- No-report timeout là fact riêng.
+- last report chỉ còn lịch sử.
+
+
+<a id="swe-hlt-011"></a>
+### SWE-HLT-011 — Kiểm tra thứ tự report trong đúng phiên
+
+**Mục đích nghiệp vụ.** Tránh dữ liệu cũ thay report mới hoặc reset timer.
+
+**Yêu cầu chính xác.**
+
+- Accepted producer snapshot phải liên kết collector generation/session và sequence tăng.
+- Duplicate/non-increasing/retired-instance reports không đổi facts/timers.
+- Sequence gap có counter riêng.
+
+
+<a id="swe-hlt-012"></a>
+### SWE-HLT-012 — Thay instance qua đồng bộ có xác thực
+
+**Mục đích nghiệp vụ.** Tránh đổi UUID tự khai để né chống replay.
+
+**Yêu cầu chính xác.**
+
+- Instance replacement/reset sequence chỉ sau authenticated resync xác nhận actual authorized instance và retire binding cũ.
+- UUID tự khai không tạo authority mới.
+
+
+<a id="swe-hlt-013"></a>
+### SWE-HLT-013 — Đồng bộ lại sau collector hoặc Driver lỗi
+
+**Mục đích nghiệp vụ.** Tránh report lịch sử tự trở lại LIVE sau reconnect.
+
+**Yêu cầu chính xác.**
+
+- Collector/Driver reconnect hoặc collector restart phải lấy latest full owner snapshot qua resync.
+- Đọc lại cache hoặc kết nối lên chưa đủ biến history thành current/LIVE.
+
+
+<a id="swe-hlt-014"></a>
+### SWE-HLT-014 — Đọc một bản tổng hợp nhất quán từ cache
+
+**Mục đích nghiệp vụ.** Giữ status query nhanh và không phụ thuộc tất cả owner trả lời đồng thời.
+
+**Yêu cầu chính xác.**
+
+- Aggregate read phải dùng cached coherent roster tại một evaluated_at, kèm generation/revision/source/age/reasons.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không synchronous fan-out hoặc bỏ missing owner để trả success.
+
+
+<a id="swe-hlt-015"></a>
+### SWE-HLT-015 — Nối initial snapshot liền với luồng Observe
+
+**Mục đích nghiệp vụ.** Tránh bỏ trạng thái cuối ngay khi observer bắt đầu theo dõi.
+
+**Yêu cầu chính xác.**
+
+- Observe phải atomic capture initial/install observer tại revision fence chung publication.
+- Successor/latest không mất qua handoff/coalescing.
+- expiry tự publish dù không report/query.
+- không bảo đảm mọi intermediate event.
+
+**Giới hạn và xử lý lỗi.**
+
+- Thiếu continuity proof phải gap/close+RESYNC_REQUIRED rõ.
+
+
+<a id="swe-hlt-016"></a>
+### SWE-HLT-016 — Dùng clock phù hợp cho timeout và tuổi report
+
+**Mục đích nghiệp vụ.** Giữ kết quả giám sát đúng khi UTC được chỉnh.
+
+**Yêu cầu chính xác.**
+
+- Timeout/age/rate/backoff phải dùng bound monotonic domain.
+- UTC jump ±1h không đổi verdict.
+- Boot/domain mismatch không được so age trực tiếp.
+
+
+<a id="swe-hlt-017"></a>
+### SWE-HLT-017 — Giữ report từ xa ở mức chưa xác nhận nguồn
+
+**Mục đích nghiệp vụ.** Tránh đánh đồng vừa nhận message với vừa có quan sát mới ở nguồn.
+
+**Yêu cầu chính xác.**
+
+- Remote fixture phải khai RECEIPT_ONLY, source-age UNKNOWN và derived UNKNOWN/SOURCE_AGE_UNVERIFIED.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không suy source-fresh hoặc tự fallback từ wrong same-host clock.
+
+
+<a id="swe-hlt-018"></a>
+### SWE-HLT-018 — Kiểm tra kích thước trước cấp phát
+
+**Mục đích nghiệp vụ.** Giữ full report và full roster trong giới hạn có thể xử lý.
+
+**Yêu cầu chính xác.**
+
+- Report/request/snapshot/roster/counter phải theo §5.
+- Reject trước allocation vô hạn.
+- toàn required set dùng cùng failure granularity.
+- Counter saturation không wrap.
+
+
+<a id="swe-hlt-019"></a>
+### SWE-HLT-019 — Giới hạn mọi hàng đợi report và observer
+
+**Mục đích nghiệp vụ.** Ngăn client chậm hoặc producer flood làm mất kiểm soát bộ nhớ.
+
+**Yêu cầu chính xác.**
+
+- Ingress/read/resync/observer/framework staging phải hữu hạn theo count và bytes.
+- Overflow phải reject hoặc latest coalesce đúng §5.
+- input bị reject không refresh timer.
+
+
+<a id="swe-hlt-020"></a>
+### SWE-HLT-020 — Giữ một report cuối thay vì lịch sử event
+
+**Mục đích nghiệp vụ.** Giữ aggregator có tài nguyên hữu hạn và không biến thành kho replay.
+
+**Yêu cầu chính xác.**
+
+- V1 chỉ giữ một last report/capability và bounded latest snapshot.
+- Collector restart không khôi phục historical thành fresh.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không durable health replay/history spool.
+
+
+<a id="swe-hlt-021"></a>
+### SWE-HLT-021 — Ghi lỗi giám sát bằng mã platform an toàn
+
+**Mục đích nghiệp vụ.** Giúp điều tra report lỗi mà không tạo NRC hoặc lộ dữ liệu.
+
+**Yêu cầu chính xác.**
+
+- Errors/logs phải có structured platform codes, UTC quality, monotonic và correlation.
+- flood phải rate-limit, giữ tổng counters.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không NRC, secret hoặc raw payload.
+
+
+<a id="swe-hlt-022"></a>
+### SWE-HLT-022 — Áp dụng cấu hình Health theo contract chung
+
+**Mục đích nghiệp vụ.** Giữ config actual và các timing parent không bị đổi ngầm.
+
+**Yêu cầu chính xác.**
+
+- Health config phải validate full-owner snapshot, report actual theo CONFIG-OWNER-1.
+- RESTART_REQUIRED/HOT và mixed-target WAIT_RESTART theo §5.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tự đổi parent2 s/6 s.
+
+
+<a id="swe-hlt-023"></a>
+### SWE-HLT-023 — Không lấy health OK thay bằng chứng config applied
+
+**Mục đích nghiệp vụ.** Giữ trạng thái cấu hình dựa trên report activation đúng nguồn.
+
+**Yêu cầu chính xác.**
+
+- Health report không thay Config actual activation evidence.
+- Desired, receipt hoặc health OK không được coi là actual APPLIED hoặc dùng để sửa owner config.
+
+
+<a id="swe-hlt-024"></a>
+### SWE-HLT-024 — Khởi tạo từ roster và cấu hình đã triển khai
+
+**Mục đích nghiệp vụ.** Tránh vòng chờ producer và collector trong startup.
+
+**Yêu cầu chính xác.**
+
+- Collector phải bootstrap từ deployed roster và committed config/catalog.
+- Local error vẫn đọc được khi invalid.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không phụ thuộc runtime producer registration tạo startup cycle.
+
+
+<a id="swe-hlt-025"></a>
+### SWE-HLT-025 — Dọn Health trong thời hạn stop còn lại
+
+**Mục đích nghiệp vụ.** Tránh observer hoặc report cuối kéo dài việc dừng.
+
+**Yêu cầu chính xác.**
+
+- Khi quan sát STOPPING, đóng admission mới cho bind/observer.
+- Existing reads/reports/drain phải ≤500 ms và trong remaining Lifecycle window.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không chờ final observer ACK.
+
+
+<a id="swe-hlt-026"></a>
+### SWE-HLT-026 — Giữ UNKNOWN khác với stop intent
+
+**Mục đích nghiệp vụ.** Tránh mất liên lạc tự biến thành lệnh dừng hoặc mở lại STOPPING.
+
+**Yêu cầu chính xác.**
+
+- Lifecycle authority UNKNOWN chỉ chặn new binding/subscription, không giả stop intent.
+- Stale RUNNING không mở STOPPING.
+- Health không hứa final STOPPED event hoặc process-exit evidence.
+
+
+<a id="swe-hlt-027"></a>
+### SWE-HLT-027 — Giữ Health outage không điều khiển workload
+
+**Mục đích nghiệp vụ.** Tránh aggregator lỗi làm dừng hoặc restart toàn bộ service.
+
+**Yêu cầu chính xác.**
+
+- Health/Driver outage không được tự dừng/restart data owners hoặc cản Lifecycle stop.
+- Health chỉ phản ánh mất authority.
+- supervisor giữ restart policy ≤3/60 s.
+
+
+<a id="swe-hlt-028"></a>
+### SWE-HLT-028 — Cô lập fault injection trong test
+
+**Mục đích nghiệp vụ.** Cho phép học và kiểm thử mà không điều khiển nguồn BBB thật.
+
+**Yêu cầu chính xác.**
+
+- Fault injection chỉ dành test-admin trong Ubuntu sandbox.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không cắt nguồn/reboot BBB, reset DTC hoặc tự tạo diagnostic/NRC outcomes.
+
+
+<a id="swe-hlt-029"></a>
+### SWE-HLT-029 — Ánh xạ report lên IPC đã chọn
+
+**Mục đích nghiệp vụ.** Giữ việc tái sử dụng framework đáp ứng semantics của service.
+
+**Yêu cầu chính xác.**
+
+- IPC phải reuse ADR-002 Driver/router và owner semantics.
+- Binding phải map auth/deadline/queues/reconnect/resync.
+- Framework defaults không phải bằng chứng đạt target.
+
+
+<a id="swe-hlt-030"></a>
+### SWE-HLT-030 — Ghi evidence để tái hiện verification
+
+**Mục đích nghiệp vụ.** Giữ kết quả có revision và điều kiện chạy rõ ràng.
+
+**Yêu cầu chính xác.**
+
+- Verification phải giữ software/profile/roster/config/clock/Driver revisions, seed/fault schedule và expected/actual.
+- Chưa chạy phải ghi NOT RUN hoặc BLOCKED kèm reason.
+
+
+<a id="swe-hlt-031"></a>
+### SWE-HLT-031 — Đo tài nguyên và timing thực tế
+
+**Mục đích nghiệp vụ.** Tránh lấy giới hạn serialized bytes thay bằng chứng RSS/CPU.
+
+**Yêu cầu chính xác.**
+
+- Phải đo Health RSS ≤16 MiB/CPU ≤3% một core cùng parent budgets/startup/query/report timing.
+- Byte caps hoặc source review không chứng minh feasibility.
+
+
+<a id="swe-hlt-032"></a>
+### SWE-HLT-032 — Theo dõi các quyết định còn mở
+
+**Mục đích nghiệp vụ.** Tránh mặc định kỹ thuật chưa review trở thành yêu cầu đã được user chốt.
+
+**Yêu cầu chính xác.**
+
+- Trước affected code/baseline phải chốt HLT-DP liên quan về parent delta, auth/binding/adoption/stop và actual performance.
+- Defaults chưa review không được coi user-accepted.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Parent | Planned verification |
+|---|---|---|
+| [SWE-HLT-001](#swe-hlt-001) | SYS-LC-001/003; SYS-OPS-001 | VHLT-01/03/23 |
+| [SWE-HLT-002](#swe-hlt-002) | SYS-LC-002; SYS-OPS-001 | VHLT-01/02 |
+| [SWE-HLT-003](#swe-hlt-003) | SYS-LC-001; SYS-OPS-001/002 | VHLT-03 |
+| [SWE-HLT-004](#swe-hlt-004) | SYS-LC-001; SYS-OPS-006/010 | VHLT-04/05 |
+| [SWE-HLT-005](#swe-hlt-005) | SYS-OPS-006/008 | VHLT-05/12 |
+| [SWE-HLT-006](#swe-hlt-006) | SYS-LC-001; SYS-OPS-010/011 | VHLT-06/17 |
+| [SWE-HLT-007](#swe-hlt-007) | SYS-OPS-002; SYS-LC-001 | VHLT-03/07 |
+| [SWE-HLT-008](#swe-hlt-008) | SYS-OPS-002 | VHLT-07/08 |
+| [SWE-HLT-009](#swe-hlt-009) | SYS-OPS-002/004/005 | VHLT-08/09/17 |
+| [SWE-HLT-010](#swe-hlt-010) | SYS-OPS-001/002; SYS-LC-003 | VHLT-10 |
+| [SWE-HLT-011](#swe-hlt-011) | SYS-OPS-002/005/010 | VHLT-09/11 |
+| [SWE-HLT-012](#swe-hlt-012) | SYS-OPS-005/006 | VHLT-11/12 |
+| [SWE-HLT-013](#swe-hlt-013) | SYS-LC-006/008; SYS-OPS-005 | VHLT-10/12/13 |
+| [SWE-HLT-014](#swe-hlt-014) | SYS-OPS-001; SYS-LC-006 | VHLT-02/14 |
+| [SWE-HLT-015](#swe-hlt-015) | SYS-LC-006; SYS-OPS-002/010 | VHLT-14/18 |
+| [SWE-HLT-016](#swe-hlt-016) | SYS-OPS-004/005 | VHLT-15 |
+| [SWE-HLT-017](#swe-hlt-017) | SYS-OPS-002/004/005 | VHLT-15/16 |
+| [SWE-HLT-018](#swe-hlt-018) | SYS-OPS-010/011 | VHLT-06/17/19 |
+| [SWE-HLT-019](#swe-hlt-019) | SYS-OPS-010/011 | VHLT-17/18/19 |
+| [SWE-HLT-020](#swe-hlt-020) | SYS-LC-008; SYS-OPS-005/010 | VHLT-13/19 |
+| [SWE-HLT-021](#swe-hlt-021) | SYS-OPS-003/008/010 | VHLT-20 |
+| [SWE-HLT-022](#swe-hlt-022) | SYS-CFG-002/004/005/007; SYS-OPS-002 | VHLT-21 |
+| [SWE-HLT-023](#swe-hlt-023) | SYS-CFG-001/004/005; SYS-LC-001 | VHLT-21/23 |
+| [SWE-HLT-024](#swe-hlt-024) | SYS-LC-002/003; SYS-CFG-006 | VHLT-01/04 |
+| [SWE-HLT-025](#swe-hlt-025) | SYS-LC-007; SYS-OPS-010 | VHLT-22 |
+| [SWE-HLT-026](#swe-hlt-026) | SYS-LC-001/007/008 | VHLT-22 |
+| [SWE-HLT-027](#swe-hlt-027) | SYS-LC-003/007; SYS-OPS-012 | VHLT-10/13/23 |
+| [SWE-HLT-028](#swe-hlt-028) | SYS-LC-009; SYS-OPS-006/013 | VHLT-20/24 |
+| [SWE-HLT-029](#swe-hlt-029) | SYS-OPS-001/006/010/011 | VHLT-12/17/25 |
+| [SWE-HLT-030](#swe-hlt-030) | SYS-OPS-013 | VHLT-24/25 |
+| [SWE-HLT-031](#swe-hlt-031) | SYS-LC-002; SYS-OPS-001/002/009 | VHLT-02/07/25 |
+| [SWE-HLT-032](#swe-hlt-032) | SYS-LC-001/007; SYS-OPS-006/009/013 | VHLT-21/22/25 |
+
+</details>
+
 
 ## 7. Planned verification procedures
 

@@ -1,5 +1,20 @@
 # ConfigMgr — Software requirements v0.1
 
+## Vai trò của tài liệu
+
+ConfigMgr quản lý danh mục cấu hình, kiểm tra và lưu thay đổi, cung cấp cấu hình cho service sử dụng và theo dõi service đã xác nhận áp dụng bản nào.
+
+CLI yêu cầu thay đổi; ConfigMgr giữ cấu hình đã lưu; owner tự áp dụng vào runtime rồi báo kết quả. ConfigMgr không thực hiện nghiệp vụ hoặc restart thay owner.
+
+**Thuật ngữ cần biết.**
+
+- **Owner:** service sử dụng và chịu trách nhiệm áp dụng một nhóm cấu hình.
+- **Candidate/desired/actual:** bản đang đề xuất / bản đã lưu bền vững / bản owner xác nhận đang dùng.
+- **Receipt/revision:** biên nhận kết quả của một yêu cầu / phiên bản của dữ liệu đã lưu.
+- **Reconcile/HOT/RESTART_REQUIRED:** đối chiếu lại trạng thái / đổi lúc chạy / cần đường kích hoạt tương đương restart đã khai báo.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 Status: Proposed engineering draft, 2026-11-24; chưa user baseline, chưa implementation hoặc product verification.
 Author: Software Architect agent; đầu vào Customer/Developer agents và root moderator qua [trao đổi ba vai](../proposals/configuration/design-discussion.md).
 Customer trong mô phỏng đã chọn whole-owner snapshot v1; lựa chọn đó không thay user acceptance đối với toàn bộ profile hoặc từng business owner.
@@ -68,44 +83,509 @@ Definitive persistence failure chỉ trả khi xác nhận config+receipt chưa 
 
 Mỗi ID dưới đây là một requirement definition; system parents mới được giải thích trong system clarification, không thay các SYS-CFG cũ âm thầm.
 
-| ID | Yêu cầu quan sát được | System parent | Verification |
-|---|---|---|---|
-| SWE-CFG-001 | ConfigMgr phải chạy trong process riêng; không phụ thuộc app/broker/owner READY để phục vụ local catalog/status/error | SYS-CFM-001/008; SYS-CFG-001 | VCFG-01/27 |
-| SWE-CFG-002 | Schema phải là trusted versioned catalogue được ship cùng deployment; không chờ runtime owner registration để bootstrap/validate tĩnh | SYS-CFM-001; SYS-CFG-002/006 | VCFG-01/02 |
-| SWE-CFG-003 | Mỗi key phải khai báo type/range, owner, sensitivity, default/source và HOT hoặc RESTART_REQUIRED; unknown/type/range/cross-field invalid phải reject toàn change set trước commit | SYS-CFM-001; SYS-CFG-002 | VCFG-02/03 |
-| SWE-CFG-004 | ValidateChange phải không mutation; simple static validation có target <=1s tại reference load hiện có, không chuyển thành deadline cho disk/owner apply | SYS-CFM-001/008; SYS-CFG-003 | VCFG-03/30 |
-| SWE-CFG-005 | Owner-dependent validation chưa có kết quả phải trả VALIDATION_PENDING hoặc explicit rejection; chỉ persist offline khi deployed rules đủ kiểm tra toàn candidate | SYS-CFM-001/006; SYS-CFG-002/005 | VCFG-04 |
-| SWE-CFG-006 | Mutation/query/report phải kiểm tra authenticated principal và quyền riêng; owner report chỉ cho owner được bind, không cấp quyền sửa desired/catalog | SYS-CFM-003/005/007; SYS-CFG-001 | VCFG-05 |
-| SWE-CFG-007 | ProposeChange phải bind immutable envelope/fingerprint; cùng request identity khác content/store/context phải reject trước effect | SYS-CFM-003; SYS-CFG-003 | VCFG-06/07 |
-| SWE-CFG-008 | expectedRevision phải CAS global revision của current store trong serialized transaction; conflict không đổi desired/receipt thành committed | SYS-CFM-002/003; SYS-CFG-003 | VCFG-08 |
-| SWE-CFG-009 | Một valid change set phải atomic durable commit toàn desired delta cùng operation receipt; không durable partial-key/partial-owner persistence | SYS-CFM-002; SYS-CFG-004/005 | VCFG-09/10 |
-| SWE-CFG-010 | Desired phải bằng persisted committed snapshot; trước commit chỉ candidate; definitive validation/storage rejection giữ authoritative snapshot cũ | SYS-CFM-002/006; SYS-CFG-004 | VCFG-03/09/11 |
-| SWE-CFG-011 | store_id phải ổn định qua manager restart; global revision tăng mỗi commit; owner_target_revision/digest chỉ đổi cho owner có nội dung thay đổi | SYS-CFM-002; SYS-CFG-001/003 | VCFG-12/13 |
-| SWE-CFG-012 | Exact retained retry phải trả cùng immutable receipt; retry operation đang in-flight chỉ join/query cùng operation, không admission/write-transaction thứ hai | SYS-CFM-003; SYS-CFG-003 | VCFG-14/15 |
-| SWE-CFG-013 | not_after chỉ giới hạn admission mới; operation chưa biết chỉ được xét admission trong current store/clock và trước not_after, request expired hoặc clock sai/chưa xác định không được admit; retained receipt vẫn query được; đã admit thì deadline không tạo automatic rollback/cancel | SYS-CFM-003; SYS-CFG-003/004 | VCFG-16 |
-| SWE-CFG-014 | Reply loss, disk uncertainty hoặc caller timeout sau admission phải được biểu diễn OUTCOME_UNKNOWN; recovery/query same identity trước quyết định tiếp, không suy không tìm thấy receipt là chưa commit | SYS-CFM-003/006; SYS-CFG-004 | VCFG-10/14/17 |
-| SWE-CFG-015 | History/cache expiry phải explicit; không blind replay expired identity hoặc evict in-flight/unexpired receipt để nhận request mới; một change mới cần reconcile và expectedRevision mới | SYS-CFM-003/008; SYS-CFG-003 | VCFG-17/18 |
-| SWE-CFG-016 | Mỗi owner phải nhận full immutable target snapshot; apply policy so toàn target với confirmed current actual, không so chỉ patch hoặc previous desired | SYS-CFM-004; SYS-CFG-002/004/005 | VCFG-19/20 |
-| SWE-CFG-017 | HOT chỉ APPLIED sau owner xác nhận actual; có bất kỳ RESTART_REQUIRED difference nào thì toàn owner snapshot WAIT_RESTART tới declared safe activation | SYS-CFM-004; SYS-CFG-004/007 | VCFG-19/20/21 |
-| SWE-CFG-018 | ConfigMgr không restart owner/TCU; restart activation phải do owner generation mới hoặc owner-declared restart-equivalent reinitialization đã review, không arbitrary HOT reload | SYS-CFM-004/007; SYS-CFG-007 | VCFG-21/29 |
-| SWE-CFG-019 | Fresh authenticated NOT_INITIALIZED owner được cold-initialize full desired rồi report; unknown existing runtime phải reconcile trước chọn HOT hoặc báo actual | SYS-CFM-004/005/006; SYS-CFG-004/006 | VCFG-22 |
-| SWE-CFG-020 | Owner phải serialize local activation và kiểm tra current instance/max-seen target fence ngay trước activation; unseen concurrent commit không được mô tả như distributed atomic apply | SYS-CFM-004/005; SYS-CFG-005 | VCFG-23 |
-| SWE-CFG-021 | ReportApplied phải bind owner_instance, manager/reconcile session, tăng report sequence, store/catalog version và actual target/digest; stale/forged/lower-sequence report không đổi current knowledge | SYS-CFM-005; SYS-CFG-001/004 | VCFG-24/25 |
-| SWE-CFG-022 | Authenticated current-session report actual cũ chỉ được cập nhật runtime fact; không đánh dấu target mới APPLIED/APPLY_FAILED từ outcome của target cũ | SYS-CFM-005; SYS-CFG-004/005 | VCFG-24 |
-| SWE-CFG-023 | Manager restart/session disconnect/owner stop phải invalid current LIVE; giữ last report như HISTORICAL, current UNKNOWN tới authenticated reconcile, không mất durable desired/receipt | SYS-CFM-005/006; SYS-CFG-001/004 | VCFG-13/25/26 |
-| SWE-CFG-024 | Multi-owner commit phải công bố outcome từng owner và summary PARTIAL khi có subset confirmed applied; không transaction activation/automatic rollback toàn hệ thống | SYS-CFM-004/005; SYS-CFG-005 | VCFG-27 |
-| SWE-CFG-025 | Activation failure phải tách failure reason khỏi actual confidence; chỉ nói old actual còn LIVE khi owner xác nhận chưa đổi, partial/unknown effects phải historical+UNKNOWN | SYS-CFM-004/005; SYS-CFG-004 | VCFG-28/29 |
-| SWE-CFG-026 | R0 defaults chỉ được bootstrap nguyên tử trong authenticated fresh-install/provisioned context trước normal workload activation, source DEFAULTS/version rõ; không đợi Lifecycle RUNNING để tạo config mà Lifecycle cần đọc, không dùng normal ProposeChange làm bootstrap bypass; missing file một mình không chứng minh fresh install | SYS-CFM-001/006; SYS-CFG-006 | VCFG-31 |
-| SWE-CFG-027 | Existing store corrupt/missing hoặc unsupported schema/catalog phải NOT_READY với reason, giữ recovery evidence, không silent defaults/endpoint fallback; bootstrap failure không được báo PERSISTED | SYS-CFM-006; SYS-CFG-006 | VCFG-11/32 |
-| SWE-CFG-028 | Secret chỉ lưu/hiển thị reference hoặc redaction; owner tự resolve; missing/denied reference phải báo activation reason, không gửi plaintext qua Config APIs/logs | SYS-CFM-007; SYS-CFG-001/007 | VCFG-05/29 |
-| SWE-CFG-029 | Operator rollback phải là change set mới qua validation/CAS/persistence; revision không lùi, không tự undo external side effects hoặc rollback owner khác | SYS-CFM-007; SYS-CFG-003/005 | VCFG-33 |
-| SWE-CFG-030 | Jobs/config pins phải do owner spec quyết định; config/restart không reset Power hold/epoch budgets hoặc Lifecycle pinned manifest/deadline/admission latch | SYS-CFM-007; SYS-CFG-005/007 | VCFG-34 |
-| SWE-CFG-031 | Sau khi quan sát Lifecycle STOPPING/authority UNKNOWN, new mutation phải bị từ chối; read/validate/query được phép, admitted commit có thể finish/UNKNOWN trong stop budget | SYS-CFM-008; SYS-CFG-004/005 | VCFG-35 |
-| SWE-CFG-032 | Queues, payloads, history, storage, observers phải hữu hạn theo reviewed profile; overflow reject trước admission/effect, không unbounded queue hoặc early receipt eviction | SYS-CFM-008; SYS-CFG-003/004 | VCFG-18/36 |
-| SWE-CFG-033 | Read/observe phải cung cấp coherent versions, target/actual non-sensitive values, confidence/reason/age, source và partial summary; reconnect resync full current snapshot, không coi event là apply ACK hoặc lấy desired thay actual | SYS-CFM-005/008; SYS-CFG-001 | VCFG-01/25/36 |
-| SWE-CFG-034 | Factory reset, store restore và migration ngoài supported deployed v1 phải trả explicit UNSUPPORTED/STORE_NOT_READY, không tạo lineage/R0 ngầm | SYS-CFM-006/008; SYS-CFG-006 | VCFG-32/37 |
-| SWE-CFG-035 | Reference catalogue/test-owner names không được mặc định là app adoption; mỗi real owner phải chốt schema, business/cross-field checks, job/restart/effect contract trước affected implementation | SYS-CFM-001/007/008; SYS-CFG-002/005 | VCFG-38 |
-| SWE-CFG-036 | Restart/recovery/fault verification phải lưu exact software/catalog/store revisions, environment và observations; spec/static review không được ghi product Pass hoặc BBB feasibility | SYS-CFM-006/008; SYS-CFG-004/006 | VCFG-09/10/13/30 |
+
+<a id="swe-cfg-001"></a>
+### SWE-CFG-001 — Tách ConfigMgr thành service độc lập
+
+**Mục đích nghiệp vụ.** Cho phép đọc cấu hình và lỗi cục bộ ngay cả khi các service khác chưa hoạt động.
+
+**Yêu cầu chính xác.**
+
+- ConfigMgr phải chạy trong process riêng.
+- API catalog, trạng thái và lỗi cục bộ phải phục vụ được khi app, broker hoặc owner chưa READY.
+
+
+<a id="swe-cfg-002"></a>
+### SWE-CFG-002 — Cung cấp sẵn danh mục cấu hình
+
+**Mục đích nghiệp vụ.** Tránh vòng chờ giữa ConfigMgr và các service cần cấu hình để khởi động.
+
+**Yêu cầu chính xác.**
+
+- Schema phải thuộc catalog tin cậy, có phiên bản và được triển khai cùng hệ thống.
+- Khởi tạo và kiểm tra tĩnh không được chờ owner đăng ký khi đang chạy.
+
+
+<a id="swe-cfg-003"></a>
+### SWE-CFG-003 — Từ chối toàn bộ thay đổi có dữ liệu sai
+
+**Mục đích nghiệp vụ.** Giữ cấu hình hiện tại hợp lệ thay vì lưu một phần yêu cầu.
+
+**Yêu cầu chính xác.**
+
+- Mỗi key phải xác định kiểu, miền giá trị, owner, mức nhạy cảm, giá trị mặc định/nguồn và chính sách HOT hoặc RESTART_REQUIRED.
+- Key lạ, sai kiểu, ngoài miền hoặc vi phạm điều kiện giữa các field phải làm toàn bộ change set bị từ chối trước khi lưu.
+
+
+<a id="swe-cfg-004"></a>
+### SWE-CFG-004 — Kiểm tra thử mà chưa lưu thay đổi
+
+**Mục đích nghiệp vụ.** Cho người gọi biết yêu cầu có hợp lệ trước khi đề nghị lưu.
+
+**Yêu cầu chính xác.**
+
+- ValidateChange không được thay đổi cấu hình.
+- Kiểm tra tĩnh đơn giản có mục tiêu <=1 s ở tải tham chiếu.
+- Mốc này không phải thời hạn hoàn tất ghi disk hoặc áp dụng tại owner.
+
+
+<a id="swe-cfg-005"></a>
+### SWE-CFG-005 — Xử lý kiểm tra cần owner tham gia
+
+**Mục đích nghiệp vụ.** Tránh lưu cấu hình khi chưa kiểm tra được điều kiện nghiệp vụ bắt buộc.
+
+**Yêu cầu chính xác.**
+
+- Nếu chưa có kết quả kiểm tra phụ thuộc owner, phải trả VALIDATION_PENDING hoặc từ chối rõ ràng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ được lưu khi owner offline nếu các quy tắc đã triển khai đủ kiểm tra toàn bộ bản đề xuất.
+
+
+<a id="swe-cfg-006"></a>
+### SWE-CFG-006 — Phân quyền đọc, sửa và báo áp dụng
+
+**Mục đích nghiệp vụ.** Đảm bảo mỗi bên chỉ sửa hoặc xác nhận phần dữ liệu được giao.
+
+**Yêu cầu chính xác.**
+
+- Thao tác thay đổi, query và report phải xác thực danh tính và quyền tương ứng.
+- Owner chỉ được báo cho owner đã liên kết với danh tính đó.
+- quyền report không cho phép sửa desired hoặc catalog.
+
+
+<a id="swe-cfg-007"></a>
+### SWE-CFG-007 — Giữ nguyên nội dung của một yêu cầu
+
+**Mục đích nghiệp vụ.** Ngăn một request ID bị dùng lại để thực hiện nội dung khác.
+
+**Yêu cầu chính xác.**
+
+- ProposeChange phải liên kết request identity với toàn bộ nội dung và dấu kiểm tra nội dung bất biến.
+- Cùng identity nhưng khác nội dung, store hoặc context phải bị từ chối trước khi có tác động.
+
+
+<a id="swe-cfg-008"></a>
+### SWE-CFG-008 — Tránh ghi đè thay đổi dựa trên phiên bản cũ
+
+**Mục đích nghiệp vụ.** Bảo vệ thay đổi vừa được lưu trước yêu cầu sử dụng dữ liệu cũ.
+
+**Yêu cầu chính xác.**
+
+- expectedRevision là phiên bản cấu hình mà người gọi dựa vào khi tạo yêu cầu. Với yêu cầu mới, nó phải khớp global revision hiện tại của store, tức phiên bản của toàn bộ kho cấu hình.
+- ConfigMgr phải kiểm tra phiên bản và ghi trong cùng transaction xử lý tuần tự. Không để một yêu cầu khác đổi phiên bản xen giữa hai bước; đây là điều kiện CAS.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu phiên bản không khớp, phải báo CONFIG_CONFLICT và giữ nguyên desired, tức cấu hình đã lưu. Không ghi receipt của yêu cầu này thành COMMITTED.
+
+
+<a id="swe-cfg-009"></a>
+### SWE-CFG-009 — Lưu cấu hình và kết quả yêu cầu cùng nhau
+
+**Mục đích nghiệp vụ.** Giúp phục hồi được cả cấu hình lẫn kết quả xử lý sau sự cố.
+
+**Yêu cầu chính xác.**
+
+- Một change set hợp lệ phải lưu bền vững toàn bộ thay đổi desired cùng operation receipt trong một commit nguyên tử.
+- Sau phục hồi không được có một phần key hoặc một phần owner đã lưu còn phần khác chưa lưu.
+
+
+<a id="swe-cfg-010"></a>
+### SWE-CFG-010 — Chỉ coi cấu hình đã lưu là desired
+
+**Mục đích nghiệp vụ.** Tránh báo cấu hình mới đã có hiệu lực trong kho trước khi ghi thành công.
+
+**Yêu cầu chính xác.**
+
+- Desired phải bằng bản cấu hình đã commit bền vững.
+- Trước commit chỉ có candidate.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi đã xác định chắc chắn lỗi validation hoặc storage không commit, phải giữ bản cấu hình có thẩm quyền trước đó.
+
+
+<a id="swe-cfg-011"></a>
+### SWE-CFG-011 — Phân biệt phiên bản toàn kho và từng owner
+
+**Mục đích nghiệp vụ.** Giúp owner nhận biết đúng thay đổi của mình qua restart và thay đổi của service khác.
+
+**Yêu cầu chính xác.**
+
+- store_id phải ổn định qua ConfigMgr restart.
+- Global revision tăng mỗi commit. owner_target_revision và digest chỉ đổi cho owner có nội dung thay đổi.
+
+
+<a id="swe-cfg-012"></a>
+### SWE-CFG-012 — Trả lại kết quả khi gửi lại cùng yêu cầu
+
+**Mục đích nghiệp vụ.** Tránh thực hiện và ghi một thao tác hai lần khi người gọi chưa nhận được phản hồi.
+
+**Yêu cầu chính xác.**
+
+- Nếu exact retry còn receipt, phải trả lại cùng receipt bất biến.
+- không được tạo admission hoặc write-transaction thứ hai.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu operation đang xử lý, retry chỉ tham gia chờ hoặc query operation đó.
+
+
+<a id="swe-cfg-013"></a>
+### SWE-CFG-013 — Phân biệt hạn nhận việc với hạn ghi disk
+
+**Mục đích nghiệp vụ.** Tránh hứa hủy thay đổi chỉ vì người gọi đã hết thời gian chờ.
+
+**Yêu cầu chính xác.**
+
+- not_after chỉ giới hạn việc nhận operation mới.
+- Operation chưa biết chỉ được xét admission trong store/clock hiện tại và trước not_after.
+- Request hết hạn hoặc clock sai/chưa xác định không được nhận.
+- receipt còn giữ vẫn query được.
+- Operation đã nhận không tự rollback hoặc cancel khi deadline qua.
+
+
+<a id="swe-cfg-014"></a>
+### SWE-CFG-014 — Báo chưa rõ kết quả khi mất phản hồi
+
+**Mục đích nghiệp vụ.** Giúp người gọi đối chiếu kết quả trước khi tạo thay đổi tiếp theo.
+
+**Yêu cầu chính xác.**
+
+- Mất reply, kết quả disk chưa xác định hoặc caller timeout sau admission phải được biểu diễn OUTCOME_UNKNOWN.
+- Phải recovery/query cùng identity trước quyết định tiếp.
+- không tìm thấy receipt chưa chứng minh rằng thao tác chưa commit.
+
+
+<a id="swe-cfg-015"></a>
+### SWE-CFG-015 — Xử lý lịch sử hết hạn mà không thực hiện lại mù quáng
+
+**Mục đích nghiệp vụ.** Giữ giới hạn bộ nhớ mà vẫn tránh lặp lại thao tác cũ.
+
+**Yêu cầu chính xác.**
+
+- Phải báo rõ lịch sử/cache hết hạn.
+- Một change mới cần đối chiếu trạng thái và expectedRevision mới.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không được phát lại identity đã hết hạn hoặc xóa receipt còn hiệu lực/operation đang xử lý để nhận yêu cầu mới.
+
+
+<a id="swe-cfg-016"></a>
+### SWE-CFG-016 — Cấp đầy đủ cấu hình của một owner
+
+**Mục đích nghiệp vụ.** Giúp owner quyết định áp dụng dựa trên cấu hình thực sự đang chạy.
+
+**Yêu cầu chính xác.**
+
+- Mỗi owner phải nhận full target snapshot bất biến.
+- Phải so toàn bộ target với actual hiện tại đã được xác nhận, không chỉ so patch hoặc desired trước đó.
+
+
+<a id="swe-cfg-017"></a>
+### SWE-CFG-017 — Chờ restart nếu còn field cần restart
+
+**Mục đích nghiệp vụ.** Tránh áp dụng một phần cấu hình khiến các field cùng owner không còn nhất quán.
+
+**Yêu cầu chính xác.**
+
+- HOT chỉ được báo APPLIED sau khi owner xác nhận actual.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu bất kỳ field RESTART_REQUIRED nào còn khác actual, toàn bộ snapshot của owner phải WAIT_RESTART tới khi có cách kích hoạt an toàn đã khai báo.
+
+
+<a id="swe-cfg-018"></a>
+### SWE-CFG-018 — Giao restart cho đúng thành phần
+
+**Mục đích nghiệp vụ.** Giữ ConfigMgr tập trung vào cấu hình và tránh khởi động lại hệ thống ngoài ý muốn.
+
+**Yêu cầu chính xác.**
+
+- ConfigMgr không được restart owner hoặc TCU.
+- Kích hoạt cấu hình cần restart phải dùng generation owner mới hoặc cách tái khởi tạo tương đương restart đã được owner khai báo và review.
+- không tùy tiện coi HOT reload là restart.
+
+
+<a id="swe-cfg-019"></a>
+### SWE-CFG-019 — Phân biệt khởi tạo mới và runtime chưa rõ
+
+**Mục đích nghiệp vụ.** Cho phép service mới nhận cấu hình đầy đủ mà không né quy tắc restart của service đang chạy.
+
+**Yêu cầu chính xác.**
+
+- Owner NOT_INITIALIZED mới, đã xác thực, được khởi tạo lần đầu từ full desired rồi report.
+- Với runtime đã tồn tại nhưng chưa rõ actual, phải đối chiếu lại trước khi chọn HOT hoặc báo actual.
+
+
+<a id="swe-cfg-020"></a>
+### SWE-CFG-020 — Chặn kích hoạt bản đã bị owner biết là cũ
+
+**Mục đích nghiệp vụ.** Giảm nguy cơ owner áp dụng cấu hình lỗi thời khi có nhiều cập nhật gần nhau.
+
+**Yêu cầu chính xác.**
+
+- Owner phải xử lý kích hoạt cục bộ tuần tự và kiểm tra current instance cùng max-seen target fence ngay trước activation.
+- Commit đồng thời mà owner chưa quan sát được không được mô tả là đã bị chặn bởi một cơ chế áp dụng nguyên tử xuyên process.
+
+
+<a id="swe-cfg-021"></a>
+### SWE-CFG-021 — Chỉ nhận báo cáo từ đúng owner và phiên
+
+**Mục đích nghiệp vụ.** Tránh báo cáo giả, cũ hoặc sai thứ tự làm sai trạng thái áp dụng.
+
+**Yêu cầu chính xác.**
+
+- ReportApplied phải liên kết owner_instance, manager/reconcile session, report sequence tăng, phiên bản store/catalog và actual target/digest.
+- Report giả, lỗi thời hoặc sequence lùi không được thay đổi hiểu biết hiện tại.
+
+
+<a id="swe-cfg-022"></a>
+### SWE-CFG-022 — Gắn kết quả với đúng bản cấu hình
+
+**Mục đích nghiệp vụ.** Tránh lấy thành công hoặc thất bại của bản cũ để kết luận cho bản mới.
+
+**Yêu cầu chính xác.**
+
+- Report actual cũ từ phiên hiện hành đã xác thực chỉ được cập nhật sự thật runtime đó.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không được đánh dấu target mới APPLIED hoặc APPLY_FAILED từ kết quả của target cũ.
+
+
+<a id="swe-cfg-023"></a>
+### SWE-CFG-023 — Hạ mức xác nhận khi mất kết nối
+
+**Mục đích nghiệp vụ.** Giữ cấu hình bền vững nhưng không trình bày báo cáo cũ như trạng thái đang chạy hiện tại.
+
+**Yêu cầu chính xác.**
+
+- ConfigMgr restart, session disconnect hoặc owner stop phải làm mất current LIVE.
+- Giữ report cuối là HISTORICAL và current UNKNOWN tới khi đối chiếu lại có xác thực.
+- không làm mất durable desired hoặc receipt.
+
+
+<a id="swe-cfg-024"></a>
+### SWE-CFG-024 — Theo dõi riêng kết quả từng owner
+
+**Mục đích nghiệp vụ.** Cho phép nhìn rõ phần đã áp dụng và phần còn chờ trong một thay đổi nhiều service.
+
+**Yêu cầu chính xác.**
+
+- Commit nhiều owner phải công bố kết quả từng owner.
+- summary là PARTIAL khi mới có một phần được xác nhận áp dụng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không có transaction kích hoạt hoặc tự rollback toàn hệ thống.
+
+
+<a id="swe-cfg-025"></a>
+### SWE-CFG-025 — Phân biệt lỗi áp dụng với actual chưa rõ
+
+**Mục đích nghiệp vụ.** Tránh báo cấu hình cũ vẫn chạy khi thay đổi đã gây tác động một phần.
+
+**Yêu cầu chính xác.**
+
+- Phải tách lý do activation failure khỏi mức xác nhận actual.
+- tác động một phần hoặc chưa rõ phải giữ history và current UNKNOWN.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ được giữ old actual LIVE nếu owner xác nhận runtime chưa đổi.
+
+
+<a id="swe-cfg-026"></a>
+### SWE-CFG-026 — Khởi tạo R0 bằng quyền cấp phát riêng
+
+**Mục đích nghiệp vụ.** Giúp hệ thống khởi động mà vẫn phân biệt máy mới với kho cấu hình đã mất.
+
+**Yêu cầu chính xác.**
+
+- R0 defaults chỉ được tạo nguyên tử trong context fresh-install/provisioning đã xác thực, trước normal workload, có source DEFAULTS và version rõ.
+- không dùng ProposeChange thường làm đường vượt bootstrap.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không đợi Lifecycle RUNNING để tạo cấu hình Lifecycle cần đọc.
+- Chỉ thiếu file chưa chứng minh fresh install.
+
+
+<a id="swe-cfg-027"></a>
+### SWE-CFG-027 — Giữ lỗi kho cấu hình hiển thị rõ
+
+**Mục đích nghiệp vụ.** Tránh thay cấu hình đã mất hoặc hỏng bằng defaults mà người dùng không biết.
+
+**Yêu cầu chính xác.**
+
+- Store hiện hữu bị corrupt/missing hoặc schema/catalog không hỗ trợ phải báo NOT_READY kèm reason và giữ bằng chứng phục hồi.
+- bootstrap thất bại không được báo PERSISTED.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không âm thầm fallback defaults/endpoint.
+
+
+<a id="swe-cfg-028"></a>
+### SWE-CFG-028 — Quản lý tham chiếu secret thay cho giá trị secret
+
+**Mục đích nghiệp vụ.** Giảm nguy cơ lộ thông tin nhạy cảm qua API và log.
+
+**Yêu cầu chính xác.**
+
+- Chỉ lưu/hiển thị secret reference hoặc bản che thông tin.
+- Owner tự resolve secret.
+- Reference thiếu hoặc bị từ chối phải có activation reason.
+- không gửi secret plaintext qua Config API hoặc log.
+
+
+<a id="swe-cfg-029"></a>
+### SWE-CFG-029 — Khôi phục giá trị cũ bằng thay đổi mới
+
+**Mục đích nghiệp vụ.** Giữ lịch sử và bảo vệ thay đổi đồng thời khi người dùng muốn quay lại cấu hình trước.
+
+**Yêu cầu chính xác.**
+
+- Operator rollback phải là change set mới qua validation, CAS và persistence.
+- Revision không giảm.
+- không tự hoàn tác tác động bên ngoài hoặc rollback owner khác.
+
+
+<a id="swe-cfg-030"></a>
+### SWE-CFG-030 — Giữ cố định chính sách của công việc đang chạy
+
+**Mục đích nghiệp vụ.** Tránh thay đổi cấu hình làm kéo dài quyền hoạt động hoặc hạn dừng đã cam kết.
+
+**Yêu cầu chính xác.**
+
+- Owner spec quyết định job/config pins.
+- Config hoặc restart không được reset Power hold/epoch budgets, hay manifest/deadline/admission latch đã giữ cố định của Lifecycle.
+
+
+<a id="swe-cfg-031"></a>
+### SWE-CFG-031 — Ngừng nhận thay đổi khi hệ thống đang dừng
+
+**Mục đích nghiệp vụ.** Cho phép đọc và tra cứu kết quả trong lúc giới hạn công việc mới.
+
+**Yêu cầu chính xác.**
+
+- Sau khi quan sát Lifecycle STOPPING hoặc authority UNKNOWN, phải từ chối mutation mới.
+- Read, validate và query vẫn được phép.
+- commit đã nhận có thể hoàn tất hoặc UNKNOWN trong stop budget.
+
+
+<a id="swe-cfg-032"></a>
+### SWE-CFG-032 — Giới hạn hàng đợi và lịch sử
+
+**Mục đích nghiệp vụ.** Ngăn request hoặc client chậm làm tài nguyên tăng vô hạn.
+
+**Yêu cầu chính xác.**
+
+- Queues, payloads, history, storage và observers phải hữu hạn theo profile đã review.
+- không queue vô hạn hoặc xóa receipt sớm.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi đầy phải từ chối trước admission/effect.
+
+
+<a id="swe-cfg-033"></a>
+### SWE-CFG-033 — Cho đọc đồng thời desired và actual
+
+**Mục đích nghiệp vụ.** Giúp CLI biết đang muốn dùng cấu hình nào và service đã xác nhận bản nào.
+
+**Yêu cầu chính xác.**
+
+- Read/observe phải trả phiên bản nhất quán, target/actual không nhạy cảm, mức xác nhận, reason, age, source và partial summary.
+- Reconnect phải đồng bộ full current snapshot.
+- event không phải apply ACK, desired không thay actual.
+
+
+<a id="swe-cfg-034"></a>
+### SWE-CFG-034 — Từ chối reset hoặc migration chưa hỗ trợ
+
+**Mục đích nghiệp vụ.** Tránh tạo kho mới ngầm để che mất dữ liệu hoặc khác phiên bản.
+
+**Yêu cầu chính xác.**
+
+- Factory reset, store restore và migration ngoài deployed v1 được hỗ trợ phải trả rõ UNSUPPORTED hoặc STORE_NOT_READY.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tạo lineage/R0 ngầm.
+
+
+<a id="swe-cfg-035"></a>
+### SWE-CFG-035 — Yêu cầu owner thật nhận contract rõ ràng
+
+**Mục đích nghiệp vụ.** Tránh lấy fixture làm bằng chứng service sản phẩm đã hỗ trợ cấu hình.
+
+**Yêu cầu chính xác.**
+
+- Catalog tham chiếu và tên test-owner không tự trở thành app adoption.
+- Mỗi real owner phải chốt schema, business/cross-field checks và job/restart/effect contract trước implementation liên quan.
+
+
+<a id="swe-cfg-036"></a>
+### SWE-CFG-036 — Ghi bằng chứng đúng phạm vi kiểm chứng
+
+**Mục đích nghiệp vụ.** Giúp phân biệt chất lượng tài liệu với hành vi đã được chạy thử.
+
+**Yêu cầu chính xác.**
+
+- Kiểm chứng restart/recovery/fault phải lưu chính xác software/catalog/store revisions, môi trường và quan sát.
+- Spec hoặc static review không được ghi product Pass hoặc chứng minh BBB feasibility.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | System parent | Verification |
+|---|---|---|
+| [SWE-CFG-001](#swe-cfg-001) | SYS-CFM-001/008; SYS-CFG-001 | VCFG-01/27 |
+| [SWE-CFG-002](#swe-cfg-002) | SYS-CFM-001; SYS-CFG-002/006 | VCFG-01/02 |
+| [SWE-CFG-003](#swe-cfg-003) | SYS-CFM-001; SYS-CFG-002 | VCFG-02/03 |
+| [SWE-CFG-004](#swe-cfg-004) | SYS-CFM-001/008; SYS-CFG-003 | VCFG-03/30 |
+| [SWE-CFG-005](#swe-cfg-005) | SYS-CFM-001/006; SYS-CFG-002/005 | VCFG-04 |
+| [SWE-CFG-006](#swe-cfg-006) | SYS-CFM-003/005/007; SYS-CFG-001 | VCFG-05 |
+| [SWE-CFG-007](#swe-cfg-007) | SYS-CFM-003; SYS-CFG-003 | VCFG-06/07 |
+| [SWE-CFG-008](#swe-cfg-008) | SYS-CFM-002/003; SYS-CFG-003 | VCFG-08 |
+| [SWE-CFG-009](#swe-cfg-009) | SYS-CFM-002; SYS-CFG-004/005 | VCFG-09/10 |
+| [SWE-CFG-010](#swe-cfg-010) | SYS-CFM-002/006; SYS-CFG-004 | VCFG-03/09/11 |
+| [SWE-CFG-011](#swe-cfg-011) | SYS-CFM-002; SYS-CFG-001/003 | VCFG-12/13 |
+| [SWE-CFG-012](#swe-cfg-012) | SYS-CFM-003; SYS-CFG-003 | VCFG-14/15 |
+| [SWE-CFG-013](#swe-cfg-013) | SYS-CFM-003; SYS-CFG-003/004 | VCFG-16 |
+| [SWE-CFG-014](#swe-cfg-014) | SYS-CFM-003/006; SYS-CFG-004 | VCFG-10/14/17 |
+| [SWE-CFG-015](#swe-cfg-015) | SYS-CFM-003/008; SYS-CFG-003 | VCFG-17/18 |
+| [SWE-CFG-016](#swe-cfg-016) | SYS-CFM-004; SYS-CFG-002/004/005 | VCFG-19/20 |
+| [SWE-CFG-017](#swe-cfg-017) | SYS-CFM-004; SYS-CFG-004/007 | VCFG-19/20/21 |
+| [SWE-CFG-018](#swe-cfg-018) | SYS-CFM-004/007; SYS-CFG-007 | VCFG-21/29 |
+| [SWE-CFG-019](#swe-cfg-019) | SYS-CFM-004/005/006; SYS-CFG-004/006 | VCFG-22 |
+| [SWE-CFG-020](#swe-cfg-020) | SYS-CFM-004/005; SYS-CFG-005 | VCFG-23 |
+| [SWE-CFG-021](#swe-cfg-021) | SYS-CFM-005; SYS-CFG-001/004 | VCFG-24/25 |
+| [SWE-CFG-022](#swe-cfg-022) | SYS-CFM-005; SYS-CFG-004/005 | VCFG-24 |
+| [SWE-CFG-023](#swe-cfg-023) | SYS-CFM-005/006; SYS-CFG-001/004 | VCFG-13/25/26 |
+| [SWE-CFG-024](#swe-cfg-024) | SYS-CFM-004/005; SYS-CFG-005 | VCFG-27 |
+| [SWE-CFG-025](#swe-cfg-025) | SYS-CFM-004/005; SYS-CFG-004 | VCFG-28/29 |
+| [SWE-CFG-026](#swe-cfg-026) | SYS-CFM-001/006; SYS-CFG-006 | VCFG-31 |
+| [SWE-CFG-027](#swe-cfg-027) | SYS-CFM-006; SYS-CFG-006 | VCFG-11/32 |
+| [SWE-CFG-028](#swe-cfg-028) | SYS-CFM-007; SYS-CFG-001/007 | VCFG-05/29 |
+| [SWE-CFG-029](#swe-cfg-029) | SYS-CFM-007; SYS-CFG-003/005 | VCFG-33 |
+| [SWE-CFG-030](#swe-cfg-030) | SYS-CFM-007; SYS-CFG-005/007 | VCFG-34 |
+| [SWE-CFG-031](#swe-cfg-031) | SYS-CFM-008; SYS-CFG-004/005 | VCFG-35 |
+| [SWE-CFG-032](#swe-cfg-032) | SYS-CFM-008; SYS-CFG-003/004 | VCFG-18/36 |
+| [SWE-CFG-033](#swe-cfg-033) | SYS-CFM-005/008; SYS-CFG-001 | VCFG-01/25/36 |
+| [SWE-CFG-034](#swe-cfg-034) | SYS-CFM-006/008; SYS-CFG-006 | VCFG-32/37 |
+| [SWE-CFG-035](#swe-cfg-035) | SYS-CFM-001/007/008; SYS-CFG-002/005 | VCFG-38 |
+| [SWE-CFG-036](#swe-cfg-036) | SYS-CFM-006/008; SYS-CFG-004/006 | VCFG-09/10/13/30 |
+
+</details>
+
 
 ## 5. Recovery, initialization và activation
 
@@ -160,7 +640,7 @@ Các giới hạn này là proposal để review/fault injection, không phải 
 Sau boot khác, receipt còn giữ chỉ chứng minh historical outcome; unknown old-clock envelope không được admission. Retention/compaction qua boot cần CP-002 xác nhận, không tự tính age bằng UTC.
 History hết hạn không cho phép mutate lại cùng expired identity; operator reconcile desired/actual rồi tạo request mới với current expectedRevision nếu vẫn cần change.
 Byte accounting gồm immutable envelope, canonical values/digest và status metadata; limits không chỉ đếm objects. Không chọn thread count hoặc DB để giả chứng minh budget.
-Lifecycle stop không đợi owner apply/restart; ConfigMgr dừng admission khi biết STOPPING và báo commit evidence/UNKNOWN đúng, không hứa fsync hoàn tất trong 5s.
+Lifecycle stop không đợi owner apply/restart; ConfigMgr dừng admission khi biết STOPPING và báo commit evidence/UNKNOWN đúng, không hứa fsync hoàn tất trong 5 s.
 
 ## 8. Verification scenarios — procedures only, toàn bộ NOT RUN
 
@@ -207,7 +687,7 @@ Lifecycle stop không đợi owner apply/restart; ConfigMgr dừng admission khi
 
 ## 9. Traceability, gates và review status
 
-SYS-CFM-001..008 allocation nằm trực tiếp trong requirement table; SYS-CFG-001..007 được giữ như parents cụ thể, không bỏ qua hoặc đổi ý nghĩa existing draft.
+Nguồn SYS-CFM-001..008 được giữ trong bảng truy vết thu gọn sau các yêu cầu. SYS-CFG-001..007 vẫn là các parent cụ thể; không bị bỏ hoặc đổi nghĩa bởi việc biên tập cách đọc.
 [Power SWE-PWR-027](power-manager-requirements.md) và [Lifecycle SWE-LCM-029](lifecycle-manager-requirements.md) giữ owner-pinned policy/scope/deadline; CONFIG-OWNER-1 không thay contract stop.
 
 | Gate | Owner / resolution trước affected implementation |

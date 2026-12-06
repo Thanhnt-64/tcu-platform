@@ -1,10 +1,25 @@
 # Software Requirements Specification — MCU Communication Service
 
-**Document:** SRS-MCU-001; **version:**1.0 engineering draft; **date:**2026-11-22; **profile:**MCU-SIM-1. Author/root integrator + network/transport peer agents. Review: AI peer review, not independent automotive assessment. User delegated concrete profile decisions; those defaults are not falsely recorded as individual user approvals. No implementation or hardware/ISO conformance evidence.
+## Vai trò của tài liệu
+
+MCU service mô phỏng tầng adaptation: mở partial network, gửi/nhận CAN và ISO-TP, giữ tài nguyên transfer và cung cấp dữ liệu cho RemoteDiag qua API đồng bộ.
+
+ADA giữ chính sách diagnostic và token PN; RemoteDiag chuyển yêu cầu và đọc chunks; MCU chịu transport/matching; ECU responder simulator là thành phần riêng.
+
+**Thuật ngữ cần biết.**
+
+- **Partial network (PN):** mạng logic cần sẵn sàng trước khi gọi nhóm ECU tương ứng.
+- **Lease/token:** quyền giữ mạng có owner, thời hạn và thế hệ rõ ràng.
+- **Handle/cursor:** mã transfer / vị trí đọc một record của transfer.
+- **ACK/guard:** xác nhận đã giữ dữ liệu / khoảng chờ an toàn trước khi tái dùng kênh.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
+**Document:** SRS-MCU-001; **version:**1.0 engineering draft; **ngày:**2026-11-22; **profile:**MCU-SIM-1. Author/root integrator và network/transport peer agents. AI peer review không phải independent automotive assessment. User ủy quyền chọn profile cụ thể; defaults không được ghi sai thành từng approval riêng. Chưa implementation hoặc hardware/ISO conformance evidence.
 
 ## 1. Purpose and document set
 
-Specify an implementable simulated lower MCU communication service for the TCU platform. It owns partial-network resources and external CAN/ISO-TP transfer, while RemoteDiag assembles MCU API chunks and ADA owns diagnostic validation/session/operation policy.
+Tài liệu đặc tả lower MCU communication service mô phỏng cho TCU. MCU sở hữu partial-network resources và external CAN/ISO-TP transfer; RemoteDiag ghép API chunks; ADA giữ diagnostic validation/session/operation policy.
 
 | Read order | Artifact | Authority |
 |---|---|---|
@@ -14,19 +29,19 @@ Specify an implementable simulated lower MCU communication service for the TCU p
 |4|[MCU-CAN-1 transport profile](mcu-transport-profile.md)|CAN addresses, ISO-TP profile, frames/kernel capability gates|
 |5|[Verification plan](../verification/mcu-verification.md)|Traceability,test procedures,boundary/fault campaigns|
 
-Where wording overlaps, shared ICD numeric error names/encoding and lifecycle limits are canonical; network/transport docs may explain symbolic kernel causes but cannot redefine API return values. An actual behavioral conflict is a review defect, not permission for implementation to choose either. Version change requires impact review across all four specs.
+Khi tài liệu chồng nội dung, shared ICD là chuẩn của numeric error names/encoding và lifecycle limits. Network/transport profile giải thích symbolic kernel causes nhưng không định nghĩa lại API return values. Behavioral conflict là review defect, không phải quyền chọn tùy ý một trong hai. Version change phải impact review cả bốn spec.
 
-Diagrams: [boundary](diagrams/mcu-boundary.puml), [chunk transfer](diagrams/mcu-chunk-transfer.puml), [PN states](diagrams/mcu-network-states.puml).
+Sơ đồ: [boundary](diagrams/mcu-boundary.puml), [chunk transfer](diagrams/mcu-chunk-transfer.puml), [PN states](diagrams/mcu-network-states.puml).
 
 ## 2. Sources and scope
 
-User-confirmed sources: synchronous ADA→RemoteDiag→MCU calls; ADA direct MCU API for partial network; MCU owns network readiness and CAN/ISO-TP/source matching; RemoteDiag assembles MCU API chunks and returns timeout/partial bytes when applicable; ADA–Remote and Remote–MCU timeout agreements differ; MCU simulation only; multiple unrelated callers/transports explicitly deferred. See [diagnostic scope](../proposals/diagnostic/architecture.md) and [open decisions](../proposals/diagnostic/open-points.md).
+User đã xác nhận: ADA→RemoteDiag→MCU đồng bộ; ADA gọi trực tiếp MCU API cho partial network; MCU giữ network readiness/CAN/ISO-TP/source matching; RemoteDiag ghép API chunks và trả timeout/partial bytes khi phù hợp; ADA–Remote và Remote–MCU có timer agreements riêng; chỉ mô phỏng MCU; các caller/transport độc lập khác deferred. Xem [diagnostic scope](../proposals/diagnostic/architecture.md) và [open decisions](../proposals/diagnostic/open-points.md).
 
-Normative protocol reference available: ISO14229-1:2013 for UDS-facing distinctions/functional3E80 exception only. CAN transport is an explicitly restricted classic ISO-TP profile; ISO15765-2 edition not yet supplied/selected for conformance. Linux kernel behavior/options must be verified, not inferred from a generic Ubuntu label. We do not claim full AUTOSAR partial networking or ECU firmware implementation.
+Protocol reference có sẵn: ISO14229-1:2013 chỉ cho UDS-facing distinctions và ngoại lệ functional3E80. CAN transport là restricted classic ISO-TP profile; chưa cung cấp/chọn ISO15765-2 edition cho conformance. Linux kernel/options phải kiểm chứng, không suy từ nhãn Ubuntu. Chưa claim full AUTOSAR partial networking hoặc ECU firmware implementation.
 
-In scope: one mcu-communication-service process, two real virtual CAN interfaces, network/control API, physical+functional transport, complete-PDU receive and API chunk delivery, deadlines/resources/security/health, restart/fault behavior, separately configured external ECU responders.
+Phạm vi: một mcu-communication-service process; hai virtual CAN interfaces thật; network/control API; physical+functional transport; complete-PDU receive/API chunks; deadlines/resources/security/health; restart/fault behavior; external ECU responders cấu hình riêng.
 
-Out of scope: realMCU firmware, vehicle power actions, actual transceiver/NM wake frames, Ethernet/DoIP/CANFD/29bit/extended-addressing/extended-length4096+, persistent diagnostic jobs, automatic UDS retry, arbitrary rawCAN API, UDS DID/NRC/session business, independent new diagnostic callers. Libraries/kernel usage is implementation; external ECU simulator remains distinct equipment.
+Ngoài phạm vi: realMCU firmware, vehicle power, transceiver/NM wake frames thật, Ethernet/DoIP/CANFD/29bit/extended-addressing/extended-length4096+, persistent diagnostic jobs, tự retry UDS, arbitrary rawCAN API, business DID/NRC/session và caller độc lập mới. Libraries/kernel là lựa chọn implementation; ECU simulator là equipment riêng.
 
 ## 3. Functional allocation and terminology
 
@@ -37,72 +52,444 @@ ADA -> RemoteDiag -- Begin/Read/ACK/Close ----> MCU transfer API
                                              vcan0 / vcan1 -> ECU simulators
 ```
 
-- **Lease:** ADA-owned permission/resource demand for a network;120s expiry, explicit renewal. Not a UDS session or transport handle.
-- **Transfer:** one main external execution context, pinned config/PN resources; possibly functional branches across both buses. One globally active main context in initial profile.
-- **PDU:** complete UDS payload from ISO-TP, max4095bytes. MCU does not interpret its diagnostic meaning.
-- **API chunk:** slice of a complete PDU≤256bytes, header64bytes, sequenced response/source metadata. This is not a CAN frame.
-- **Record:** immutable DATA/TRANSPORT_ERROR/TERMINAL stream entry with global sequence.
-- **Read timeout:** no next record within one bounded call; does not prove ECU did not respond or operation is final.
-- **Terminal:** MCU transport resource collection ended; not a UDS success/NRC judgment.
-- **Partial API data:** Remote copied only a prefix of an otherwise complete PDU via chunks. ISO-TP incomplete error may have no extractable bytes; keep distinctions.
+- **Lease:** quyền/nhu cầu giữ network thuộc ADA, expiry120 s, renew rõ ràng; khác UDS session hoặc transport handle.
+- **Transfer:** một main external context giữ config/PN, có thể gồm functional branches trên cả hai bus. Profile đầu chỉ một active main context toàn hệ thống.
+- **PDU:** complete UDS payload từ ISO-TP, tối đa 4095 bytes. MCU không diễn giải ý nghĩa diagnostic.
+- **API chunk:** phần của complete PDU ≤256 bytes, header64 bytes, có sequence/response/source metadata; khác CAN frame.
+- **Record:** một DATA/TRANSPORT_ERROR/TERMINAL entry bất biến trong stream, có global sequence.
+- **Read timeout:** chưa có next record trong bounded call; chưa chứng minh ECU không trả lời hoặc operation đã final.
+- **Terminal:** MCU đã kết thúc thu transport resource; không phải đánh giá UDS success/NRC.
+- **Partial API data:** Remote chỉ copy prefix của PDU qua chunks. ISO-TP incomplete error có thể không có bytes để trích; phải giữ khác biệt này.
 
-The exposed network/transfer state is lower resource-management data. No tester-facing request lifecycle/progress API is imposed; earlier request-status proposal remains excluded.
+Network/transfer state công bố là dữ liệu quản lý tài nguyên tầng dưới. Không bắt tester có request lifecycle/progress API; proposal request-status cũ vẫn bị loại.
 
 ## 4. Operating environment and profile constants
 
-BBB/Ubuntu runs MCU/RemoteDiag/ADA on a shared Linux monotonic clock. Harness creates isolated vcan0/vcan1 plus ECU responders in same network namespace/kernel. ADA/Remote are distinct authenticated process roles; channel filesystem/group privileges verified at binding setup. No source code or call flag may bypass identities in normal profile. Missing kernel support/privilege yields NOT_READY or test BLOCKED, never fake successful transport.
+BBB/Ubuntu chạy MCU/RemoteDiag/ADA chung Linux monotonic clock. Harness tạo isolated vcan0/vcan1 và ECU responders cùng network namespace/kernel. ADA/Remote là authenticated process roles riêng; binding setup kiểm filesystem/group privileges. Normal profile không cho code/call flag bypass identity. Thiếu kernel support/privilege phải NOT_READY hoặc test BLOCKED, không giả transport success.
 
-Main constants:2buses;8configured responders total;1main transfer;64lease slots;120slease with30srenew;50msready fixture,1500msstart deadline/2000msAcquire API;3ADAattempts with200/400ms gaps;4095physical/7functional PDU bounds;256API chunks;64KiB retainedpayload/32PDU/512DATA descriptors;32nonterminal events+reservedterminal;5000msTXbudget;30000msTX/RX lifetime;1000msRead wait;5000msterminal result retention;100msCancel/Close method ceiling;200msquietguard/max2000msquarantine;PN transferpin≤32000ms including guard;300stombstone/1024operation cache. No parameter silently overrides other budget; effective waits clamp to all applicable limits.
+Các hằng số chính:
 
-Reference normal test workload:3configured ECU peers (A/B CAN_1,C CAN_2), one main physical/functional plan, controlled4095byte responses, Remote consuming/ACKing records, one ADA network owner with two live PN tokens, one maintenance3E80 every2s in applicable scenario. Extended stress has8responders/overflow/slow caller/faults. Budget target MCU userspace RSS≤32MiB excluding external responders/kernel buffers; measure against unchanged whole-TCU target≤256MiB rather than claim achieved. Kernel socket buffers/FDs/pools also bounded and reported. Empty/cold profile setup and all fault-injection states recorded in evidence.
+- Network:2buses;8configured responders;1main transfer;64lease slots;120slease và30srenew;50msready fixture;1500msstart deadline/2000msAcquire API;3ADAattempts, gaps200/400 ms.
+- Data:4095physical/7functional PDU bounds;256API chunk bytes;64 KiB retainedpayload/32PDU/512DATA descriptors;32nonterminal events và reservedterminal.
+- Timing:5000msTXbudget;30000msTX/RX lifetime;1000msRead wait;5000msterminal retention;100msCancel/Close ceiling;200msquietguard/max2000msquarantine;PN transferpin ≤32000 ms kể cả guard.
+- History:300stombstone/1024operation cache. Không parameter nào âm thầm override budget khác; mỗi wait phải bị chặn bởi mọi limit áp dụng.
+
+Reference workload thường:3 ECU peers A/B CAN_1 vàC CAN_2; một main physical/functional plan; controlled4095 byte responses; Remote đọc/ACK; một ADA owner có hai live PN tokens; maintenance3E80 mỗi 2 s ở scenario phù hợp. Stress thêm8responders/overflow/slow caller/faults. Target MCU userspace RSS ≤32 MiB, không tính external responders/kernel buffers; phải đo cùng whole-TCU target ≤256 MiB, chưa claim đạt. Kernel buffers/FDs/pools cũng có bound/report; evidence ghi cả empty/cold setup và fault states.
 
 ## 5. Top-level software requirements
 
-| ID | Requirement | Source/related requirement | Verification |
-|---|---|---|---|
-| SWE-MCU-001 | Run as dedicated adaptation service, accept only major1 methods/authorized roles and advertised capabilities; never merge external response server or UDS tester policy into MCU | User ownership;SYS-MCU-001 | MC-01/02 |
-| SWE-MCU-002 | GetCapabilities reports actual runtime boot UUID, profile revision, CAN/ISO-TP support, mappings, limits and error version before client uses a resource | SYS-MCU-001/007 | MC-01/10 |
-| SWE-MCU-003 | Implement synchronous API calls with explicit per-call monotonic deadline; a waiting read or TX must not block control cancel/release/GetState beyond their bounds | User sync;SYS-MCU-002/007 | MC-03/04 |
-| SWE-MCU-004 | All handles/leases/cursors bind owner instance, MCU boot and applicable config/network epoch; restart/stale identity rejects without unintended TX/data exposure | SYS-MCU-007/008 | MC-10/11 |
-| SWE-MCU-005 | Network acquire returns success only READY+committed token, with idempotent logical acquisition, bounded retry/rollback and shared-hold semantics specified MNET-1 | User PN;SYS-MCU-003 | MN-01..10 |
-| SWE-MCU-006 | Transfer admission checks/grabs all branch tokens/receivers/resources atomically before any send; release/fault races have deterministic outcome | SYS-MCU-003/004 | MC-05/06 |
-| SWE-MCU-007 | MCU performs only bounded transport/API validation, not SID/DID/session validation; opaque positive/NRC78/error PDUs are returned unchanged | SYS-MCU-001/004 | V-MTR-08 |
-| SWE-MCU-008 | Physical targets and functional branch plans use configured bus-addressing; source identity is bus+receiver mapping, not CAN ID alone or caller assertion | SYS-MCU-004 | V-MTR-02/04/06 |
-| SWE-MCU-009 | Main transfer lifetime is absolute from admission and not extended by Read/Ack/pending PDUs/lease renew. One globalmain slot, no unbounded queue | SYS-MCU-002/004/007 | MC-04/07 |
-| SWE-MCU-010 | Begin operationID idempotency prevents duplicate wire send on retry after reply loss; conflict returns typed error; capacity exhaustion rejects before TX | SYS-MCU-004/007 | MC-05/08 |
-| SWE-MCU-011 | Bind request source/timestamps to confirmed transport events; distinguish command accepted from perbranchTX complete; partial dispatch is explicit and cannot undo sent request | SYS-MCU-004/007 | V-MTR-07/MC-06 |
-| SWE-MCU-012 | Reassemble CAN/ISO-TP only in MCU/kernel; publish DATA only from whole successfully received PDU. Sequence/FC/link/reassembly failures produce typed events, not partial fabricated success | SYS-MCU-004/005 | V-MTR-05/12/16 |
-| SWE-MCU-013 | Split whole PDU into immutable≤256byte chunks with exact64byte header/offset/total/end semantics in ICD;4095bytes yields16chunks, last255 | SYS-MCU-005 | MC-07/09 |
-| SWE-MCU-014 | ReadChunk is nondestructive at an unACKed cursor and returns one stable record; request retry never advances position or retransmits diagnostic data | SYS-MCU-005/007 | MC-08/09 |
-| SWE-MCU-015 | Contiguous-prefix ACK is idempotent, cannot acknowledge unseen/future records, and frees whole-PDU payload credit only after its finalchunk acknowledged | SYS-MCU-005/007 | MC-07/09 |
-| SWE-MCU-016 | API NO_DATA/end_pdu/TERMINAL/transport failure are distinguishable; MCU never ends physical/functional main context merely by inspecting response SID/NRC | SYS-MCU-004/005 | MC-04/07 |
-| SWE-MCU-017 | Enforce64KiBpayload/32PDU/512DATA/32events, reserve terminal capacity; capacity failure is visible and never overwrites unACKed bytes or leaks memory indefinitely | SYS-MCU-005/007 | MC-07/12 |
-| SWE-MCU-018 | Stop RX at absolute/fatal terminal, retain existing records≤5s fordrain, no lifetime/PNpin extension; auto-close frees data, preserves bounded tombstone | SYS-MCU-005/007 | MC-07/10 |
-| SWE-MCU-019 | Close drops caller-unconsumed records and invalidates data handle; Cancel stops execution but retains terminal stream≤5s for owner unless explicitlyclosed. Both acknowledge boundedly and never imply ECU side effects undone | SYS-MCU-006/007 | MC-03/10 |
-| SWE-MCU-020 | Endpoint reuse requires safe transport quiescence+200msquiet; hard2s drain ceiling leads channelFAULT,not unsafe reuse. Document late-wire ambiguity beyond fixture guard | SYS-MCU-006 | V-MTR-14/MC-10 |
-| SWE-MCU-021 | Network pin ends with RX/TX+guard≤32s, not when last retainedAPI result is read; expired/released ADA token permits no new transfer | SYS-MCU-003/006 | MN-10/11,MC-10 |
-| SWE-MCU-022 | Narrow SendMaintenance accepts only configured authenticated functional3E80 withPNready and bounded busTX/rate; no maincontext reset, own receivecollection, periodic scheduler or P2 policy | ISO7.5.6;SYS-MCU-004 | V-MTR-17 |
-| SWE-MCU-023 | Malformed API/record/cursor/oversize/security errors cannot create partial side effects; structured errors preserve origin and never manufacture ECU NRC | SYS-MCU-002/007/008 | MC-02/09/11 |
-| SWE-MCU-024 | Expose resource/network/transfer health counters and bounded redacted logs; logs show opaque correlation IDs but not credential/plain token material | SYS-MCU-007/008 | MC-11/12 |
-| SWE-MCU-025 | Profile/route configuration may change only while inactive/no reservations/tokens/transfers/guards; new config incrementsrevision. Restart creates new boot and no automatic UDS replay | SYS-MCU-007/008 | MN-15,MC-10 |
-| SWE-MCU-026 | Supply documented fixture controls for network startfail/linkdown/FC-CFfault/chunkclientdelay/restart tests; normal role cannot issue arbitrary rawCAN or real board power command | SYS-MCU-008 | MC-11/12 |
-| SWE-MCU-027 | Reference simulator works with actual vcan protocol frames and separate ECU responders; missingfeature gate is NOT_READY/BLOCKED, never replacing ISO-TP with mockbytes while claiming integration Pass | SYS-MCU-001/004 | V-MTR-19/MC-01 |
-| SWE-MCU-028 | Kernel timers/cancel/errno behavior is capability-verified; if precise cause unavailable use generic INTERNAL_ERROR withsafeerrno detail rather than invent preciseISO event or success | SYS-MCU-004/007 | V-MTR-12/19 |
-| SWE-MCU-029 | Meet selected control/retention/resource bounds under declared reference load; failed feasibility triggers explicit profile/design review, not silent constraint removal | SYS-MCU-007 | MC-03/12 |
-| SWE-MCU-030 | Preserve distinction between partialAPI delivery, incompleteISOtpPDU and partialfunctionalresponse-set in events/docs/tests | User partial;SYS-MCU-005 | MC-07/09 |
+
+<a id="swe-mcu-001"></a>
+### SWE-MCU-001 — Tách MCU adaptation khỏi chính sách diagnostic
+
+**Mục đích nghiệp vụ.** Giữ transport và ECU responder có trách nhiệm độc lập.
+
+**Yêu cầu chính xác.**
+
+- MCU phải là adaptation service riêng, chỉ nhận major1 methods, authorized roles và advertised capabilities.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không gộp external response server hoặc UDS tester policy vào MCU.
+
+
+<a id="swe-mcu-002"></a>
+### SWE-MCU-002 — Công bố khả năng thực tế trước khi sử dụng
+
+**Mục đích nghiệp vụ.** Cho caller biết runtime có đáp ứng profile đã chọn không.
+
+**Yêu cầu chính xác.**
+
+- GetCapabilities phải báo actual runtime boot UUID, profile revision, CAN/ISO-TP support, mappings, limits và error version trước khi client dùng resource.
+
+
+<a id="swe-mcu-003"></a>
+### SWE-MCU-003 — Giới hạn thời gian từng API đồng bộ
+
+**Mục đích nghiệp vụ.** Tránh một lệnh đọc đang chờ chặn điều khiển tài nguyên.
+
+**Yêu cầu chính xác.**
+
+- API đồng bộ phải có monotonic deadline riêng cho từng call.
+- Read hoặc TX đang chờ không được chặn cancel/release/GetState vượt các bounds của chúng.
+
+
+<a id="swe-mcu-004"></a>
+### SWE-MCU-004 — Gắn tài nguyên với đúng caller và lần chạy
+
+**Mục đích nghiệp vụ.** Tránh dùng handle cũ hoặc đọc dữ liệu của process khác.
+
+**Yêu cầu chính xác.**
+
+- Handles/leases/cursors phải liên kết owner instance, MCU boot và config/network epoch áp dụng.
+- Restart hoặc identity cũ phải bị từ chối mà không TX ngoài ý muốn hoặc lộ dữ liệu.
+
+
+<a id="swe-mcu-005"></a>
+### SWE-MCU-005 — Chỉ cấp network token khi mạng sẵn sàng
+
+**Mục đích nghiệp vụ.** Tránh caller gửi diagnostic sau một lệnh mới được nhận nhưng chưa mở mạng.
+
+**Yêu cầu chính xác.**
+
+- Acquire chỉ success khi READY và token đã commit.
+- Logical acquisition phải idempotent, retry/rollback hữu hạn và dùng shared-hold semantics theo MNET-1.
+
+
+<a id="swe-mcu-006"></a>
+### SWE-MCU-006 — Giữ đủ tài nguyên trước khi truyền
+
+**Mục đích nghiệp vụ.** Tránh request chỉ gửi được một phần vì thiếu receiver hoặc token.
+
+**Yêu cầu chính xác.**
+
+- Trước mọi send, transfer admission phải kiểm tra/giữ nguyên tử toàn branch tokens, receivers và resources.
+- Race release/fault phải có kết quả xác định.
+
+
+<a id="swe-mcu-007"></a>
+### SWE-MCU-007 — Giữ nội dung UDS nguyên vẹn
+
+**Mục đích nghiệp vụ.** Để ADA và Diagnostic chịu trách nhiệm kiểm tra nghiệp vụ.
+
+**Yêu cầu chính xác.**
+
+- MCU chỉ thực hiện transport/API validation hữu hạn, không validate SID/DID/session.
+- Positive, NRC78 và error PDUs được trả nguyên bytes như dữ liệu opaque.
+
+
+<a id="swe-mcu-008"></a>
+### SWE-MCU-008 — Xác định ECU theo bus và receiver mapping
+
+**Mục đích nghiệp vụ.** Tránh hai bus có CAN ID giống nhau bị coi là cùng ECU.
+
+**Yêu cầu chính xác.**
+
+- Physical targets và functional branch plans dùng bus-addressing đã cấu hình.
+- Source identity lấy từ bus+receiver mapping, không chỉ CAN ID hoặc caller assertion.
+
+
+<a id="swe-mcu-009"></a>
+### SWE-MCU-009 — Giữ thời hạn tuyệt đối của transfer
+
+**Mục đích nghiệp vụ.** Ngăn caller kéo dài tài nguyên bằng các lần đọc hoặc gia hạn.
+
+**Yêu cầu chính xác.**
+
+- Main transfer lifetime tính tuyệt đối từ admission.
+- Read/Ack, pending PDUs hoặc lease renew không kéo dài nó.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ có một global main slot, không queue vô hạn.
+
+
+<a id="swe-mcu-010"></a>
+### SWE-MCU-010 — Tránh truyền lặp khi gửi lại Begin
+
+**Mục đích nghiệp vụ.** Giữ request có side effect chỉ xuất hiện một lần trên wire.
+
+**Yêu cầu chính xác.**
+
+- Begin operationID idempotency phải ngăn duplicate wire send khi retry sau mất reply.
+- Nội dung conflict trả typed error.
+- capacity đầy phải reject trước TX.
+
+
+<a id="swe-mcu-011"></a>
+### SWE-MCU-011 — Tách nhận lệnh và hoàn tất truyền
+
+**Mục đích nghiệp vụ.** Giúp timer và caller biết branch nào đã thật sự gửi.
+
+**Yêu cầu chính xác.**
+
+- Request source/timestamps phải gắn confirmed transport events.
+- Command accepted khác perbranch TX complete.
+- Partial dispatch phải được báo rõ và không thể undo request đã gửi.
+
+
+<a id="swe-mcu-012"></a>
+### SWE-MCU-012 — Chỉ công bố PDU ISO-TP hoàn chỉnh
+
+**Mục đích nghiệp vụ.** Tránh trả bytes nhận dở thành UDS response hợp lệ.
+
+**Yêu cầu chính xác.**
+
+- CAN/ISO-TP reassembly chỉ ở MCU/kernel.
+- Sequence/FC/link/reassembly errors tạo typed events, không partial fabricated success.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ PDU đã nhận trọn thành công mới phát DATA.
+
+
+<a id="swe-mcu-013"></a>
+### SWE-MCU-013 — Chia PDU thành các chunk API bất biến
+
+**Mục đích nghiệp vụ.** Cho RemoteDiag nhận dữ liệu dài trong giới hạn mỗi record.
+
+**Yêu cầu chính xác.**
+
+- Whole PDU được chia thành chunks bất biến ≤256 byte, dùng exact64 byte header và offset/total/end semantics theo ICD. 4095 bytes tạo16chunks, chunk cuối255.
+
+
+<a id="swe-mcu-014"></a>
+### SWE-MCU-014 — Đọc lại cursor mà không mất dữ liệu
+
+**Mục đích nghiệp vụ.** Cho caller retry một lần đọc khi chưa nhận được reply.
+
+**Yêu cầu chính xác.**
+
+- ReadChunk tại cursor chưa ACK không phá dữ liệu và trả một stable record.
+- Retry không advance position hoặc retransmit diagnostic data.
+
+
+<a id="swe-mcu-015"></a>
+### SWE-MCU-015 — Giải phóng dữ liệu sau ACK đúng thứ tự
+
+**Mục đích nghiệp vụ.** Tránh mất PDU chưa được caller giữ đủ.
+
+**Yêu cầu chính xác.**
+
+- Contiguous-prefix ACK phải idempotent, không ACK unseen/future records.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ giải phóng whole-PDU payload credit sau khi finalchunk được acknowledged.
+
+
+<a id="swe-mcu-016"></a>
+### SWE-MCU-016 — Phân biệt kết thúc stream và thành công ECU
+
+**Mục đích nghiệp vụ.** Tránh generic transport tự quyết định kết quả UDS.
+
+**Yêu cầu chính xác.**
+
+- API NO_DATA, end_pdu, TERMINAL và transport failure phải phân biệt được.
+- MCU không tự kết thúc physical/functional main context chỉ từ response SID/NRC.
+
+
+<a id="swe-mcu-017"></a>
+### SWE-MCU-017 — Giới hạn payload và metadata nhận
+
+**Mục đích nghiệp vụ.** Ngăn tràn buffer hoặc ghi đè dữ liệu chưa được ACK.
+
+**Yêu cầu chính xác.**
+
+- Phải tuân64 KiB payload/32PDU/512DATA/32events và reserve terminal capacity.
+- Capacity failure phải hiển thị.
+- không ghi đè unACKed bytes hoặc giữ memory vô hạn.
+
+
+<a id="swe-mcu-018"></a>
+### SWE-MCU-018 — Giữ kết quả sau terminal trong thời hạn ngắn
+
+**Mục đích nghiệp vụ.** Cho caller lấy nốt dữ liệu mà không giữ transfer mãi.
+
+**Yêu cầu chính xác.**
+
+- Phải stop RX tại absolute/fatal terminal, giữ existing records ≤5 s để drain và không kéo dài lifetime/PNpin.
+- Auto-close giải phóng data và giữ tombstone hữu hạn.
+
+
+<a id="swe-mcu-019"></a>
+### SWE-MCU-019 — Phân biệt Close và Cancel
+
+**Mục đích nghiệp vụ.** Giúp caller chọn dừng xử lý hay bỏ dữ liệu chưa đọc.
+
+**Yêu cầu chính xác.**
+
+- Close bỏ records caller chưa tiêu thụ và invalidates data handle.
+- Cancel dừng execution nhưng giữ terminal stream ≤5 s cho owner nếu chưa explicit close.
+- Cả hai ACK hữu hạn và không hứa undo ECU side effects.
+
+
+<a id="swe-mcu-020"></a>
+### SWE-MCU-020 — Chờ đường truyền yên trước khi tái sử dụng
+
+**Mục đích nghiệp vụ.** Giảm nguy cơ response muộn bị gán cho request mới.
+
+**Yêu cầu chính xác.**
+
+- Reuse endpoint phải có transport quiescence và200 ms quiet.
+- Drain tối đa 2 s.
+- vượt thì channel FAULT, không reuse không an toàn.
+- Phải nêu giới hạn late-wire ambiguity ngoài fixture guard.
+
+
+<a id="swe-mcu-021"></a>
+### SWE-MCU-021 — Tách thời gian giữ PN khỏi lưu result
+
+**Mục đích nghiệp vụ.** Tránh việc caller đọc chậm giữ mạng quá lâu.
+
+**Yêu cầu chính xác.**
+
+- Network pin kết thúc sau RX/TX+guard ≤32 s, không đợi đọc retained API result cuối.
+- ADA token expired/released không cho phép transfer mới.
+
+
+<a id="swe-mcu-022"></a>
+### SWE-MCU-022 — Giới hạn maintenance TesterPresent
+
+**Mục đích nghiệp vụ.** Cho phép gửi maintenance đã chọn mà không tạo scheduler UDS thứ hai.
+
+**Yêu cầu chính xác.**
+
+- SendMaintenance chỉ nhận configured authenticated functional3E80 khi PN ready, với bus TX/rate hữu hạn.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không reset main context, không tự receive collection, periodic scheduler hoặc P2 policy.
+
+
+<a id="swe-mcu-023"></a>
+### SWE-MCU-023 — Giữ API lỗi không gây tác động ngoài ý muốn
+
+**Mục đích nghiệp vụ.** Tránh metadata lỗi biến thành request CAN hoặc NRC giả.
+
+**Yêu cầu chính xác.**
+
+- Malformed API/record/cursor, oversize hoặc security error không được gây partial side effects.
+- Structured errors giữ origin và không tạo ECU NRC.
+
+
+<a id="swe-mcu-024"></a>
+### SWE-MCU-024 — Cung cấp trạng thái tài nguyên và log an toàn
+
+**Mục đích nghiệp vụ.** Giúp tìm lỗi giữ tài nguyên mà không lộ credential hoặc token.
+
+**Yêu cầu chính xác.**
+
+- Phải có resource/network/transfer health counters và bounded redacted logs.
+- Log được ghi opaque correlation IDs, không credential hoặc plaintext token material.
+
+
+<a id="swe-mcu-025"></a>
+### SWE-MCU-025 — Chỉ đổi profile khi không còn tài nguyên hoạt động
+
+**Mục đích nghiệp vụ.** Giữ route và dữ liệu đang truyền được hiểu theo cùng cấu hình.
+
+**Yêu cầu chính xác.**
+
+- Chỉ đổi profile/route config khi inactive và không reservations/tokens/transfers/guards.
+- config mới tăng revision.
+- Restart tạo boot mới, không tự replay UDS.
+
+
+<a id="swe-mcu-026"></a>
+### SWE-MCU-026 — Cấp quyền riêng cho fault injection
+
+**Mục đích nghiệp vụ.** Cho phép tái hiện lỗi mà normal caller không điều khiển bus tùy ý.
+
+**Yêu cầu chính xác.**
+
+- Phải có fixture controls cho network startfail/linkdown, FC-CFfault, chunk client delay và restart tests.
+- Normal role không được gửi rawCAN tùy ý hoặc board power command thật.
+
+
+<a id="swe-mcu-027"></a>
+### SWE-MCU-027 — Kiểm chứng bằng frame CAN thật trên vcan
+
+**Mục đích nghiệp vụ.** Giữ kết quả integration phản ánh protocol đã chọn.
+
+**Yêu cầu chính xác.**
+
+- Reference simulator phải dùng actual vcan protocol frames và ECU responders riêng.
+- không thay ISO-TP bằng mockbytes rồi báo integration Pass.
+
+**Giới hạn và xử lý lỗi.**
+
+- Thiếu feature gate phải NOT_READY/BLOCKED.
+
+
+<a id="swe-mcu-028"></a>
+### SWE-MCU-028 — Chỉ báo nguyên nhân kernel có bằng chứng
+
+**Mục đích nghiệp vụ.** Tránh lỗi được phân loại chính xác giả tạo.
+
+**Yêu cầu chính xác.**
+
+- Kernel timers/cancel/errno behavior phải được kiểm chứng capability.
+- không bịa precise ISO event hoặc success.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu chưa có precise cause, trả generic INTERNAL_ERROR kèm safe errno detail.
+
+
+<a id="swe-mcu-029"></a>
+### SWE-MCU-029 — Đo tính khả thi của profile đã chọn
+
+**Mục đích nghiệp vụ.** Giữ giới hạn tài nguyên và thời gian có thể đánh giá được.
+
+**Yêu cầu chính xác.**
+
+- Phải đạt selected control/retention/resource bounds dưới reference load đã khai báo.
+- Feasibility thất bại cần profile/design review rõ ràng.
+- không âm thầm bỏ constraint.
+
+
+<a id="swe-mcu-030"></a>
+### SWE-MCU-030 — Phân biệt các lớp thiếu dữ liệu
+
+**Mục đích nghiệp vụ.** Giúp caller hiểu dữ liệu thiếu ở API, ISO-TP hay tập ECU functional.
+
+**Yêu cầu chính xác.**
+
+- Events/docs/tests phải phân biệt partial API delivery, incomplete ISO-TP PDU và partial functional response-set.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Source/related requirement | Verification |
+|---|---|---|
+| [SWE-MCU-001](#swe-mcu-001) | User ownership;SYS-MCU-001 | MC-01/02 |
+| [SWE-MCU-002](#swe-mcu-002) | SYS-MCU-001/007 | MC-01/10 |
+| [SWE-MCU-003](#swe-mcu-003) | User sync;SYS-MCU-002/007 | MC-03/04 |
+| [SWE-MCU-004](#swe-mcu-004) | SYS-MCU-007/008 | MC-10/11 |
+| [SWE-MCU-005](#swe-mcu-005) | User PN;SYS-MCU-003 | MN-01..10 |
+| [SWE-MCU-006](#swe-mcu-006) | SYS-MCU-003/004 | MC-05/06 |
+| [SWE-MCU-007](#swe-mcu-007) | SYS-MCU-001/004 | V-MTR-08 |
+| [SWE-MCU-008](#swe-mcu-008) | SYS-MCU-004 | V-MTR-02/04/06 |
+| [SWE-MCU-009](#swe-mcu-009) | SYS-MCU-002/004/007 | MC-04/07 |
+| [SWE-MCU-010](#swe-mcu-010) | SYS-MCU-004/007 | MC-05/08 |
+| [SWE-MCU-011](#swe-mcu-011) | SYS-MCU-004/007 | V-MTR-07/MC-06 |
+| [SWE-MCU-012](#swe-mcu-012) | SYS-MCU-004/005 | V-MTR-05/12/16 |
+| [SWE-MCU-013](#swe-mcu-013) | SYS-MCU-005 | MC-07/09 |
+| [SWE-MCU-014](#swe-mcu-014) | SYS-MCU-005/007 | MC-08/09 |
+| [SWE-MCU-015](#swe-mcu-015) | SYS-MCU-005/007 | MC-07/09 |
+| [SWE-MCU-016](#swe-mcu-016) | SYS-MCU-004/005 | MC-04/07 |
+| [SWE-MCU-017](#swe-mcu-017) | SYS-MCU-005/007 | MC-07/12 |
+| [SWE-MCU-018](#swe-mcu-018) | SYS-MCU-005/007 | MC-07/10 |
+| [SWE-MCU-019](#swe-mcu-019) | SYS-MCU-006/007 | MC-03/10 |
+| [SWE-MCU-020](#swe-mcu-020) | SYS-MCU-006 | V-MTR-14/MC-10 |
+| [SWE-MCU-021](#swe-mcu-021) | SYS-MCU-003/006 | MN-10/11,MC-10 |
+| [SWE-MCU-022](#swe-mcu-022) | ISO7.5.6;SYS-MCU-004 | V-MTR-17 |
+| [SWE-MCU-023](#swe-mcu-023) | SYS-MCU-002/007/008 | MC-02/09/11 |
+| [SWE-MCU-024](#swe-mcu-024) | SYS-MCU-007/008 | MC-11/12 |
+| [SWE-MCU-025](#swe-mcu-025) | SYS-MCU-007/008 | MN-15,MC-10 |
+| [SWE-MCU-026](#swe-mcu-026) | SYS-MCU-008 | MC-11/12 |
+| [SWE-MCU-027](#swe-mcu-027) | SYS-MCU-001/004 | V-MTR-19/MC-01 |
+| [SWE-MCU-028](#swe-mcu-028) | SYS-MCU-004/007 | V-MTR-12/19 |
+| [SWE-MCU-029](#swe-mcu-029) | SYS-MCU-007 | MC-03/12 |
+| [SWE-MCU-030](#swe-mcu-030) | User partial;SYS-MCU-005 | MC-07/09 |
+
+</details>
+
 
 ## 6. Exceptional behavior and implementation constraints
 
-- Before-admission errors emit no request. After-transmission error cannot guarantee ECU did not act; retained tx outcome/bytes explicitly signal uncertainty. No automatic UDS request retries in MCU.
-- Empty stream before any FF is not ISO-TP CF timeout. Read timeout is NO_DATA; transferexpiry is different. MCU does not synthesize NRC for ECU silence.
-- Network fault revokes epoch and fails affected transfer even with valid lease; application result spool does not keep hardware PN active.
-- Faulted local bus resource must not silently take down another unrelated host interface or PowerMgr. Control state may be unavailable onlywithreported reason; process supervision handled by systemd, product softwarestop differs abrupt power loss.
-- Arrays/integers must be length/overflow checked beforeallocation (offset+length in widened arithmetic), memory ownership explicit for returned records, bytesimmutable until ACK/close. No unbounded per-call thread creation required or allowed by resource envelope. C++ containers/RAII/thread pool/eventloop are SWE.2/3 choices, not dictated by this SRS.
-- Synchronouscancel responsiveness must be tested with blocked read/TX/kernelclose. Returning cancellationaccepted is not the same as safechannelreuse. If nativeAPIcannotinterrupt reliably, quarantine/reset/service supervision must maintain bounded resources and explicit error.
-- Selected same-host monotonic and localIPC referencebinding cannot be reused unmodified for real separate MCU hardwareclock; physical MCU link needs its own framing/clock/security profile.
+- Pre-admission errors không phát request. Lỗi sau transmission không bảo đảm ECU chưa hành động; retained TX outcome/bytes phải nêu uncertainty. MCU không tự retry UDS.
+- Stream rỗng trước mọi FF không phải ISO-TP CF timeout. Read timeout là NO_DATA, khác transferexpiry. MCU không tạo NRC cho ECU silence.
+- Network fault revoke epoch và fail affected transfer dù lease còn hợp lệ. App result spool không giữ hardware PN hoạt động.
+- Local bus fault không được âm thầm kéo down host interface không liên quan hoặc PowerMgr. Control unavailable phải có reason. systemd giữ process supervision; software stop khác abrupt power loss.
+- Phải kiểm length/integer overflow trước allocation, dùng widened arithmetic cho offset+length. Returned records có memory ownership rõ; bytes bất biến tới ACK/Close. Không yêu cầu hoặc cho phép per-call thread creation vô hạn trong resource envelope. C++ containers/RAII/thread pool/eventloop là SWE.2/3 choices, không do SRS này ấn định.
+- Phải test synchronous cancel responsiveness khi read/TX/kernel close bị block. Cancellation accepted khác safe channel reuse. Native API không interrupt đáng tin phải dùng quarantine/reset/supervision để giữ bounded resources và explicit error.
+- Same-host monotonic/localIPC reference binding không dùng nguyên trạng cho MCU phần cứng có clock riêng; physical MCU link cần framing/clock/security profile riêng.
 
 ## 7. Traceability and readiness
 
-[SYS-MCU addendum](../sys2/mcu-communication-addendum.md) supplies system-level parent allocation. [ICD](mcu-interface-contract.md), SWE-MNET-001..024 and SWE-MTR-001..020 elaborate this SRS, not competing implementations. DP-008/012/014 are specified for MCU-SIM-1 at engineering-draft level; DP-009 timer nesting is closed here onlyforMCU API bounds, ADA/Remote policy remains separate. Multiindependentcaller concern DP-015 remains deferred.
+[SYS-MCU addendum](../sys2/mcu-communication-addendum.md) cấp system parents. [ICD](mcu-interface-contract.md), SWE-MNET-001..024 và SWE-MTR-001..020 triển khai chi tiết SRS, không là các lựa chọn cạnh tranh. DP-008/012/014 đã specified ở mức MCU-SIM-1 engineering draft. DP-009 chỉ đóng MCU API bounds ở đây; ADA/Remote timer policy còn riêng. Multiindependentcaller DP-015 vẫn deferred.
 
-Complete draft means business/API/error/limit/scenario choices are written and cross-reviewed. It does **not** mean kernel feasibility, physical conformance, implementation tests, whole SYS.3 updated baseline or user approval of every derived default. SWE.2 can now allocate modules/IDL/binding/threads/storage for this MCU slice; run capability gates before accepting codeagainsttheseprofiles.
+Draft đầy đủ nghĩa là business/API/error/limit/scenario choices đã viết và peer review. Chưa chứng minh kernel feasibility, physical conformance, implementation tests, whole SYS.3 baseline hoặc user approval từng default. SWE.2 có thể phân bổ modules/IDL/binding/threads/storage cho MCU slice; phải chạy capability gates trước khi accept code theo profile.

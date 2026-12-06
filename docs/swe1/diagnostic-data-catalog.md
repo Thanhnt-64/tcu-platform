@@ -1,5 +1,20 @@
 # SWE.1 — Local Diagnostic DID/DTC catalog, profile LOCAL-DATA-1
 
+## Vai trò của tài liệu
+
+Catalog xác định dữ liệu và encoding cụ thể để Diagnostic và tester hiểu cùng một nghĩa. Nó giữ bảng DID/DTC, quy tắc dynamic DID và dữ liệu snapshot test.
+
+Diagnostic dùng catalog để giải mã request và tạo response. Fixture control tạo trạng thái test có quyền; các byte vectors cuối file là dữ liệu tham chiếu riêng.
+
+**Thuật ngữ cần biết.**
+
+- **Static/dynamic DID:** dữ liệu được khai báo sẵn / dữ liệu được tester định nghĩa trong namespace đã cấp.
+- **Snapshot DTC:** bản chụp dữ liệu đã lưu gắn với một DTC và record number, không phải giá trị live lúc đọc.
+- **Encoding:** quy tắc chuyển giá trị thành bytes, gồm thứ tự byte và độ dài.
+- **Fixture:** nguồn và trạng thái phục vụ mô phỏng/kiểm thử, chưa là ECU hoặc app thật.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 Date: 2026-11-22. Status: **derived educational profile under user delegation, for review**, not a baseline or executed test result. Owner: local Diagnostic UDS server. The fixtures and bounds below are project choices, not data assigned by ISO or an OEM. Input references: [ADA requirements](ada-requirements.md), [diagnostic open points](../proposals/diagnostic/open-points.md), actual uploaded ISO 14229-1:2013 clauses 10.2, 10.6, 11.3 and Annex D.4. Only the relevant protocol conclusions are summarized; the licensed standard is not copied into the repository.
 
 This catalog resolves the data-profile portion of DP-016/017. It specifies the local UDS server; it does not redefine external ECU simulator catalogs. CLI→ADA→RemoteDiag→Diagnostic is the local path. No MQTT, CAN, MCU network preparation, extended-session preparation or SecurityAccess is required for these local data operations. Local profile uses default session only and no security-protected DID. Whole-request maximum64 bytes; whole positive-response maximum128 bytes. Suppression/addressing/envelope rules are defined by the enclosing Diagnostic/ADA contract; golden responses below use physical requests with positive responses enabled.
@@ -36,12 +51,70 @@ F190/F189 are recognizable DID assignments in the standard's DID taxonomy, but t
 
 ## 3. ReadDataByIdentifier0x22 behavior
 
-| ID | Required behavior | Verification |
-|---|---|---|
-| SWE-DATA-001 | Parse request as SID22 followed by1..4 DID occurrences; length must be3/5/7/9 bytes. Other lengths or>4 occurrences return `7F 22 13` before record reads | Zero/odd/incomplete/5-occurrence vectors |
-| SWE-DATA-002 | Static records return exact bytes above. DIDs repeated in request return repeated DID/data records in the same order; unknown DIDs are omitted if another requested DID is supported | Duplicate and mixed supported/unknown vectors |
-| SWE-DATA-003 | An allocated dynamic DID F300..F303 that is currently undefined causes `7F 22 31` even if the same request also contains supported static DIDs, applying Table146 explicit unassigned-dynamic clause. Ordinary unsupported identifiers such as DEAD or unallocated F304 are omitted when another DID is supported; if none is supported, return `7F 22 31`. No artificial data or placeholder record is added | Unknown-only and dynamic-before-define |
-| SWE-DATA-004 | Resolve all requested supported data against one coherent fixture/definition snapshot for that request. Compute full response size first; if>128 bytes return `7F 22 14`, no partial positive payload | Concurrent fixture update and repeated32-byte dynamic DID |
+
+<a id="swe-data-001"></a>
+### SWE-DATA-001 — Kiểm tra số DID trước khi đọc dữ liệu
+
+**Mục đích nghiệp vụ.** Tránh đọc nguồn từ một request không đúng cấu trúc.
+
+**Yêu cầu chính xác.**
+
+- Request phải là SID22 rồi1..4 DID occurrences, length3/5/7/9 bytes.
+- Length khác hoặc >4 occurrences trả `7F 22 13` trước record reads.
+
+
+<a id="swe-data-002"></a>
+### SWE-DATA-002 — Trả static DID đúng encoding và thứ tự
+
+**Mục đích nghiệp vụ.** Giúp tester diễn giải đúng dữ liệu kể cả DID lặp.
+
+**Yêu cầu chính xác.**
+
+- Static records trả chính xác bytes đã định nghĩa.
+- DID lặp phải trả DID/data records lặp cùng thứ tự.
+- unknown DID được bỏ nếu còn DID khác hỗ trợ.
+
+
+<a id="swe-data-003"></a>
+### SWE-DATA-003 — Phân biệt dynamic DID chưa define với DID lạ
+
+**Mục đích nghiệp vụ.** Tránh dùng quy tắc bỏ qua để che một dynamic DID đã cấp nhưng chưa có định nghĩa.
+
+**Yêu cầu chính xác.**
+
+- Allocated dynamic DID F300..F303 còn undefined phải trả `7F 22 31`, kể cả có supported static DID, theo explicit clause Table146.
+- Unsupported thông thường như DEAD hoặc unallocated F304 được bỏ nếu còn DID hỗ trợ.
+- không còn DID hỗ trợ thì trả `7F 22 31`.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không thêm artificial data hoặc placeholder record.
+
+
+<a id="swe-data-004"></a>
+### SWE-DATA-004 — Đọc dữ liệu cùng một bản trạng thái
+
+**Mục đích nghiệp vụ.** Tránh response ghép dữ liệu từ các thời điểm cập nhật khác nhau.
+
+**Yêu cầu chính xác.**
+
+- Phải resolve mọi supported data từ một coherent fixture/definition snapshot của request.
+- Tính full response size trước.
+- nếu >128 bytes trả `7F 22 14`, không partial positive payload.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Verification |
+|---|---|
+| [SWE-DATA-001](#swe-data-001) | Zero/odd/incomplete/5-occurrence vectors |
+| [SWE-DATA-002](#swe-data-002) | Duplicate and mixed supported/unknown vectors |
+| [SWE-DATA-003](#swe-data-003) | Unknown-only and dynamic-before-define |
+| [SWE-DATA-004](#swe-data-004) | Concurrent fixture update and repeated32-byte dynamic DID |
+
+</details>
+
 
 Read response is `62` followed by each supported DID and its exact-length data. No status/length byte is inserted between DID and data. LOCAL-DATA-1 treats Table146’s explicit unassigned-dynamic NRC31 as an exception to Figure15 generic supported-DID filtering; this interpretation is documented rather than silently conflating undefined allocated DID with an unknown static identifier. ADA/client must use the catalog or dynamic definition to validate boundaries. These are diagnostic fixture values, not Vehicle Data quality-wrapper payloads.
 
@@ -60,14 +133,90 @@ Read response is `62` followed by each supported DID and its exact-length data. 
 
 ### 4.2 Clear, negative responses and lifetime
 
-| ID | Required behavior | Verification |
-|---|---|---|
-| SWE-DATA-005 | Define01 uses append semantics, order and bounds above; successful response `6C 01 <target DID>` | Define then append vs clear-and-redefine |
-| SWE-DATA-006 | Malformed define format (no range or nonmultiple-of4 tail), malformed clear length (not2 or4 bytes)→NRC13; unsupported base subfunction including02→NRC12 | Wrong length and unsupported operation |
-| SWE-DATA-007 | Unsupported allocation target, source, dynamic source, invalid/partial-scalar range, excessive total byte/range bound→NRC31; rejected append leaves earlier definition unchanged | Boundary/overflow/rollback vectors |
-| SWE-DATA-008 | `2C 03 <DID>` accepts any identifier in F200..F3FF and returns `6C 03 <DID>`, removing allocated definition if present; undeclared identifier in that namespace is a positive no-op. Outside namespace→NRC31 | F300 defined/undefined; F304 no-op;0100 rejected |
-| SWE-DATA-009 | `2C 03` clears all allocated dynamic records and returns `6C 03`; both specific and clear-all are idempotent | Repeat clear-all;22 dynamic returns31 |
-| SWE-DATA-010 | Dynamic definitions are discarded on process restart; no automatic extended-session/security negotiation. A cleared/lost allocated F300..F303 dynamic DID causes31 even in mixed22; unallocated unknown identifiers keep the generic omission rule | Restart/clear and subsequent22 |
+
+<a id="swe-data-005"></a>
+### SWE-DATA-005 — Nối thêm nguồn vào dynamic DID
+
+**Mục đích nghiệp vụ.** Giữ thứ tự nguồn dữ liệu khi define nhiều lần.
+
+**Yêu cầu chính xác.**
+
+- Define01 phải append theo semantics, thứ tự và bounds đã định nghĩa.
+- Thành công trả `6C 01 <target DID>`.
+
+
+<a id="swe-data-006"></a>
+### SWE-DATA-006 — Phân biệt sai format với subfunction chưa hỗ trợ
+
+**Mục đích nghiệp vụ.** Giúp tester nhận đúng nguyên nhân request bị từ chối.
+
+**Yêu cầu chính xác.**
+
+- Define không có range hoặc tail không là bội4, clear length khác2/4 trả NRC13.
+- Unsupported base subfunction, kể cả02, trả NRC12.
+
+
+<a id="swe-data-007"></a>
+### SWE-DATA-007 — Từ chối toàn bộ lần append không hợp lệ
+
+**Mục đích nghiệp vụ.** Giữ định nghĩa dynamic DID trước đó không bị thay đổi một phần.
+
+**Yêu cầu chính xác.**
+
+- Allocation target/source không hỗ trợ, dynamic source, invalid/partial-scalar range hoặc vượt total byte/range bound trả NRC31.
+- Rejected append giữ earlier definition nguyên vẹn.
+
+
+<a id="swe-data-008"></a>
+### SWE-DATA-008 — Xóa riêng một DID theo namespace
+
+**Mục đích nghiệp vụ.** Cho phép clear lặp lại ngay cả khi chưa có định nghĩa.
+
+**Yêu cầu chính xác.**
+
+- `2C 03 <DID>` chấp nhận mọi identifier trong F200..F3FF, trả `6C 03 <DID>` và xóa allocated definition nếu có.
+- Undeclared identifier trong namespace là positive no-op.
+- ngoài namespace trả NRC31.
+
+
+<a id="swe-data-009"></a>
+### SWE-DATA-009 — Xóa toàn bộ dynamic definitions
+
+**Mục đích nghiệp vụ.** Giúp tester dọn dữ liệu tạm bằng thao tác lặp lại an toàn.
+
+**Yêu cầu chính xác.**
+
+- `2C 03` xóa mọi allocated dynamic records và trả `6C 03`.
+- Specific clear và clear-all đều idempotent.
+
+
+<a id="swe-data-010"></a>
+### SWE-DATA-010 — Xóa định nghĩa tạm sau restart
+
+**Mục đích nghiệp vụ.** Tránh hiểu dynamic DID trong RAM là dữ liệu đã lưu bền vững.
+
+**Yêu cầu chính xác.**
+
+- Dynamic DID definitions bị bỏ khi process restart.
+- không tự negotiate extended-session/security.
+- Allocated F300..F303 đã clear/mất phải gây31 kể cả mixed22.
+- unallocated unknown IDs vẫn dùng generic omission rule.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Verification |
+|---|---|
+| [SWE-DATA-005](#swe-data-005) | Define then append vs clear-and-redefine |
+| [SWE-DATA-006](#swe-data-006) | Wrong length and unsupported operation |
+| [SWE-DATA-007](#swe-data-007) | Boundary/overflow/rollback vectors |
+| [SWE-DATA-008](#swe-data-008) | F300 defined/undefined; F304 no-op;0100 rejected |
+| [SWE-DATA-009](#swe-data-009) | Repeat clear-all;22 dynamic returns31 |
+| [SWE-DATA-010](#swe-data-010) | Restart/clear and subsequent22 |
+
+</details>
+
 
 No define-by-memory-address02, periodic DID service0x2A, arbitrary memory access or nested dynamic reference is added. F200..F3FF **clear-valid namespace** is broader than the four-slot **define allocation subset**; this distinction is intentional.
 
@@ -98,23 +247,174 @@ The stored representation also records catalog version and fixture revision capt
 
 For01/02, `effective_mask=request_mask &09`; select a configured DTC iff `(stored_status & effective_mask)!=0`. Unsupported mask bits are ignored rather than NRC31. Mask00 or mask containing only unsupported bits yields count0/empty list. A DTC with status00 remains configured/stored but does not match these queries. Snapshot03 is **not filtered** by a status mask and may still enumerate a stored capture whose DTC status later becomes00.
 
-| ID | Required behavior | Verification |
-|---|---|---|
-| SWE-DATA-011 | `19 01 <mask>` exact3 bytes→`59 01 09 01 <count MSB><count LSB>`; count matches selection rule over one committed fixture revision | FF/01/08/00/80 vectors |
-| SWE-DATA-012 | `19 02 <mask>` exact3 bytes→`59 02 09` followed by ascending matching `<DTC:3><status:1>` records; zero match gives header-only positive response | FF/01/08/00 vectors |
-| SWE-DATA-013 | `19 03` exact2 bytes→`59 03` followed by all stored `<DTC:3><snapshot number:1>` associations, sorted by DTC then record number. No status availability, status byte, field count or captured data is inserted | Initial two captures, empty captures, status00 with capture |
-| SWE-DATA-014 |01/02/03 wrong length→`7F 19 13`; unsupported base subfunction including04→`7F 19 12`. Read uses one committed fixture revision and never enumerates an association without a stored capture | Length/unsupported/injection-race vectors |
+
+<a id="swe-data-011"></a>
+### SWE-DATA-011 — Đếm DTC đúng mask và revision
+
+**Mục đích nghiệp vụ.** Giữ kết quả đếm nhất quán với dữ liệu đã commit.
+
+**Yêu cầu chính xác.**
+
+- `19 01 <mask>` đúng 3 bytes trả `59 01 09 01 <count MSB><count LSB>`.
+- Count phải khớp selection rule của cùng một committed fixture revision.
+
+
+<a id="swe-data-012"></a>
+### SWE-DATA-012 — Liệt kê DTC phù hợp mask
+
+**Mục đích nghiệp vụ.** Giúp tester đọc đúng DTC và status trong một kết quả ổn định.
+
+**Yêu cầu chính xác.**
+
+- `19 02 <mask>` đúng 3 bytes trả `59 02 09` rồi các `<DTC:3><status:1>` phù hợp theo thứ tự tăng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không match trả positive chỉ header.
+
+
+<a id="swe-data-013"></a>
+### SWE-DATA-013 — Liệt kê liên kết DTC và snapshot đã lưu
+
+**Mục đích nghiệp vụ.** Tránh nhầm danh sách định danh với nội dung snapshot.
+
+**Yêu cầu chính xác.**
+
+- `19 03` đúng 2 bytes trả `59 03` rồi mọi association `<DTC:3><snapshot number:1>` đã lưu, sắp DTC rồi record number.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không thêm status availability, status byte, field count hoặc captured data.
+
+
+<a id="swe-data-014"></a>
+### SWE-DATA-014 — Giữ response đọc DTC đúng định dạng
+
+**Mục đích nghiệp vụ.** Tránh liệt kê liên kết chưa có dữ liệu chụp thực tế.
+
+**Yêu cầu chính xác.**
+
+- 01/02/03 sai length trả `7F 19 13`.
+- unsupported base subfunction kể cả04 trả `7F 19 12`.
+- Read dùng một committed fixture revision và không liệt kê association chưa có stored capture.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Verification |
+|---|---|
+| [SWE-DATA-011](#swe-data-011) | FF/01/08/00/80 vectors |
+| [SWE-DATA-012](#swe-data-012) | FF/01/08/00 vectors |
+| [SWE-DATA-013](#swe-data-013) | Initial two captures, empty captures, status00 with capture |
+| [SWE-DATA-014](#swe-data-014) | Length/unsupported/injection-race vectors |
+
+</details>
+
 
 ## 6. Persistence and fixture-injection boundary
 
-| ID | Required behavior | Verification |
-|---|---|---|
-| SWE-DATA-015 | DTC statuses plus actual snapshot objects and associations persist across Diagnostic process restart. On genuinely new empty test storage, initialize dataset revision1 once; normal restart does not overwrite an existing valid injected dataset with defaults | Restart after injection |
-| SWE-DATA-016 | Before enabling19 reads, load and validate the whole dataset (schema/catalog version, exactly configured DTC codes, status subset09, association uniqueness, numbers01..FE, exact capture DID lengths). Corrupt/unreadable storage marks capability data NOT_READY; do not silently replace it and report valid defaults. Reject through the typed internal/backend-unavailable outcome defined by the enclosing Diagnostic spec; do not fabricate an ECU NRC for storage failure | Corrupt store/read failure; valid malformed request remains13 |
-| SWE-DATA-017 | Authorized **test-admin fixture operation**, separate from UDS, replaces a complete validated dataset atomically and publishes success only after durable commit. Failed validation/write leaves old revision observable; racing reads see old or new whole revision, never partial combinations | Kill/write failure and concurrent1903 |
-| SWE-DATA-018 | Injection may set only configured DTC statuses00/01/08/09 and up to4 captures per configured DTC, record numbers01..FE unique within that DTC, each capture containing0100/0101 exact-length bytes. It does not create arbitrary DTC codes, unsupported bits or dangling associations | Bounds, duplicate association, unsupported data |
-| SWE-DATA-019 | Existing captures are immutable; supplying identical key with changed bytes is rejected. To recapture, allocate a new number or explicitly replace the entire test scenario using reset-fixture operation. Removing captures is an explicit fixture action, not spontaneous status/age behavior | Same-key mutation rejected; explicit sandbox reset |
-| SWE-DATA-020 | Test fixture operations are local authorized controls with revision/precondition checks; no diagnostic service14/2E, cloud command, real power monitor, debounce, DTC aging/healing or automatic snapshot capture trigger is introduced | Ensure unsupported UDS remains unsupported and no actual BBB input dependency |
+
+<a id="swe-data-015"></a>
+### SWE-DATA-015 — Khôi phục dataset đã lưu sau restart
+
+**Mục đích nghiệp vụ.** Giữ dữ liệu test đã inject thay vì tự seed lại mặc định.
+
+**Yêu cầu chính xác.**
+
+- DTC statuses, snapshot objects thật và associations phải tồn tại qua Diagnostic restart.
+- normal restart không ghi defaults đè valid injected dataset.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ với test storage mới thật sự rỗng mới initialize dataset revision1 một lần.
+
+
+<a id="swe-data-016"></a>
+### SWE-DATA-016 — Kiểm tra toàn bộ dataset trước khi phục vụ
+
+**Mục đích nghiệp vụ.** Ngăn kho hỏng được trình bày như dữ liệu diagnostic hợp lệ.
+
+**Yêu cầu chính xác.**
+
+- Trước19 reads phải load/validate schema/catalog version, đúng configured DTC codes, status subset09, unique associations, numbers01..FE và exact capture DID lengths.
+- Kho corrupt/unreadable làm capability data NOT_READY.
+- không thay ngầm bằng defaults hợp lệ.
+- Trả typed internal/backend-unavailable theo Diagnostic spec, không bịa ECU NRC cho storage failure.
+
+
+<a id="swe-data-017"></a>
+### SWE-DATA-017 — Thay dataset test theo một lần commit
+
+**Mục đích nghiệp vụ.** Giữ read đồng thời luôn thấy toàn bộ bản cũ hoặc toàn bộ bản mới.
+
+**Yêu cầu chính xác.**
+
+- Authorized test-admin fixture operation riêng với UDS được replace full validated dataset nguyên tử.
+- Validation/write lỗi giữ old revision.
+- racing reads không thấy partial combinations.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ báo success sau durable commit.
+
+
+<a id="swe-data-018"></a>
+### SWE-DATA-018 — Giới hạn dữ liệu được test injection tạo
+
+**Mục đích nghiệp vụ.** Tránh fixture tạo DTC hoặc snapshot ngoài catalog.
+
+**Yêu cầu chính xác.**
+
+- Injection chỉ đặt configured DTC statuses00/01/08/09 và tối đa 4 captures mỗi configured DTC.
+- Record numbers01..FE phải unique trong DTC, mỗi capture có0100/0101 exact-length bytes.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tạo arbitrary DTC codes, unsupported bits hoặc dangling associations.
+
+
+<a id="swe-data-019"></a>
+### SWE-DATA-019 — Giữ snapshot đã chụp bất biến
+
+**Mục đích nghiệp vụ.** Bảo toàn ý nghĩa dữ liệu chụp và thao tác recapture.
+
+**Yêu cầu chính xác.**
+
+- Existing captures bất biến.
+- cùng key nhưng khác bytes phải bị từ chối.
+- Muốn recapture phải dùng number mới hoặc reset-fixture operation để replace toàn test scenario.
+- Xóa captures là explicit fixture action, không do status/age tự phát.
+
+
+<a id="swe-data-020"></a>
+### SWE-DATA-020 — Giữ fixture controls ngoài nghiệp vụ UDS
+
+**Mục đích nghiệp vụ.** Cho phép test có quyền mà không thêm các dịch vụ diagnostic ngoài phạm vi.
+
+**Yêu cầu chính xác.**
+
+- Test fixture operations là local authorized controls có revision/precondition checks.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không thêm diagnostic service14/2E, cloud command, real power monitor, debounce, DTC aging/healing hoặc automatic snapshot capture trigger.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Verification |
+|---|---|
+| [SWE-DATA-015](#swe-data-015) | Restart after injection |
+| [SWE-DATA-016](#swe-data-016) | Corrupt store/read failure; valid malformed request remains13 |
+| [SWE-DATA-017](#swe-data-017) | Kill/write failure and concurrent1903 |
+| [SWE-DATA-018](#swe-data-018) | Bounds, duplicate association, unsupported data |
+| [SWE-DATA-019](#swe-data-019) | Same-key mutation rejected; explicit sandbox reset |
+| [SWE-DATA-020](#swe-data-020) | Ensure unsupported UDS remains unsupported and no actual BBB input dependency |
+
+</details>
+
 
 Live source-value fixture updates to0100/0101 are volatile, default on process start and must be explicitly identified as such in fixture controls. DTC snapshot captures persist independently. `boot_counter=42` is synthetic data, not a promise to count restarts. Service storage implementation/transaction mechanism belongs to SWE.2; only atomic/durable visible behavior is specified here.
 

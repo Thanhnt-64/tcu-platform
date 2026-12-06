@@ -2,6 +2,22 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-06 — Biên tập service specs để dễ hiểu
+
+User yêu cầu mẫu spec có mục đích nghiệp vụ, yêu cầu chính xác và xử lý lỗi; bỏ ví dụ/cách kiểm chứng trong từng requirement rồi áp dụng toàn bộ service specs có cùng vấn đề. Biên tập395requirements trong14files, phần vai trò/thuật ngữ của22service artifacts; viết lại phần flow/API/recovery của các SRS diagnostic và MCU ICD. [Quy ước](../swe1/reading-guide.md) và [hồ sơ đối chiếu](../verification/spec-readability-review.md) ghi phạm vi, source và giới hạn review.
+
+Giữ parent/case/gate cells ở bảng truy vết thu gọn; code/layout/vector/test assets riêng vẫn được giữ. tools/check_specs.py hỗ trợ stable heading IDs cùng legacy tables; không coi trace links là definitions. Audit PASS395requirement IDs theo từng file, mọi numeric/inline-code/symbolic token của nghĩa vụ gốc,1.206reference table rows và4code-fenced blocks; đối chiếu prose nhạy cảm riêng để bổ sung các chi tiết terminal retention/bridge disconnect/profile pinning trước bàn giao. Checker PASS618relative targets/559requirement IDs/29existing PlantUMLenvelopes; git diff --check exit0, staged whitespace check trước local commit. Đây là editorial self-review, không phải independent peer review mới hoặc product Pass.
+
+Không sửa PlantUML, JSON vectors hoặc source sản phẩm; không tự baseline profiles hoặc đóng deferred decisions. Product tests vẫn NOT RUN. CFG-AQ-001 vẫn chờ user; các kickoff SWE.2 edits trước đó được bảo toàn trong cùng đợt tài liệu local, một commit mới và chưa push thêm.
+
+## 2026-12-05 — Bắt đầu ConfigMgr SWE.2 qua Q&A
+
+User chọn ConfigMgr là service đầu tiên cho SWE.2 và muốn hỏi–đáp để học business. Mở [SWE.2 index](../swe2/README.md), [architecture working draft](../swe2/configuration-manager-architecture.md), [Q&A/decision record](../proposals/configuration/swe2-discussion.md) và TASK-025. Dùng SWE.1/CONFIG-OWNER-1/fixture catalog cùng ADR-002 làm đầu vào; chưa soạn full architecture trước khi thảo luận hoặc suy user accept toàn profile Proposed.
+
+Vòng CFG-AQ-001 dùng owner timer fixture offline qua hai committed changes2000/5000ms, phân biệt durable desired, current actual confidence và receipt history. Assistant đề xuất reconnect lấy latest full snapshot5000 thay replay mọi intermediate activation; đang chờ user phản biện/câu trả lời, chưa đóng CP gates hoặc chốt increment fixture/schema/database/execution model. Apps vẫn defer; chưa code/source IPC integration, PlantUML mới hoặc runtime tests. Local documentation edits được giữ cho quá trình thảo luận; chưa push thêm.
+
+Self-check kickoff: `python3 tools/check_specs.py` PASS579relative targets/559requirement definitions/29existing PlantUML envelopes; `git diff --check` exit0. Đây là kiểm tra tài liệu, không là SWE.2 independent review hoặc product verification; chưa commit mới trong vòng Q&A đang mở.
+
 ## 2026-12-05 — Bốn core-service SWE.1 drafts, app để sau
 
 User yêu cầu agents tự hoàn thiện draft chuyên nghiệp cho HealthMgr, Connectivity, VehicleData và Positioning/GNSS; application SWE.1 Telemetry/Cloud MQTT/NTRIP/SOME-IP chủ động defer. Giao bốn writer theo service và hai independent peer-agent reviewers theo nhóm platform/data. Root tích hợp [reading index](../swe1/README.md), [batch review](../verification/core-service-drafts.md), SYS.3/catalog refinement, status/backlog/handoff và cập nhật ASPICE mapping theo tiến độ thực tế. Không thay direction mỗi business service một process hoặc IPC reuse đã chọn; engineering defaults được ghi Proposed, không suy thành user acceptance.
@@ -10,7 +26,7 @@ Mỗi package gồm SRS, companion contract/profile, hai PlantUML sources và pl
 
 Final package có136 SWE requirements/111 planned procedures: Health32/25, Connectivity36/31, VehicleData32/26, Positioning36/29; CAN/state22vectors và GNSS/correction25vectors đều expected oracles nguyên gốc, chưa product execution. [Platform review](../verification/core-platform-services-review.md) và [data review](../verification/core-data-services-review.md) giữ original findings và author resolution. CPR-001/002 xử lý probe evidence-age và route-effect notification marker; root nêu thêm Observe handoff concern, reviewer xác minh CPR-003 cho cả Health/Connectivity. CDR-001/002 sửa immutable GNSS ingress và Fix/Sink observation continuity. Authors sửa, reviewers đọc lại actual sources rồi xác nhận cả5findings resolved/clarified ở mức tài liệu; không còn finding OPEN trong scoped review, implementation gates vẫn mở.
 
-Structural checker PASS 549relative targets/559unique requirement IDs/29PlantUML envelopes toàn repo; scoped inspection PASS 136requirement rows/111case definitions cùng parent/case references. PlantUML1.2025.2 engine `-checkonly` PASS tám nguồn mới, temporary cache/jar ngoài Git; không render hoặc product runtime. `git diff --check` và `git diff --cached --check` exit0; staged scope29Markdown/PlantUMLfiles. TASK-020..023 Done chỉ cho draft/review delivery, artifacts vẫn Proposed; TASK-024 global verification strategy/matrix còn Todo. Chưa product code, route mutation, fault injection hoặc BBB action; mọi runtime scenario NOT RUN. Một commit local mới cho batch, chỉ push khi user yêu cầu, chưa merge master hoặc tag baseline.
+Structural checker PASS 549relative targets/559unique requirement IDs/29PlantUML envelopes toàn repo; scoped inspection PASS 136requirement rows/111case definitions cùng parent/case references. PlantUML1.2025.2 engine `-checkonly` PASS tám nguồn mới, temporary cache/jar ngoài Git; không render hoặc product runtime. `git diff --check` và `git diff --cached --check` exit0; staged scope29Markdown/PlantUMLfiles. TASK-020..023 Done chỉ cho draft/review delivery, artifacts vẫn Proposed; TASK-024 global verification strategy/matrix còn Todo. Chưa product code, route mutation, fault injection hoặc BBB action; mọi runtime scenario NOT RUN. User sau đó yêu cầu push, đã publish đúng một commit8cae10b lên project-setup và verify remote cùng SHA; chưa merge master hoặc tag baseline.
 
 ## 2026-12-05 — Chốt hướng tái sử dụng SocketDesignService cho IPC
 

@@ -1,5 +1,20 @@
 # Đặc tả yêu cầu phần mềm — LifecycleMgr
 
+## Vai trò của tài liệu
+
+LifecycleMgr công bố mode hoạt động và điều phối dừng một nhóm process TCU. Nó giữ cùng stop intent và hạn cuối dù coordinator kết nối lại hoặc restart.
+
+Power giữ input/quality; Lifecycle điều phối participant theo dependency; supervisor ngoài nhóm giữ deadline/enforcement/exit evidence; observer ngoài nhóm xác nhận STOPPED.
+
+**Thuật ngữ cần biết.**
+
+- **Stop intent/control epoch:** một lần dừng đã được supervisor nhận / danh tính của lần chạy có quyền điều khiển hiện hành.
+- **Participant/manifest:** process tham gia dừng / danh sách và dependency đã giữ cố định.
+- **Admission/cleanup/enforcement:** nhận việc mới / hoàn tất hoặc hủy công việc đang giữ / cưỡng chế process exit khi cần.
+- **Exit evidence:** bằng chứng process đã thoát; ACK hoặc lệnh kill mới được gửi chưa phải bằng chứng này.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** SRS-LCM-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-11-24, Asia/Saigon.
 **Profile:** LCM-SIM-1. **Owner/process:** LifecycleMgr / `lifecycle-service`.
 **Status:** Proposed; ba agent Customer/Architect/Developer review theo vai, chưa user baseline.
@@ -62,7 +77,7 @@ Cache được dùng tối đa tới `revalidate_by = last_valid_original_at+300
 Khi `now >= revalidate_by` mà chưa có current owner context hợp lệ thay thế, cached context mất authority; đây là expiry của khả năng tin cache, không phải tự xác lập source STALE.
 Power có thể coalesce notification khi nhận nhiều valid sample cùng giá trị. Lifecycle không được từ timestamp cache cũ mà tự công bố source STALE hoặc buộc Power phát mọi sample.
 Refresh không xong/mất authority thì giữ known mode, `ignition_authoritative=false` với `CACHE_UNCONFIRMED`/`STALE_CONTEXT`; Power-reported quality lịch sử phải kèm evaluation time và không được trình bày như current truth.
-Canonical STALE chỉ được áp dụng từ Power current snapshot; tại owner, ngưỡng vẫn age>=3000ms. Power snapshot giữ nguyên last-valid time không được gia hạn cache ceiling chỉ vì evaluation/IPC time mới hơn.
+Canonical STALE chỉ được áp dụng từ Power current snapshot; tại owner, ngưỡng vẫn age>=3000 ms. Power snapshot giữ nguyên last-valid time không được gia hạn cache ceiling chỉ vì evaluation/IPC time mới hơn.
 Refresh/read không chờ vô hạn hoặc tạo queue không giới hạn; exact refresh cadence, timeout và finite load budget là LP-003/004 trước affected code.
 Nguồn UNKNOWN không tự đổi ignition thành OFF hoặc operating mode; nguồn LOST không phải exit evidence.
 Sau Lifecycle restart, không phục hồi historical ignition thành fresh: resync Power, nếu chưa có current authority thì state/reason phản ánh thiếu dữ liệu.
@@ -84,7 +99,7 @@ Tên method mô tả hành vi; class/thread/IDL/binary encoding và IPC binding 
 Request envelope ràng buộc authenticated principal, boot/clock domain, scope, control epoch, manifest/config revision, operation ID, content và immutable `not_after`.
 Lifecycle process generation không phải identity của stop intent: intent phải tiếp tục tồn tại khi coordinator instance thay đổi.
 Canonical content binding, bounded result/history representation và error wire codes là LP-003.
-Unknown admission chỉ được commit trước `not_after` và trong admission window <=1000ms từ valid request ingress; không gia hạn window khi retry.
+Unknown admission chỉ được commit trước `not_after` và trong admission window <=1000 ms từ valid request ingress; không gia hạn window khi retry.
 Exact accepted retry của current scope/control epoch trả historical acceptance + current stop observations, kể cả deadline đã qua; không tạo side effect mới.
 Payload/deadline đổi dưới cùng operation ID là conflict; request khác trong scope đang stopping chỉ tham chiếu stop hiện hữu, không tạo deadline mới.
 Old control epoch không được mutation run mới; có thể query lịch sử đã giữ qua API riêng. Unknown/expired operation không được commit muộn.
@@ -110,8 +125,8 @@ Lỗi platform không phải UDS NRC; không thêm diagnostic-request lifecycle/
 
 Supervisor linearizes một intent tại `t0` và ghi nhận đủ scope/manifest/identity/deadline trước ACCEPTED.
 Stop deadline bất biến `t0+5000ms`; cleanup cutoff đề xuất `t0+4000ms`, phần còn lại dành enforcement/exit observation.
-Admission <=1s là budget riêng trước t0; profile này có thể tới **6s từ request ingress tới stop deadline**.
-Đây là proposed clarification của SYS-LC-007, chưa được gọi là đạt yêu cầu5s tính từ CLI request; LP-001 cần review trước baseline.
+Admission <=1 s là budget riêng trước t0; profile này có thể tới **6 s từ request ingress tới stop deadline**.
+Đây là proposed clarification của SYS-LC-007, chưa được gọi là đạt yêu cầu5 s tính từ CLI request; LP-001 cần review trước baseline.
 CLI/query/evidence phải hiển thị riêng `request_received_at`, admission outcome và thời điểm quan sát outcome, `accepted_at=t0`, cleanup cutoff và stop deadline.
 Mốc ingress là lúc nhận local request hợp lệ; không tuyên bố bao gồm external network delay hoặc thời gian user thao tác CLI.
 Reply nhận muộn không thay accepted_at; admission timeout có thể là OUTCOME_UNKNOWN dù supervisor đã accepted trước đó.
@@ -119,7 +134,7 @@ Các mốc chưa biết phải là unknown/null có reason, không bịa một t
 Mất reply, duplicate stop, participant thay đổi hoặc coordinator restart không được reset t0, manifest hay deadline.
 Coordinator báo PREPARING_STOP/gate STOPPING; participant đóng admission khi quan sát event/snapshot, không tuyên bố atomic transition toàn hệ thống.
 Hold của PowerMgr hoặc cleanup đang chạy không kéo dài stop; grant đến trước khi Power quan sát STOPPING không cấp quyền nhận việc mới.
-Consumer cleanup trước, provider cần thiết giữ tới boundary theo pinned dependency plan; Lifecycle dừng theo plan sau điều phối cần thiết, không chờ từng service thêm5s.
+Consumer cleanup trước, provider cần thiết giữ tới boundary theo pinned dependency plan; Lifecycle dừng theo plan sau điều phối cần thiết, không chờ từng service thêm5 s.
 Supervisor chặn normal start/restart trong stopped/stopping control epoch; coordinator recovery nếu có chỉ tiếp tục cùng intent và phải nằm trong deadline cũ.
 Tại deadline, đóng băng outcome: GRACEFUL khi toàn bộ exit được xác nhận qua đường graceful; FORCED khi đã cần cưỡng chế và xác nhận toàn bộ exit; INCOMPLETE khi thiếu confirmation.
 Current observations sau deadline có thể cập nhật; outcome/timing verdict cũ không được sửa thành Pass do exit muộn.
@@ -135,47 +150,474 @@ Abrupt model power loss do harness vẫn có thể kết thúc mọi workload tr
 
 Các câu bắt buộc dưới đây là proposed engineering contract, không tự trở thành user acceptance.
 
-| ID | Yêu cầu quan sát được | Parent | Planned verification |
-|---|---|---|---|
-| SWE-LCM-001 | LifecycleMgr phải là owner operating context/stop coordination riêng process; Power giữ canonical input và supervisor giữ process enforcement | SYS-LCM-001/003 | VLM-01/04 |
-| SWE-LCM-002 | Local status/config error phải quan sát được <=10s theo target hiện có, không chờ cloud/Power/app READY; status query target <=1s ở reference load | SYS-LCM-001 | VLM-01/02 |
-| SWE-LCM-003 | Capability lifecycle, readiness, health và operating mode phải riêng fields/reasons; RUNNING không đồng nghĩa mọi capability READY | SYS-LCM-001 | VLM-02 |
-| SWE-LCM-004 | Self-control chưa init/resync phải báo INITIALIZING; sau init/no ignition báo STANDBY; valid OFF→PARKED, ACC/ON/START→ACTIVE | SYS-LCM-002 | VLM-03 |
-| SWE-LCM-005 | Power-reported invalid/stale ignition, mất Power link hoặc context không revalidate được phải giữ known mode với authoritative=false và reason riêng; không tự stop, giả OFF hoặc suy canonical STALE từ cache cũ | SYS-LCM-002 | VLM-04/05/06 |
-| SWE-LCM-006 | Power phải tiếp tục sở hữu canonical quality. Lifecycle dùng authenticated current owner context với source evaluation/original valid time và cache ceiling last_valid+3000ms; bounded revalidation trước khi dùng quá ceiling, nếu không xác nhận được thì authority=false/CACHE_UNCONFIRMED. IPC/duplicate/unchanged historical metadata không gia hạn ceiling và không buộc every-sample event | SYS-LCM-002 | VLM-05/06 |
-| SWE-LCM-007 | Snapshot/observation phải coherent, có initial/reconnect resync và nhận biết generation/revision; drop retired-generation/non-increasing revision events không tạo effect | SYS-LCM-002/003 | VLM-06/07 |
-| SWE-LCM-008 | Gate v1 phải tuân LC-POWER-1; RUNNING chỉ sau self-init và supervisor NO_STOP hiện hành, độc lập Power/app readiness. Normal restart/reconnect trước accepted stop được resync RUNNING trong cùng control epoch, không cần new run | SYS-LCM-003 | VLM-01/07/08 |
-| SWE-LCM-009 | Gate disconnect/generation change/unconfirmed authority phải là UNKNOWN phía consumer tới authenticated resync; old RUNNING không được mở STOPPING | SYS-LCM-003 | VLM-07/08 |
-| SWE-LCM-010 | Stop mutation phải xác thực quyền và pin immutable boot/clock/scope/control epoch/manifest/config/operation identity; old context không tác động run mới | SYS-LCM-004/008 | VLM-09/16/20 |
-| SWE-LCM-011 | Chỉ báo ACCEPTED sau supervisor linearizes intent với t0/stop ID/deadline; absent Lifecycle record hoặc reply timeout không được coi là no effect | SYS-LCM-004 | VLM-09/10 |
-| SWE-LCM-012 | Unknown admission phải bounded <=1s và commit trước immutable not_after; quá hạn không được commit mới. CLI/query phải phân biệt request_received_at, admission outcome/observation, accepted_at và stop deadline; unknown outcome không được giả thành no effect | SYS-LCM-004 | VLM-09/17 |
-| SWE-LCM-013 | Exact accepted retry trong current epoch phải trả historical acceptance/current observations mà không reset deadline; changed content cùng ID phải conflict | SYS-LCM-004 | VLM-10/17 |
-| SWE-LCM-014 | Scope đang stopping không tạo intent/deadline mới từ operation khác; old epoch replay bị từ chối và chỉ query history theo contract | SYS-LCM-004/007 | VLM-10/16/17 |
-| SWE-LCM-015 | Stop đã accepted phải noncancellable; ignition ON, Power hold hoặc config change không được mở admission lại | SYS-LCM-005 | VLM-11/18 |
-| SWE-LCM-016 | Tổng stop deadline phải là t0+5s; profile cleanup4s/enforcement reserve1s không cộng timeout riêng mỗi participant; admission riêng không được che bằng claim5s từ ingress | SYS-LCM-005 | VLM-09/12/13 |
-| SWE-LCM-017 | Phải công bố PREPARING_STOP/STOPPING cho accepted intent và preserve stop identity/deadline qua Lifecycle generation change | SYS-LCM-003/005/007 | VLM-07/11/14 |
-| SWE-LCM-018 | Participant đóng admission khi quan sát stop; không được tuyên bố gate IPC globally atomic hoặc coi late hold grant là quyền làm việc sau stop | SYS-LCM-005 | VLM-08/11 |
-| SWE-LCM-019 | Cleanup phải theo pinned manifest/dependency plan, giữ provider cần thiết trong budget; không phụ thuộc HealthMgr report đầy đủ để xác định scope | SYS-LCM-005/008 | VLM-12/18 |
-| SWE-LCM-020 | Supervisor phải giữ deadline/enforcement khi Lifecycle chết trong supported fault model; normal participant restart bị chặn, coordinator recovery chỉ tiếp tục intent cũ | SYS-LCM-005/007 | VLM-14 |
-| SWE-LCM-021 | Deadline outcome GRACEFUL/FORCED/INCOMPLETE phải dựa supervisor exit evidence tại deadline, không dựa stop/flush ACK hoặc đã gửi kill | SYS-LCM-006 | VLM-12/13 |
-| SWE-LCM-022 | Thiếu exit confirmation phải báo STOP_INCOMPLETE + unresolved participants; không công bố STOPPED từ trạng thái chưa xác định | SYS-LCM-006 | VLM-13/15 |
-| SWE-LCM-023 | Outside observer chỉ công bố STOPPED khi toàn pinned scope kể cả Lifecycle đã exit; API không hứa final event từ process đã chết | SYS-LCM-006 | VLM-13/15 |
-| SWE-LCM-024 | Deadline outcome/timing verdict phải immutable sau deadline; late exit chỉ cập nhật current observation, không sửa thành on-time Pass | SYS-LCM-006 | VLM-15 |
-| SWE-LCM-025 | Lifecycle restart phải resync supervisor: NO_STOP hiện hành cho phép same-epoch RUNNING; accepted intent bắt buộc giữ STOPPING/stop ID/deadline và không tự rearm. Historical ignition không phục hồi thành fresh | SYS-LCM-002/007 | VLM-06/07/14 |
-| SWE-LCM-026 | Supervisor unavailable/state unknown phải fail closed cho control admission/rearm, giữ API reason; không giả định timer/enforcement còn sống | SYS-LCM-007 | VLM-01/14/19 |
-| SWE-LCM-027 | Control epoch mới chỉ được operator authorize sau confirmed old scope STOPPED; INCOMPLETE hoặc Lifecycle restart không đủ điều kiện new run | SYS-LCM-007 | VLM-15/16 |
-| SWE-LCM-028 | Scope phải giới hạn configured TCU group và pin process instance/cgroup; exclude host OS/SSH/supervisor/outside observer, chống PID reuse | SYS-LCM-008 | VLM-16/20 |
-| SWE-LCM-029 | Active manifest/config revision và stop deadline không hot-reset; thay đổi scope/apply policy phải có review và new-run/restart semantics | SYS-LCM-008 | VLM-18 |
-| SWE-LCM-030 | Health/report outage chỉ ảnh hưởng report authority; workload độc lập không bị global stop/restart, stop không chờ health vô hạn | SYS-LCM-001/008 | VLM-02/18 |
-| SWE-LCM-031 | Owner persistence report phải phân biệt cleanup requested/acknowledged/confirmed commit; Lifecycle không tự suy durable hoặc diagnostic result thành công | SYS-LCM-005/006 | VLM-12/15 |
-| SWE-LCM-032 | Read/observe/log/history/mutation admission phải có finite limits và explicit overflow/slow-consumer semantics trước affected code; không cấp một phần manifest | SYS-LCM-008 | VLM-21 |
-| SWE-LCM-033 | Power gate UNKNOWN không cấm owner ReleaseHold hợp lệ; Power still enforce identity/envelope/cache và expiry gốc, acquire/renew theo LC-POWER-1 | SYS-LCM-003 | VLM-08 |
-| SWE-LCM-034 | Abrupt-loss simulation phải không chờ Lifecycle/hold/flush, không tác động board power thật và không thêm UDS request-progress/job model | SYS-LCM-007/008 | VLM-19/20 |
+
+<a id="swe-lcm-001"></a>
+### SWE-LCM-001 — Giao đúng trách nhiệm điều phối và thực thi stop
+
+**Mục đích nghiệp vụ.** Giữ Lifecycle, Power và supervisor không tranh quyền quyết định.
+
+**Yêu cầu chính xác.**
+
+- LifecycleMgr phải là process riêng sở hữu operating context và điều phối stop.
+- Power giữ canonical input.
+- supervisor giữ process enforcement.
+
+
+<a id="swe-lcm-002"></a>
+### SWE-LCM-002 — Cung cấp trạng thái trước khi dependency sẵn sàng
+
+**Mục đích nghiệp vụ.** Cho phép CLI nhìn thấy lỗi khởi động mà không bị vòng chờ.
+
+**Yêu cầu chính xác.**
+
+- Local status/config error phải quan sát được <=10 s theo target hiện có.
+- Status query có target <=1 s tại reference load.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không chờ cloud/Power/app READY.
+
+
+<a id="swe-lcm-003"></a>
+### SWE-LCM-003 — Phân biệt trạng thái của process và nghiệp vụ
+
+**Mục đích nghiệp vụ.** Tránh hiểu process đang chạy là mọi chức năng đã sẵn sàng.
+
+**Yêu cầu chính xác.**
+
+- Capability lifecycle, readiness, health và operating mode phải có fields/reasons riêng.
+- RUNNING không có nghĩa mọi capability READY.
+
+
+<a id="swe-lcm-004"></a>
+### SWE-LCM-004 — Xác định mode từ input đã xác nhận
+
+**Mục đích nghiệp vụ.** Giữ cách chuyển ACTIVE/PARKED/STANDBY có quy tắc rõ.
+
+**Yêu cầu chính xác.**
+
+- Self-control chưa init/resync phải INITIALIZING.
+- Sau init mà chưa có ignition báo STANDBY.
+- Valid OFF chuyển PARKED.
+- ACC/ON/START chuyển ACTIVE.
+
+
+<a id="swe-lcm-005"></a>
+### SWE-LCM-005 — Giữ mode nhưng báo chưa xác nhận khi mất input
+
+**Mục đích nghiệp vụ.** Tránh giả ignition OFF hoặc tự dừng từ dữ liệu thiếu.
+
+**Yêu cầu chính xác.**
+
+- Power báo invalid/stale ignition, Power link mất hoặc context không xác nhận lại được thì giữ known mode, đặt authoritative=false và reason riêng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tự stop, giả OFF hoặc suy canonical STALE từ cache cũ.
+
+
+<a id="swe-lcm-006"></a>
+### SWE-LCM-006 — Để Power quyết định quality ignition
+
+**Mục đích nghiệp vụ.** Giữ các consumer có cùng nguồn xác nhận freshness.
+
+**Yêu cầu chính xác.**
+
+- Power tiếp tục sở hữu canonical quality.
+- Lifecycle dùng authenticated current owner context có source evaluation/original valid time và cache ceiling last_valid+3000 ms.
+- Trước dùng quá ceiling phải revalidation hữu hạn.
+- không xác nhận được thì authority=false/CACHE_UNCONFIRMED.
+- IPC/duplicate/unchanged historical metadata không gia hạn ceiling.
+- không bắt buộc every-sample event.
+
+
+<a id="swe-lcm-007"></a>
+### SWE-LCM-007 — Đồng bộ snapshot theo generation và revision
+
+**Mục đích nghiệp vụ.** Tránh áp dụng event cũ sau reconnect hoặc restart.
+
+**Yêu cầu chính xác.**
+
+- Snapshot/observation phải nhất quán, có initial/reconnect resync và nhận biết generation/revision.
+- Retired-generation hoặc non-increasing revision events phải bị bỏ, không tạo effect.
+
+
+<a id="swe-lcm-008"></a>
+### SWE-LCM-008 — Mở gate RUNNING sau khi xác nhận không có stop
+
+**Mục đích nghiệp vụ.** Cho phép phục hồi kết nối bình thường mà không tạo run mới.
+
+**Yêu cầu chính xác.**
+
+- Gate v1 phải tuân LC-POWER-1.
+- Normal restart/reconnect trước accepted stop được resync RUNNING trong cùng control epoch, không cần new run.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ RUNNING sau self-init và supervisor NO_STOP hiện hành, độc lập Power/app readiness.
+
+
+<a id="swe-lcm-009"></a>
+### SWE-LCM-009 — Đóng quyền mới khi gate chưa rõ
+
+**Mục đích nghiệp vụ.** Tránh event RUNNING cũ làm mở lại hệ thống đang dừng.
+
+**Yêu cầu chính xác.**
+
+- Gate disconnect, generation change hoặc authority chưa xác nhận phải UNKNOWN phía consumer tới authenticated resync.
+- Old RUNNING không được mở STOPPING.
+
+
+<a id="swe-lcm-010"></a>
+### SWE-LCM-010 — Gắn stop với đúng phạm vi và lần chạy
+
+**Mục đích nghiệp vụ.** Tránh lệnh dừng cũ tác động vào các process của run mới.
+
+**Yêu cầu chính xác.**
+
+- Stop mutation phải xác thực quyền và giữ bất biến boot/clock/scope/control epoch/manifest/config/operation identity.
+- Old context không được tác động new run.
+
+
+<a id="swe-lcm-011"></a>
+### SWE-LCM-011 — Chỉ báo ACCEPTED sau supervisor nhận intent
+
+**Mục đích nghiệp vụ.** Giúp người gọi biết deadline stop đã thật sự bắt đầu.
+
+**Yêu cầu chính xác.**
+
+- Chỉ báo ACCEPTED sau khi supervisor xác lập intent theo một thứ tự duy nhất cùng t0/stop ID/deadline.
+- Lifecycle không có record hoặc reply timeout chưa chứng minh no effect.
+
+
+<a id="swe-lcm-012"></a>
+### SWE-LCM-012 — Giới hạn thời gian nhận stop mới
+
+**Mục đích nghiệp vụ.** Phân biệt lúc nhận request với lúc supervisor chấp nhận dừng.
+
+**Yêu cầu chính xác.**
+
+- Unknown admission phải <=1 s và commit trước immutable not_after.
+- quá hạn không commit mới.
+- CLI/query phải phân biệt request_received_at, admission outcome/observation, accepted_at và stop deadline.
+- Unknown outcome không được trình bày như no effect.
+
+
+<a id="swe-lcm-013"></a>
+### SWE-LCM-013 — Giữ deadline khi gửi lại cùng stop
+
+**Mục đích nghiệp vụ.** Tránh retry vô tình cấp thêm thời gian dừng.
+
+**Yêu cầu chính xác.**
+
+- Exact accepted retry trong current epoch trả historical acceptance và current observations, không reset deadline.
+- Cùng ID khác nội dung phải conflict.
+
+
+<a id="swe-lcm-014"></a>
+### SWE-LCM-014 — Không tạo thêm stop intent cho scope đang dừng
+
+**Mục đích nghiệp vụ.** Giữ một hạn cuối duy nhất cho mỗi lần dừng.
+
+**Yêu cầu chính xác.**
+
+- Operation khác trên scope đang stopping không tạo intent/deadline mới.
+- Old epoch replay bị từ chối, chỉ query history theo contract.
+
+
+<a id="swe-lcm-015"></a>
+### SWE-LCM-015 — Giữ stop đã chấp nhận là không hủy được
+
+**Mục đích nghiệp vụ.** Tránh ignition hoặc thay cấu hình vô tình mở lại workload.
+
+**Yêu cầu chính xác.**
+
+- Stop đã accepted phải noncancellable.
+- Ignition ON, Power hold hoặc config change không được mở admission lại.
+
+
+<a id="swe-lcm-016"></a>
+### SWE-LCM-016 — Tính chung deadline dừng toàn scope
+
+**Mục đích nghiệp vụ.** Tránh cộng timeout của từng participant thành thời gian dài hơn cam kết.
+
+**Yêu cầu chính xác.**
+
+- Stop deadline là t0+5 s.
+- Profile cleanup4 s/enforcement reserve1 s không cộng timeout riêng mỗi participant.
+- Admission tính riêng.
+- không được claim5 s từ ingress để che thời gian admission.
+
+
+<a id="swe-lcm-017"></a>
+### SWE-LCM-017 — Công bố cùng stop identity qua restart coordinator
+
+**Mục đích nghiệp vụ.** Giúp participant tiếp tục cùng lệnh dừng đã nhận.
+
+**Yêu cầu chính xác.**
+
+- Với accepted intent phải công bố PREPARING_STOP/STOPPING.
+- Stop identity/deadline phải được giữ qua Lifecycle generation change.
+
+
+<a id="swe-lcm-018"></a>
+### SWE-LCM-018 — Yêu cầu participant đóng admission khi thấy stop
+
+**Mục đích nghiệp vụ.** Giữ quyền thực hiện công việc phù hợp với stop đã quan sát.
+
+**Yêu cầu chính xác.**
+
+- Participant phải đóng admission khi quan sát stop.
+- late hold grant không cho quyền làm việc sau stop.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tuyên bố IPC gate globally atomic.
+
+
+<a id="swe-lcm-019"></a>
+### SWE-LCM-019 — Dọn workload theo dependency đã chọn
+
+**Mục đích nghiệp vụ.** Giữ các provider cần thiết sống đủ lâu cho cleanup.
+
+**Yêu cầu chính xác.**
+
+- Cleanup phải theo manifest/dependency plan đã giữ cố định trong budget.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không phụ thuộc HealthMgr report đủ để xác định scope.
+
+
+<a id="swe-lcm-020"></a>
+### SWE-LCM-020 — Giữ enforcement khi coordinator chết
+
+**Mục đích nghiệp vụ.** Đảm bảo một process Lifecycle lỗi không xóa lệnh dừng đã nhận.
+
+**Yêu cầu chính xác.**
+
+- Supervisor phải giữ deadline/enforcement khi Lifecycle chết trong supported fault model.
+- Normal participant restart bị chặn.
+- coordinator recovery chỉ tiếp tục intent cũ.
+
+
+<a id="swe-lcm-021"></a>
+### SWE-LCM-021 — Đánh giá stop bằng bằng chứng process đã exit
+
+**Mục đích nghiệp vụ.** Tránh coi ACK hoặc lệnh kill là dừng thành công.
+
+**Yêu cầu chính xác.**
+
+- Deadline outcome GRACEFUL/FORCED/INCOMPLETE phải dựa supervisor exit evidence tại deadline.
+- Stop/flush ACK hoặc việc đã gửi kill không đủ.
+
+
+<a id="swe-lcm-022"></a>
+### SWE-LCM-022 — Báo rõ participant chưa xác nhận exit
+
+**Mục đích nghiệp vụ.** Tránh công bố toàn hệ thống đã dừng khi còn process chưa rõ.
+
+**Yêu cầu chính xác.**
+
+- Thiếu exit confirmation phải báo STOP_INCOMPLETE cùng unresolved participants.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không công bố STOPPED từ trạng thái chưa xác định.
+
+
+<a id="swe-lcm-023"></a>
+### SWE-LCM-023 — Quan sát STOPPED từ ngoài scope
+
+**Mục đích nghiệp vụ.** Cho phép xác nhận cả Lifecycle đã thoát mà không đòi process chết phát event.
+
+**Yêu cầu chính xác.**
+
+- Outside observer chỉ công bố STOPPED khi toàn pinned scope, kể cả Lifecycle, đã exit.
+- API không hứa final event từ process đã chết.
+
+
+<a id="swe-lcm-024"></a>
+### SWE-LCM-024 — Giữ kết luận deadline bất biến
+
+**Mục đích nghiệp vụ.** Giữ phép đo đúng dù process thoát muộn sau hạn.
+
+**Yêu cầu chính xác.**
+
+- Sau deadline, deadline outcome/timing verdict không đổi.
+- Late exit chỉ cập nhật current observation, không sửa kết quả thành on-time Pass.
+
+
+<a id="swe-lcm-025"></a>
+### SWE-LCM-025 — Khôi phục coordinator từ supervisor hiện hành
+
+**Mục đích nghiệp vụ.** Tránh restart làm mất stop hoặc tự phục hồi trạng thái cũ như mới.
+
+**Yêu cầu chính xác.**
+
+- Lifecycle restart phải resync supervisor.
+- Current NO_STOP cho phép same-epoch RUNNING.
+- accepted intent bắt buộc giữ STOPPING/stop ID/deadline, không tự rearm.
+- Historical ignition không phục hồi thành fresh.
+
+
+<a id="swe-lcm-026"></a>
+### SWE-LCM-026 — Chặn điều khiển khi supervisor chưa rõ
+
+**Mục đích nghiệp vụ.** Tránh hứa enforcement còn hoạt động khi không có bằng chứng.
+
+**Yêu cầu chính xác.**
+
+- Supervisor unavailable/state unknown phải chặn control admission/rearm và giữ API reason.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không giả timer/enforcement còn sống.
+
+
+<a id="swe-lcm-027"></a>
+### SWE-LCM-027 — Chỉ mở run mới sau xác nhận run cũ đã dừng
+
+**Mục đích nghiệp vụ.** Tránh hai thế hệ workload cùng chạy ngoài ý muốn.
+
+**Yêu cầu chính xác.**
+
+- Control epoch mới chỉ do operator authorize sau confirmed old scope STOPPED.
+- INCOMPLETE hoặc Lifecycle restart chưa đủ điều kiện new run.
+
+
+<a id="swe-lcm-028"></a>
+### SWE-LCM-028 — Giới hạn stop vào nhóm TCU đã cấu hình
+
+**Mục đích nghiệp vụ.** Bảo vệ host, SSH và supervisor khỏi lệnh dừng workload.
+
+**Yêu cầu chính xác.**
+
+- Scope phải giới hạn configured TCU group, giữ process instance/cgroup để chống PID reuse.
+- Host OS, SSH, supervisor và outside observer nằm ngoài scope.
+
+
+<a id="swe-lcm-029"></a>
+### SWE-LCM-029 — Giữ manifest và cấu hình của stop đang chạy
+
+**Mục đích nghiệp vụ.** Tránh thay đổi nóng làm đổi phạm vi hoặc hạn cuối đã cam kết.
+
+**Yêu cầu chính xác.**
+
+- Active manifest/config revision và stop deadline không hot-reset.
+- Thay scope/apply policy cần review cùng new-run/restart semantics.
+
+
+<a id="swe-lcm-030"></a>
+### SWE-LCM-030 — Giữ Health outage độc lập workload
+
+**Mục đích nghiệp vụ.** Tránh report hỏng trở thành lý do dừng toàn platform.
+
+**Yêu cầu chính xác.**
+
+- Health/report outage chỉ ảnh hưởng report authority.
+- Workload độc lập không bị global stop/restart.
+- stop không đợi Health vô hạn.
+
+
+<a id="swe-lcm-031"></a>
+### SWE-LCM-031 — Giữ persistence evidence riêng cleanup ACK
+
+**Mục đích nghiệp vụ.** Tránh báo dữ liệu đã lưu chỉ vì service nhận yêu cầu cleanup.
+
+**Yêu cầu chính xác.**
+
+- Owner persistence report phải phân biệt cleanup requested, acknowledged và confirmed commit.
+- Lifecycle không tự suy durable hoặc diagnostic result success.
+
+
+<a id="swe-lcm-032"></a>
+### SWE-LCM-032 — Giới hạn mọi trạng thái điều phối
+
+**Mục đích nghiệp vụ.** Ngăn observer chậm hoặc lịch sử làm coordinator hết tài nguyên.
+
+**Yêu cầu chính xác.**
+
+- Read/observe/log/history/mutation admission phải có finite limits và hành vi overflow/slow-consumer rõ trước affected code.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không cấp một phần manifest.
+
+
+<a id="swe-lcm-033"></a>
+### SWE-LCM-033 — Cho phép trả Power hold khi gate UNKNOWN
+
+**Mục đích nghiệp vụ.** Giúp owner dọn quyền đang giữ mà không mở quyền mới.
+
+**Yêu cầu chính xác.**
+
+- Power gate UNKNOWN không cấm ReleaseHold hợp lệ.
+- Power vẫn kiểm tra identity/envelope/cache và expiry gốc.
+- acquire/renew theo LC-POWER-1.
+
+
+<a id="swe-lcm-034"></a>
+### SWE-LCM-034 — Giữ abrupt loss khác graceful stop
+
+**Mục đích nghiệp vụ.** Mô phỏng mất nguồn đột ngột mà không điều khiển điện thật.
+
+**Yêu cầu chính xác.**
+
+- Abrupt-loss simulation không chờ Lifecycle, hold hoặc flush.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tác động board power thật và không thêm UDS request-progress/job model.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Parent | Planned verification |
+|---|---|---|
+| [SWE-LCM-001](#swe-lcm-001) | SYS-LCM-001/003 | VLM-01/04 |
+| [SWE-LCM-002](#swe-lcm-002) | SYS-LCM-001 | VLM-01/02 |
+| [SWE-LCM-003](#swe-lcm-003) | SYS-LCM-001 | VLM-02 |
+| [SWE-LCM-004](#swe-lcm-004) | SYS-LCM-002 | VLM-03 |
+| [SWE-LCM-005](#swe-lcm-005) | SYS-LCM-002 | VLM-04/05/06 |
+| [SWE-LCM-006](#swe-lcm-006) | SYS-LCM-002 | VLM-05/06 |
+| [SWE-LCM-007](#swe-lcm-007) | SYS-LCM-002/003 | VLM-06/07 |
+| [SWE-LCM-008](#swe-lcm-008) | SYS-LCM-003 | VLM-01/07/08 |
+| [SWE-LCM-009](#swe-lcm-009) | SYS-LCM-003 | VLM-07/08 |
+| [SWE-LCM-010](#swe-lcm-010) | SYS-LCM-004/008 | VLM-09/16/20 |
+| [SWE-LCM-011](#swe-lcm-011) | SYS-LCM-004 | VLM-09/10 |
+| [SWE-LCM-012](#swe-lcm-012) | SYS-LCM-004 | VLM-09/17 |
+| [SWE-LCM-013](#swe-lcm-013) | SYS-LCM-004 | VLM-10/17 |
+| [SWE-LCM-014](#swe-lcm-014) | SYS-LCM-004/007 | VLM-10/16/17 |
+| [SWE-LCM-015](#swe-lcm-015) | SYS-LCM-005 | VLM-11/18 |
+| [SWE-LCM-016](#swe-lcm-016) | SYS-LCM-005 | VLM-09/12/13 |
+| [SWE-LCM-017](#swe-lcm-017) | SYS-LCM-003/005/007 | VLM-07/11/14 |
+| [SWE-LCM-018](#swe-lcm-018) | SYS-LCM-005 | VLM-08/11 |
+| [SWE-LCM-019](#swe-lcm-019) | SYS-LCM-005/008 | VLM-12/18 |
+| [SWE-LCM-020](#swe-lcm-020) | SYS-LCM-005/007 | VLM-14 |
+| [SWE-LCM-021](#swe-lcm-021) | SYS-LCM-006 | VLM-12/13 |
+| [SWE-LCM-022](#swe-lcm-022) | SYS-LCM-006 | VLM-13/15 |
+| [SWE-LCM-023](#swe-lcm-023) | SYS-LCM-006 | VLM-13/15 |
+| [SWE-LCM-024](#swe-lcm-024) | SYS-LCM-006 | VLM-15 |
+| [SWE-LCM-025](#swe-lcm-025) | SYS-LCM-002/007 | VLM-06/07/14 |
+| [SWE-LCM-026](#swe-lcm-026) | SYS-LCM-007 | VLM-01/14/19 |
+| [SWE-LCM-027](#swe-lcm-027) | SYS-LCM-007 | VLM-15/16 |
+| [SWE-LCM-028](#swe-lcm-028) | SYS-LCM-008 | VLM-16/20 |
+| [SWE-LCM-029](#swe-lcm-029) | SYS-LCM-008 | VLM-18 |
+| [SWE-LCM-030](#swe-lcm-030) | SYS-LCM-001/008 | VLM-02/18 |
+| [SWE-LCM-031](#swe-lcm-031) | SYS-LCM-005/006 | VLM-12/15 |
+| [SWE-LCM-032](#swe-lcm-032) | SYS-LCM-008 | VLM-21 |
+| [SWE-LCM-033](#swe-lcm-033) | SYS-LCM-003 | VLM-08 |
+| [SWE-LCM-034](#swe-lcm-034) | SYS-LCM-007/008 | VLM-19/20 |
+
+</details>
+
 
 ## 7. Planned verification scenarios
 
 Tất cả scenario **NOT RUN**. Component fixtures có controlled clock; integration dùng process/supervisor thật trong scoped test setup.
-Khi kiểm tra stop4/5s với ignition FRESH, Power tiếp tục nhận valid sample mỗi1s và Lifecycle được refresh/revalidate current context; không yêu cầu Power gửi mọi equal-value sample thành event.
+Khi kiểm tra stop4/5 s với ignition FRESH, Power tiếp tục nhận valid sample mỗi 1 s và Lifecycle được refresh/revalidate current context; không yêu cầu Power gửi mọi equal-value sample thành event.
 
 | Case | Tình huống | Expected observations / evidence |
 |---|---|---|

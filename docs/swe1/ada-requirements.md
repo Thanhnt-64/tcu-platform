@@ -1,39 +1,235 @@
 # SWE.1 — ADA software requirements, draft v0.1
 
-Date: 2026-11-21. Owner: ADA service. Status: derived requirements for review from user agreements; no software verification performed, not a baseline. Protocol reference ISO14229-1:2013. Source interpretation is limited to the clauses actually reviewed in [reference notes](../references/iso14229-1-2013-review.md).
+## Vai trò của tài liệu
+
+ADA là cửa vào diagnostic cho tester. Nó kiểm tra yêu cầu, xác định ECU cần gọi, chuẩn bị network/session theo chính sách và kiểm tra kết quả cuối.
+
+CLI gửi yêu cầu logic; ADA điều phối; RemoteDiag chuyển request/response; MCU quản lý partial network và CAN/ISO-TP; Diagnostic phục vụ ECU nội bộ.
+
+**Thuật ngữ cần biết.**
+
+- **Physical/functional:** gửi tới một ECU cụ thể hoặc nhóm ECU theo operation policy.
+- **NRC:** mã phản hồi âm do ECU trả; lỗi cục bộ của platform được báo riêng.
+- **TesterPresent:** bản tin duy trì session khi chính sách yêu cầu, không phải timer mặc định cho mọi SID.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
+Ngày:2026-11-21. Owner: ADA service. Trạng thái: yêu cầu suy ra từ user agreements để review; chưa software verification hoặc baseline. Protocol reference ISO14229-1:2013; diễn giải chỉ giới hạn trong clauses đã đọc ở [reference notes](../references/iso14229-1-2013-review.md).
 
 ## Sources and traceability boundary
 
-- A-IN: user accepted logical target + raw UDS input on 2026-11-21.
-- A-LOCAL: user accepted CLI→ADA→RemoteDiag→local Diagnostic path with no CAN/network preparation.
-- A-PREP: user confirmed direct MCU partial-network API, finite network retry, ordinary10 03 session preparation and failure behavior.
-- A-RESULT: user accepted single final result, source-attributed raw responses and distinct platform errors/NRC, no public lifecycle model.
-- A-POLICY: ADA queue, per-operation functional/session policy accepted in principle, details explicitly deferred.
+- A-IN: user chốt logical target và raw UDS input ngày2026-11-21.
+- A-LOCAL: user chốt CLI→ADA→RemoteDiag→local Diagnostic, không CAN/network preparation.
+- A-PREP: user xác nhận gọi MCU partial-network API trực tiếp, retry mở mạng hữu hạn, gửi10 03 chuẩn bị session và hành vi khi lỗi.
+- A-RESULT: user chốt một final result, raw responses có source, platform errors riêng NRC; không public lifecycle model.
+- A-POLICY: queue ADA, functional/session policy theo operation đã đồng ý về hướng; chi tiết còn deferred.
 
-Sources recorded in [proposal agreements](../proposals/diagnostic/architecture.md). SYS.1 intent STK-010..014 supplies general diagnostic context; old SYS-CMD/SYS-DIAG job/client allocation differs from revised ADA/local-server scope. Do not claim exact SYS.2 trace complete: impact reconciliation is DP-013 in [open points](../proposals/diagnostic/open-points.md), mandatory before diagnostic SWE.1 baseline. Requirements below avoid inheriting cloud persistence/exactly-once/UDS-client Diagnostic assumptions.
+Nguồn được ghi trong [proposal agreements](../proposals/diagnostic/architecture.md). SYS.1 STK-010..014 cho diagnostic intent chung. Phân bổ job/client cũ ở SYS-CMD/SYS-DIAG khác phạm vi ADA/local-server mới. Chưa được claim exact SYS.2 trace đầy đủ; phải đối chiếu impact theo DP-013 trong [open points](../proposals/diagnostic/open-points.md) trước diagnostic SWE.1 baseline. Các yêu cầu dưới không kế thừa ngầm cloud persistence/exactly-once hoặc giả định Diagnostic là UDS client.
 
 ## Request and result semantic contract
 
-Input: request_id, addressing PHYSICAL/FUNCTIONAL, logical target ECU/group, uds_request bytes including SID. Tester does not supply channel/partial network/timer implementation config. Authenticated caller context is bound to channel, not trusted merely from request payload. Result: request_id, overall error, responses[] of source_ecu/raw uds_response/validation_error as applicable. Encoding, numeric error codes and requestID scope/reuse are not fixed here.
+Input gồm request_id, addressing PHYSICAL/FUNCTIONAL, logical target ECU/group và uds_request bytes có SID. Tester không gửi channel/partial network/timer implementation config. Authenticated caller context liên kết channel; không chỉ tin request payload. Result gồm request_id, overall error và responses[] với source_ecu/raw uds_response/validation_error khi áp dụng. Encoding, numeric error codes và requestID scope/reuse chưa chốt ở đây.
 
-| ID | Required software behavior | Source | Verification scenario | Deferred gate |
-|---|---|---|---|---|
-| SWE-ADA-001 | Receive logical request contract above and associate the single final result with originating request/caller; do not require tester network mapping fields | A-IN/A-RESULT | CLI submits ReadVIN with only logical target; result associates correctly | Request identity scope defined before multi-client implementation |
-| SWE-ADA-002 | Validate request format/length, supported operation/addressing/profile and caller authorization before dispatch; invalid request returns corresponding platform error without local request/CAN transmission | A-IN/A-LOCAL | Mutated SID format, unsupported operation and denied caller show no downstream dispatch | Profile/schema limits at interface design |
-| SWE-ADA-003 | Resolve logical target into local/external routes, ECU network configuration and operation policy; unknown target/config error stops before dispatch. No global rule that all requests sharing SID need same session | A-IN/A-PREP | Local vs external, unknown target; same SID with DIDs requiring different session | DP-012 |
-| SWE-ADA-004 | Local route forwards through RemoteDiag to Diagnostic local server and validates returned response without acquiring partial network or emitting external CAN traffic | A-LOCAL | Local VIN read; MCU network/CAN counters unchanged | None for route principle |
-| SWE-ADA-005 | Queue requests for sequential processing; admission overload returns QUEUE_FULL rather than accepting unbounded work. Do not require public progress/lifecycle API | A-POLICY/A-RESULT | Burst admissions, overload explicit, no progress API requirement | DP-001/003 capacity/scheduling scope |
-| SWE-ADA-006 | For required external network, call MCU management API and wait for READY, not merely command accepted; retry network preparation finitely. Exhaustion returns NETWORK_PREPARATION_FAILED without main-request send | A-PREP | MCU opens on retry then succeeds; permanent failure never sends main request | DP-008 count/backoff/deadline/shared holds |
-| SWE-ADA-007 | If operation policy requires session preparation, send ordinary UDS10 03 through RemoteDiag and validate result before main request; failure returns SESSION_PREPARATION_FAILED preserving actual ECU NRC if any and no main-request transmission | A-PREP | Positive session then main request; session NRC/malformed/timeout prevents main send | DP-002/006 policy/reuse |
-| SWE-ADA-008 | Supply resolved route/operation/timer configuration to RemoteDiag and correlate incoming response with original request/source. Response format/SID/echo validation failure returns INVALID_RESPONSE, never success | A-IN/A-RESULT | Wrong response SID/DID/length and wrong source context | DP-007/009 timer/late-response details |
-| SWE-ADA-009 | On final valid ECU negative response retain raw PDU/NRC; physical result exposes ECU_NEGATIVE_RESPONSE. NRC78 is pending under reviewed protocol rules, not terminal rejection | A-RESULT, ISO AnnexA.1 NRC78 | Physical NRC31 vs NRC78→final positive | DP-009 pending/deadline mechanics |
-| SWE-ADA-010 | Main-request wait expiry produces RESPONSE_TIMEOUT and no automatic UDS retransmission. Timeout does not assert ECU operation never executed | A-RESULT | Drop response after successful transmission, count no automatic retry | DP-009 exact timer contract |
-| SWE-ADA-011 | Return one final result with source-attributed responses; public lifecycle status and streaming progress are not required. Preserve safe raw bytes for validation failures within profile bounds | A-RESULT | Positive, negative, timeout, invalid response and mixed functional results | DP-010 encoding/limits |
-| SWE-ADA-012 | Resolve functional preparation and completion policy by operation; support specified first-positive or collection-until-timer behavior only when that operation policy is defined. No universal all-or-fail/collect-all requirement | A-POLICY/A-RESULT | Separate first-positive and collect-window fixtures, no blanket success from first NRC | DP-005/006/007 must resolve per operation |
-| SWE-ADA-013 | Session maintenance is coordinated by ADA according to session/operation and applicable standard timing, not an unconditional TesterPresent timer per SID. MCU/server state and expiry are not assumed permanent from cache | A-PREP/A-POLICY; ISO9.2/9.6 | Default session without unnecessary keepalive; non-default maintenance fixtures | DP-002/003/004/011 |
+
+<a id="swe-ada-001"></a>
+### SWE-ADA-001 — Nhận yêu cầu theo ECU logic
+
+**Mục đích nghiệp vụ.** Giúp tester gọi diagnostic mà không phải biết cách ánh xạ bus.
+
+**Yêu cầu chính xác.**
+
+- ADA phải nhận logical request contract đã định nghĩa và gắn một final result với đúng request/caller ban đầu.
+- Tester không phải cung cấp các field ánh xạ mạng ECU.
+
+
+<a id="swe-ada-002"></a>
+### SWE-ADA-002 — Kiểm tra trước khi gửi diagnostic
+
+**Mục đích nghiệp vụ.** Tránh gửi yêu cầu sai định dạng hoặc vượt quyền tới ECU.
+
+**Yêu cầu chính xác.**
+
+- Trước dispatch phải kiểm tra format/length, operation, addressing, profile được hỗ trợ và quyền caller.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu sai, trả platform error tương ứng, không gửi local request hoặc CAN.
+
+
+<a id="swe-ada-003"></a>
+### SWE-ADA-003 — Tra cấu hình đích và chính sách operation
+
+**Mục đích nghiệp vụ.** Giữ quyết định nghiệp vụ diagnostic tại một đầu mối.
+
+**Yêu cầu chính xác.**
+
+- ADA phải resolve logical target thành route local/external, cấu hình mạng ECU và operation policy.
+- Unknown target hoặc config error phải dừng trước dispatch.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không áp một session rule chung cho mọi request có cùng SID.
+
+
+<a id="swe-ada-004"></a>
+### SWE-ADA-004 — Đi đúng luồng diagnostic nội bộ
+
+**Mục đích nghiệp vụ.** Giúp đọc dữ liệu chính TCU mà không mở mạng xe ngoài.
+
+**Yêu cầu chính xác.**
+
+- Route local phải qua RemoteDiag tới Diagnostic local server, rồi ADA kiểm tra response.
+- Luồng này không acquire partial network và không phát CAN ra ngoài.
+
+
+<a id="swe-ada-005"></a>
+### SWE-ADA-005 — Xử lý yêu cầu tuần tự với hàng đợi hữu hạn
+
+**Mục đích nghiệp vụ.** Tránh nhận công việc vượt khả năng xử lý của ADA.
+
+**Yêu cầu chính xác.**
+
+- ADA phải queue request để xử lý tuần tự.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi quá tải phải trả QUEUE_FULL thay vì nhận việc vô hạn.
+- Không yêu cầu public progress/lifecycle API.
+
+
+<a id="swe-ada-006"></a>
+### SWE-ADA-006 — Chờ partial network sẵn sàng thật
+
+**Mục đích nghiệp vụ.** Tránh gửi request chính trước khi có đường tới ECU ngoài.
+
+**Yêu cầu chính xác.**
+
+- Nếu cần external network, ADA gọi MCU management API và đợi READY.
+- command accepted chưa đủ.
+- Network preparation được retry hữu hạn.
+
+**Giới hạn và xử lý lỗi.**
+
+- Hết retry phải trả NETWORK_PREPARATION_FAILED và chưa gửi main request.
+
+
+<a id="swe-ada-007"></a>
+### SWE-ADA-007 — Chuẩn bị extended session khi operation cần
+
+**Mục đích nghiệp vụ.** Giúp request chính chỉ chạy sau khi ECU đã chấp nhận session cần thiết.
+
+**Yêu cầu chính xác.**
+
+- Nếu operation policy yêu cầu, ADA gửi UDS10 03 thông thường qua RemoteDiag và kiểm tra kết quả trước main request.
+- Thất bại trả SESSION_PREPARATION_FAILED, giữ ECU NRC thật nếu có và không truyền main request.
+
+
+<a id="swe-ada-008"></a>
+### SWE-ADA-008 — Kiểm tra response đúng yêu cầu ban đầu
+
+**Mục đích nghiệp vụ.** Ngăn dữ liệu trả về sai SID hoặc nội dung được coi là thành công.
+
+**Yêu cầu chính xác.**
+
+- ADA cấp route/operation/timer configuration đã resolve cho RemoteDiag và gắn response với đúng original request/source.
+
+**Giới hạn và xử lý lỗi.**
+
+- Sai response format, SID hoặc echo phải trả INVALID_RESPONSE, không báo success.
+
+
+<a id="swe-ada-009"></a>
+### SWE-ADA-009 — Giữ nguyên phản hồi âm của ECU
+
+**Mục đích nghiệp vụ.** Cho tester thấy lỗi ECU thật và phân biệt phản hồi đang chờ.
+
+**Yêu cầu chính xác.**
+
+- Với final valid ECU negative response, phải giữ raw PDU/NRC.
+- Physical result thể hiện ECU_NEGATIVE_RESPONSE.
+- NRC78 là pending theo protocol rules đã review, không phải terminal rejection.
+
+
+<a id="swe-ada-010"></a>
+### SWE-ADA-010 — Kết thúc khi hết thời gian chờ request chính
+
+**Mục đích nghiệp vụ.** Tránh vô tình thực hiện lặp diagnostic có side effect.
+
+**Yêu cầu chính xác.**
+
+- Hết hạn chờ main request phải trả RESPONSE_TIMEOUT, không tự truyền lại UDS.
+- Timeout không khẳng định ECU chưa thực hiện operation.
+
+
+<a id="swe-ada-011"></a>
+### SWE-ADA-011 — Trả một kết quả cuối cùng
+
+**Mục đích nghiệp vụ.** Giữ API tester đơn giản nhưng vẫn biết nguồn từng response.
+
+**Yêu cầu chính xác.**
+
+- ADA phải trả một final result chứa các response có nguồn rõ ràng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không yêu cầu public lifecycle status hoặc streaming progress.
+- Khi validation lỗi vẫn giữ raw bytes an toàn trong giới hạn profile.
+
+
+<a id="swe-ada-012"></a>
+### SWE-ADA-012 — Chọn chính sách functional theo operation
+
+**Mục đích nghiệp vụ.** Tránh một chính sách chung làm sai ý nghĩa các dịch vụ UDS khác nhau.
+
+**Yêu cầu chính xác.**
+
+- ADA phải resolve functional preparation và completion policy theo operation.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ hỗ trợ first-positive hoặc collection-until-timer khi operation policy tương ứng đã định nghĩa.
+- Không mặc định all-or-fail hoặc collect-all.
+
+
+<a id="swe-ada-013"></a>
+### SWE-ADA-013 — Duy trì session theo chính sách đã xác định
+
+**Mục đích nghiệp vụ.** Tránh phát TesterPresent không cần thiết hoặc tin session cache quá lâu.
+
+**Yêu cầu chính xác.**
+
+- ADA điều phối session maintenance theo session/operation và standard timing áp dụng.
+- không coi MCU/server state và expiry trong cache tồn tại mãi.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không bật một TesterPresent timer vô điều kiện cho từng SID.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Source | Verification scenario | Deferred gate |
+|---|---|---|---|
+| [SWE-ADA-001](#swe-ada-001) | A-IN/A-RESULT | CLI submits ReadVIN with only logical target; result associates correctly | Request identity scope defined before multi-client implementation |
+| [SWE-ADA-002](#swe-ada-002) | A-IN/A-LOCAL | Mutated SID format, unsupported operation and denied caller show no downstream dispatch | Profile/schema limits at interface design |
+| [SWE-ADA-003](#swe-ada-003) | A-IN/A-PREP | Local vs external, unknown target; same SID with DIDs requiring different session | DP-012 |
+| [SWE-ADA-004](#swe-ada-004) | A-LOCAL | Local VIN read; MCU network/CAN counters unchanged | None for route principle |
+| [SWE-ADA-005](#swe-ada-005) | A-POLICY/A-RESULT | Burst admissions, overload explicit, no progress API requirement | DP-001/003 capacity/scheduling scope |
+| [SWE-ADA-006](#swe-ada-006) | A-PREP | MCU opens on retry then succeeds; permanent failure never sends main request | DP-008 count/backoff/deadline/shared holds |
+| [SWE-ADA-007](#swe-ada-007) | A-PREP | Positive session then main request; session NRC/malformed/timeout prevents main send | DP-002/006 policy/reuse |
+| [SWE-ADA-008](#swe-ada-008) | A-IN/A-RESULT | Wrong response SID/DID/length and wrong source context | DP-007/009 timer/late-response details |
+| [SWE-ADA-009](#swe-ada-009) | A-RESULT, ISO AnnexA.1 NRC78 | Physical NRC31 vs NRC78→final positive | DP-009 pending/deadline mechanics |
+| [SWE-ADA-010](#swe-ada-010) | A-RESULT | Drop response after successful transmission, count no automatic retry | DP-009 exact timer contract |
+| [SWE-ADA-011](#swe-ada-011) | A-RESULT | Positive, negative, timeout, invalid response and mixed functional results | DP-010 encoding/limits |
+| [SWE-ADA-012](#swe-ada-012) | A-POLICY/A-RESULT | Separate first-positive and collect-window fixtures, no blanket success from first NRC | DP-005/006/007 must resolve per operation |
+| [SWE-ADA-013](#swe-ada-013) | A-PREP/A-POLICY; ISO9.2/9.6 | Default session without unnecessary keepalive; non-default maintenance fixtures | DP-002/003/004/011 |
+
+</details>
+
 
 ## Boundaries and implementation readiness
 
-ADA validation does not bypass Diagnostic server session/security eligibility or MCU API safety/transport checks. ISO-TP/frame handling belongs MCU. RemoteDiag executes response-wait timer configuration; precise callbacks/deadlines and session maintenance exception coordination must be specified via DP-009/004 before implementation. No requirement here selects IPC, classes, threads, transaction database or event bus.
+ADA validation không bỏ qua session/security eligibility của Diagnostic server hoặc MCU API safety/transport checks. ISO-TP/frame thuộc MCU. RemoteDiag thực thi response-wait timer configuration; callbacks/deadlines và session-maintenance exception coordination phải chốt qua DP-009/004 trước implementation. Tài liệu này chưa chọn IPC, classes, threads, transaction database hoặc event bus.
 
-Rows blocked by a DP are valid draft intent, **not implementation-ready behavior or complete test procedures**. Deferred matrix has owner/gate; user need not invent low-level business before further analysis. Acceptance tests require concrete limits/default profile once the associated gate closes. Current verification: document inspection only, all product scenarios NOT RUN.
+Requirement còn gate DP là draft intent hợp lệ, chưa phải behavior sẵn sàng implement hoặc complete test procedures. Deferred register giữ owner/gate; user không phải tự nghĩ low-level business để tiếp tục phân tích. Acceptance tests cần concrete limits/default profile khi gate tương ứng đóng. Hiện chỉ document inspection; mọi product scenario NOT RUN.

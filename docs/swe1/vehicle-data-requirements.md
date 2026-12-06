@@ -1,5 +1,20 @@
 # Đặc tả yêu cầu phần mềm — VehicleData
 
+## Vai trò của tài liệu
+
+VehicleData cung cấp giá trị và quality mới nhất của speed/fuel, đồng thời chuyển tiếp góc nhìn ignition chuẩn từ Power. Consumer đọc snapshot hoặc theo dõi meaningful changes.
+
+CAN adapter của VehicleData nhận speed/fuel mô phỏng. Power là nơi duy nhất quyết định quality ignition. VehicleData không tự trộn CAN với SOME/IP hoặc tạo quyền nguồn mới.
+
+**Thuật ngữ cần biết.**
+
+- **Last-valid/last-input:** mẫu hợp lệ cuối / kết quả kiểm tra input lần cuối; input lỗi không xóa mẫu tốt.
+- **Receive age:** tuổi từ lúc TCU nhận mẫu hợp lệ, không phải tuổi phép đo vật lý.
+- **Projection/confidence:** bản đọc lại dữ liệu owner khác / mức còn xác nhận được owner đó.
+- **Snapshot/gap:** bản trạng thái tại một điểm đọc / dấu gián đoạn yêu cầu đồng bộ lại.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** SRS-VD-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-12-05, Asia/Saigon.
 **Status/profile:** Proposed / `VD-SIM-1`. **Owner/process:** VehicleData / `vehicle-data-service`.
 **Môi trường:** Ubuntu trên BBB; laptop chạy nguồn/harness giả lập; mỗi business service một process.
@@ -64,7 +79,7 @@ Owner record giữ nguyên Power/input generation, Power revision, input revisio
 CONFIRMED xác nhận current owner assessment, không cấp quyền business/idle/operating mode; owner input availability vẫn độc lập freshness.
 Trước Power sync, `current=null`, authority UNCONFIRMED/reason DEPENDENCY_UNAVAILABLE; known signal vẫn đọc được và owner history nếu có vẫn truy cập được.
 Power có thể không phát event khi nhận valid ignition cùng giá trị. VehicleData revalidate bằng bounded current read; không dựa vào event silence để tự suy owner STALE.
-Cache ceiling khi owner báo FRESH là `min(owner_evaluated_at+500ms, last_valid_original_at+3000ms)`; khi owner báo STALE/UNAVAILABLE là owner_evaluated_at+500ms.
+Cache ceiling khi owner báo FRESH là `min(owner_evaluated_at+500ms, last_valid_original_at+3000ms)`; khi owner báo STALE/UNAVAILABLE là owner_evaluated_at+500 ms.
 Tại/qua ceiling, phải revalidate trước khi trả `current`; chưa thành công thì current=null, authority UNCONFIRMED/reason CACHE_UNCONFIRMED; giữ last-known record/as_of.
 Canonical STALE chỉ lấy từ current Power assessment. IPC receipt/duplicate old evaluation không gia hạn cache; evaluation mới có thể xác nhận cache nhưng không thay last-valid freshness boundary.
 Valid equal-value input với input revision mới có thể cập nhật origin trong current read dù không có event; Power/input ordering phải được bind tại VD-DP-003.
@@ -98,40 +113,433 @@ Resync không phát backlog cũ như current. Provider restart tạo generation 
 
 ## 5. Software requirements — proposed contract
 
-| ID | Yêu cầu phần mềm | Parent | Planned case |
-|---|---|---|---|
-| SWE-VD-001 | Chỉ nhận speed/fuel qua mapping VD-SIM-1; ignition chỉ project Power; không fusion/arbitration SOME/IP | SYS-VD-001/025 | VVD-01/16/24 |
-| SWE-VD-002 | Validate type, domain, DLC/status/padding/sentinel theo profile trước cập nhật canonical value; valid zero phải được giữ là dữ liệu | SYS-VD-001/025 | VVD-02/03/04 |
-| SWE-VD-003 | Startup speed/fuel và new provider generation phải null/UNAVAILABLE/NONE; không load historical cache như fresh | SYS-VD-004/016 | VVD-01/18 |
-| SWE-VD-004 | Invalid known signal chỉ đặt last-input INVALID; giữ nguyên last-valid value/time và không đổi signal khác | SYS-VD-002/006 | VVD-05/06 |
-| SWE-VD-005 | Invalid-only startup phải UNAVAILABLE/null-age/INVALID; không tạo implicit zero hoặc OFF | SYS-VD-003/008 | VVD-06 |
-| SWE-VD-006 | Valid input cùng/khác value phải cập nhật origin receive time, last-input VALID và chất lượng FRESH khi age dưới threshold | SYS-VD-005/012 | VVD-07 |
-| SWE-VD-007 | Self-owned value STALE khi age >=500ms speed hoặc >=3000ms fuel; đọc không trả FRESH quá boundary dù timer trễ | SYS-VD-007/022 | VVD-08/09 |
-| SWE-VD-008 | Age dùng monotonic ingress last-valid time, floor ms, null khi chưa có valid; UTC jump/dequeue delay không gia hạn tuổi | SYS-VD-009/022, SYS-OPS-004/005 | VVD-09 |
-| SWE-VD-009 | Unknown/unattributable frame chỉ drop/counter; không invalidate tùy ý speed/fuel/ignition | SYS-VD-018 | VVD-04/10 |
-| SWE-VD-010 | Endpoint availability độc lập freshness; CAN silence không xác nhận ECU disconnect; same-generation reconnect không tự refresh | SYS-VD-017 | VVD-11 |
-| SWE-VD-011 | Preserve exact ignition owner identities/revisions/timestamps/value/status; IPC reception không là valid ignition input | SYS-VD-002/009/017 | VVD-16/17 |
-| SWE-VD-012 | Revalidate ignition theo cache ceiling; unconfirmed dependency tách current authority khỏi last-known owner quality, không fake canonical STALE | SYS-VD-007/012/019 | VVD-16/17 |
-| SWE-VD-013 | Power/input generation mới chỉ được chọn qua authenticated resync; retire old context và không phục hồi historical current | SYS-VD-010/016 | VVD-18/19 |
-| SWE-VD-014 | ReadSignal phân biệt unknown với known unavailable; trả last-good value/unit, hai status/age và explicit as_of/authority khi projection unconfirmed | SYS-VD-019 | VVD-01/06/17 |
-| SWE-VD-015 | Snapshot capture một coherent state/revision/evaluated_at; age riêng từng signal; source instances/times không được ngụ ý simultaneous measurement | SYS-VD-020 | VVD-12 |
-| SWE-VD-016 | Observe initial/reconnect phải fence snapshot với successor stream; consumer không bị bỏ sót update ở ranh giới sync vô hạn | SYS-VD-010/013 | VVD-13 |
-| SWE-VD-017 | Chỉ apply revision tiến trong active generation; drop duplicates/retired events và resync unexpected generation | SYS-VD-010/016 | VVD-14/19 |
-| SWE-VD-018 | Meaningful changes phải quan sát được dưới latest-state semantics; age tick/equal sample không buộc event, nhưng valid sample vẫn refresh origin | SYS-VD-011/012 | VVD-07/14 |
-| SWE-VD-019 | Consumer chậm không block ingest/peers; allowance/progress hết phải gap hoặc close và yêu cầu resync, không silently promise history | SYS-VD-014/015/024 | VVD-15/20 |
-| SWE-VD-020 | Tải chuẩn phải đạt ingress→state <=100ms, read <=100ms, meaningful change→normal consumer <=200ms | SYS-VD-021 | VVD-21 |
-| SWE-VD-021 | Stale notification <=100ms sau boundary; ignition cần current owner assessment và dependency timing evidence, không stale bằng cache | SYS-VD-022 | VVD-08/16/21 |
-| SWE-VD-022 | Config hợp lệ/resources sẵn sàng: API ready <=10s không đợi source; resync <=1s khi channel/dependency ổn định | SYS-VD-023, SYS-OPS-001 | VVD-01/18/21 |
-| SWE-VD-023 | Enforce tối đa8 observer và64KiB/observer; observer thứ9 RESOURCE_LIMIT; sau1s no-send-progress không tăng backlog | SYS-VD-023/024, SYS-OPS-010 | VVD-15/20 |
-| SWE-VD-024 | Enforce finite raw/request/log/payload quotas tại mục6; flood drop trước unbounded allocation, counters không tạo map theo arbitrary CAN ID/caller | SYS-VD-014/024, SYS-OPS-003/010/011 | VVD-10/20/22 |
-| SWE-VD-025 | Bounded status/counters phải phân biệt source quality, projection confidence, queue drops và process readiness/health; logs rate-limit không lộ secret | SYS-VD-017, SYS-OPS-001/003/006 | VVD-11/22/23 |
-| SWE-VD-026 | Validate/pin full owner config; FIXED-V1 không hot đổi threshold/mapping; adopt actual keys chỉ qua CP-006 và owner contract | SYS-CFG-002/004/005/007 | VVD-24/25 |
-| SWE-VD-027 | Serialized activation phải fence owner/session/target, report actual full snapshot sau switch; Config outage không đổi confirmed runtime hoặc fake APPLIED | SYS-CFG-001/004/005 | VVD-25 |
-| SWE-VD-028 | Read/observe/test control phải có quyền riêng và authenticated provider/session; unsupported schema/clock không được diễn giải như valid signal | SYS-VD-025, SYS-OPS-006/011 | VVD-19/23 |
-| SWE-VD-029 | Sau observed stop, ngừng input admission, từ chối new business calls/observations bằng STOPPING; drain/cancel hữu hạn không kéo dài stop | SYS-OPS-001/013, SYS-LC-007 | VVD-26 |
-| SWE-VD-030 | Abrupt loss không bảo đảm flush/final event; restart reset current state, không đòi Power/Lifecycle/consumer sống để hoàn tất cleanup | SYS-VD-016, SYS-OPS-013, SYS-LC-008 | VVD-18/26 |
-| SWE-VD-031 | Read/injection separation và decoded numeric tolerance1e-6 đơn vị phải kiểm chứng bằng original vectors; không claim actual DBC/physical-age compliance | SYS-VD-025, SYS-OPS-013 | VVD-02/03/24 |
-| SWE-VD-032 | Tài nguyên/process/IPC phải đo cùng platform; không cấp toàn SYS-OPS-009 envelope cho VehicleData hoặc gọi fixture budget là Pass | SYS-OPS-009/010/013 | VVD-20/21/22 |
+
+<a id="swe-vd-001"></a>
+### SWE-VD-001 — Giữ nguồn riêng cho từng signal
+
+**Mục đích nghiệp vụ.** Tránh các service cùng ghi ignition hoặc trộn CAN và SOME/IP ngoài phạm vi.
+
+**Yêu cầu chính xác.**
+
+- Chỉ nhận speed/fuel qua mapping VD-SIM-1.
+- Ignition chỉ đọc từ Power.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không fusion/arbitration SOME/IP.
+
+
+<a id="swe-vd-002"></a>
+### SWE-VD-002 — Kiểm tra frame trước cập nhật signal
+
+**Mục đích nghiệp vụ.** Giữ giá trị sai hoặc sentinel không trở thành dữ liệu thật.
+
+**Yêu cầu chính xác.**
+
+- Trước cập nhật canonical value phải validate type, domain, DLC/status/padding/sentinel theo profile.
+- Giá trị zero hợp lệ phải giữ là dữ liệu.
+
+
+<a id="swe-vd-003"></a>
+### SWE-VD-003 — Khởi động với signal chưa có dữ liệu
+
+**Mục đích nghiệp vụ.** Tránh lịch sử trước restart được coi là input mới.
+
+**Yêu cầu chính xác.**
+
+- Startup speed/fuel và provider generation mới phải null/UNAVAILABLE/NONE.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không load historical cache như fresh.
+
+
+<a id="swe-vd-004"></a>
+### SWE-VD-004 — Giữ mẫu tốt cuối khi có input lỗi
+
+**Mục đích nghiệp vụ.** Giúp consumer còn đọc được giá trị đã xác nhận mà không làm mới tuổi.
+
+**Yêu cầu chính xác.**
+
+- Input invalid của known signal chỉ đặt last-input INVALID.
+- Giữ last-valid value/time và không đổi signal khác.
+
+
+<a id="swe-vd-005"></a>
+### SWE-VD-005 — Phân biệt chưa có mẫu tốt với giá trị zero
+
+**Mục đích nghiệp vụ.** Tránh consumer hiểu một tín hiệu chưa có thành xe dừng hoặc ignition OFF.
+
+**Yêu cầu chính xác.**
+
+- Invalid-only startup phải UNAVAILABLE/null-age/INVALID.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tạo implicit zero hoặc OFF.
+
+
+<a id="swe-vd-006"></a>
+### SWE-VD-006 — Làm mới tuổi khi nhận mẫu hợp lệ mới
+
+**Mục đích nghiệp vụ.** Giữ freshness đúng cả khi giá trị không đổi.
+
+**Yêu cầu chính xác.**
+
+- Valid input cùng hoặc khác value phải cập nhật origin receive time và last-input VALID.
+- Chất lượng là FRESH khi age dưới threshold.
+
+
+<a id="swe-vd-007"></a>
+### SWE-VD-007 — Đánh dấu stale ngay tại ranh giới tuổi
+
+**Mục đích nghiệp vụ.** Tránh trả FRESH vì callback timeout xử lý chậm.
+
+**Yêu cầu chính xác.**
+
+- Value do VehicleData sở hữu phải STALE tại age >=500 ms với speed hoặc >=3000 ms với fuel.
+- Read không được trả FRESH quá boundary dù timer trễ.
+
+
+<a id="swe-vd-008"></a>
+### SWE-VD-008 — Tính tuổi từ lúc frame vào TCU
+
+**Mục đích nghiệp vụ.** Tránh queue delay hoặc chỉnh UTC làm tín hiệu trông mới.
+
+**Yêu cầu chính xác.**
+
+- Age dùng monotonic ingress last-valid time, floor ms.
+- chưa có valid thì null.
+- UTC jump hoặc dequeue delay không gia hạn tuổi.
+
+
+<a id="swe-vd-009"></a>
+### SWE-VD-009 — Bỏ frame không xác định được signal
+
+**Mục đích nghiệp vụ.** Tránh input lạ vô tình invalidate tín hiệu khác.
+
+**Yêu cầu chính xác.**
+
+- Unknown/unattributable frame chỉ drop và tăng counter.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không invalidate tùy ý speed/fuel/ignition.
+
+
+<a id="swe-vd-010"></a>
+### SWE-VD-010 — Giữ kết nối và freshness là hai trạng thái riêng
+
+**Mục đích nghiệp vụ.** Tránh im lặng trên CAN bị hiểu là ECU mất kết nối hoặc reconnect làm tươi dữ liệu.
+
+**Yêu cầu chính xác.**
+
+- Endpoint availability độc lập freshness.
+- CAN silence không xác nhận ECU disconnect.
+- same-generation reconnect không tự refresh.
+
+
+<a id="swe-vd-011"></a>
+### SWE-VD-011 — Giữ nguyên mốc ignition của Power
+
+**Mục đích nghiệp vụ.** Cho mọi consumer nhìn cùng dữ liệu nguồn và tuổi gốc.
+
+**Yêu cầu chính xác.**
+
+- Phải giữ chính xác ignition owner identities/revisions/timestamps/value/status.
+- IPC reception không phải valid ignition input mới.
+
+
+<a id="swe-vd-012"></a>
+### SWE-VD-012 — Xác nhận lại cache ignition trước khi dùng quá hạn
+
+**Mục đích nghiệp vụ.** Tránh VehicleData tự đóng vai owner của quality ignition.
+
+**Yêu cầu chính xác.**
+
+- Phải revalidate ignition theo cache ceiling.
+- không tạo canonical STALE từ cache cũ.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi dependency chưa xác nhận, tách current authority khỏi last-known owner quality.
+
+
+<a id="swe-vd-013"></a>
+### SWE-VD-013 — Chọn thế hệ Power mới qua đúng phiên
+
+**Mục đích nghiệp vụ.** Tránh event tự khai generation mới chiếm quyền dữ liệu.
+
+**Yêu cầu chính xác.**
+
+- Power/input generation mới chỉ được chọn qua authenticated resync.
+- Retire old context.
+- không phục hồi historical thành current.
+
+
+<a id="swe-vd-014"></a>
+### SWE-VD-014 — Phân biệt signal lạ với signal chưa có mẫu
+
+**Mục đích nghiệp vụ.** Giúp caller nhận đúng dữ liệu và mức xác nhận.
+
+**Yêu cầu chính xác.**
+
+- ReadSignal phải tách unknown với known unavailable.
+- Trả last-good value/unit, hai status/age và as_of/authority rõ khi projection chưa xác nhận.
+
+
+<a id="swe-vd-015"></a>
+### SWE-VD-015 — Đọc các signal tại một điểm quan sát
+
+**Mục đích nghiệp vụ.** Tránh snapshot ghép trạng thái không nhất quán.
+
+**Yêu cầu chính xác.**
+
+- Snapshot phải capture cùng state/revision/evaluated_at.
+- mỗi signal có age riêng.
+- Source instances/times không được ngụ ý đo vật lý đồng thời.
+
+
+<a id="swe-vd-016"></a>
+### SWE-VD-016 — Nối snapshot với stream mà không có khoảng hở
+
+**Mục đích nghiệp vụ.** Tránh bỏ update cuối ngay lúc consumer kết nối.
+
+**Yêu cầu chính xác.**
+
+- Observe initial/reconnect phải fence snapshot với successor stream.
+- Consumer không được bỏ sót update ở ranh giới sync vô hạn.
+
+
+<a id="swe-vd-017"></a>
+### SWE-VD-017 — Chỉ nhận revision tiến trong generation hiện hành
+
+**Mục đích nghiệp vụ.** Tránh event lùi hoặc thế hệ cũ ghi đè dữ liệu.
+
+**Yêu cầu chính xác.**
+
+- Chỉ apply revision tăng trong active generation.
+- Drop duplicate/retired events.
+- unexpected generation phải resync.
+
+
+<a id="swe-vd-018"></a>
+### SWE-VD-018 — Thông báo thay đổi có ý nghĩa bằng latest state
+
+**Mục đích nghiệp vụ.** Giữ tốc độ event hữu hạn mà vẫn phản ánh dữ liệu mới nhất.
+
+**Yêu cầu chính xác.**
+
+- Meaningful change phải quan sát được theo latest-state semantics.
+- Age tick/equal sample không bắt buộc event, nhưng valid sample vẫn refresh origin.
+
+
+<a id="swe-vd-019"></a>
+### SWE-VD-019 — Cô lập consumer đọc chậm
+
+**Mục đích nghiệp vụ.** Giữ ingest và consumer khác tiếp tục làm việc.
+
+**Yêu cầu chính xác.**
+
+- Consumer chậm không block ingest/peers.
+- không âm thầm hứa đầy đủ history.
+
+**Giới hạn và xử lý lỗi.**
+
+- Hết allowance hoặc progress budget phải gap/close và yêu cầu resync.
+
+
+<a id="swe-vd-020"></a>
+### SWE-VD-020 — Giữ latency đọc và cập nhật ở tải chuẩn
+
+**Mục đích nghiệp vụ.** Cho consumer sử dụng tín hiệu trong budget đã chọn.
+
+**Yêu cầu chính xác.**
+
+- Tải chuẩn phải đạt ingress→state <=100 ms, read <=100 ms và meaningful change→normal consumer <=200 ms.
+
+
+<a id="swe-vd-021"></a>
+### SWE-VD-021 — Công bố stale trong budget đã định
+
+**Mục đích nghiệp vụ.** Giúp consumer biết tín hiệu đã quá tuổi mà vẫn tôn trọng owner ignition.
+
+**Yêu cầu chính xác.**
+
+- Stale notification phải <=100 ms sau boundary.
+- Ignition cần current owner assessment và dependency timing evidence.
+- không tự đánh stale từ cache.
+
+
+<a id="swe-vd-022"></a>
+### SWE-VD-022 — Cho API ready khi đã đủ tài nguyên cục bộ
+
+**Mục đích nghiệp vụ.** Giữ service đọc được ngay cả khi nguồn input chưa tới.
+
+**Yêu cầu chính xác.**
+
+- Khi config hợp lệ/resources sẵn sàng, API ready <=10 s không đợi source.
+- Resync <=1 s khi channel/dependency ổn định.
+
+
+<a id="swe-vd-023"></a>
+### SWE-VD-023 — Giới hạn observer và backlog
+
+**Mục đích nghiệp vụ.** Ngăn consumer chậm giữ bộ nhớ vô hạn.
+
+**Yêu cầu chính xác.**
+
+- Tối đa8 observer và64 KiB/observer.
+- observer thứ9 trả RESOURCE_LIMIT.
+- Sau1 s no-send-progress không tăng backlog.
+
+
+<a id="swe-vd-024"></a>
+### SWE-VD-024 — Giới hạn input và metadata phụ trợ
+
+**Mục đích nghiệp vụ.** Giữ flood input không tạo bảng hoặc allocation vô hạn.
+
+**Yêu cầu chính xác.**
+
+- Raw/request/log/payload quotas phải hữu hạn theo mục6.
+- Flood drop trước allocation vô hạn.
+- counters không tạo map theo arbitrary CAN ID/caller.
+
+
+<a id="swe-vd-025"></a>
+### SWE-VD-025 — Báo riêng lỗi dữ liệu, dependency và process
+
+**Mục đích nghiệp vụ.** Giúp operator biết nguyên nhân degraded mà không lộ thông tin.
+
+**Yêu cầu chính xác.**
+
+- Status/counters hữu hạn phải tách source quality, projection confidence, queue drops và process readiness/health.
+- Logs phải rate-limit và không lộ secret.
+
+
+<a id="swe-vd-026"></a>
+### SWE-VD-026 — Giữ mapping và ngưỡng theo profile cố định
+
+**Mục đích nghiệp vụ.** Tránh đổi nóng làm thay nghĩa các mẫu đang giữ.
+
+**Yêu cầu chính xác.**
+
+- Phải validate/pin full owner config.
+- FIXED-V1 không HOT đổi threshold/mapping.
+- Actual keys chỉ adopt qua CP-006 và owner contract.
+
+
+<a id="swe-vd-027"></a>
+### SWE-VD-027 — Chỉ báo config actual sau activation đúng phiên
+
+**Mục đích nghiệp vụ.** Tránh Config outage hoặc report cũ làm sai cấu hình đang dùng.
+
+**Yêu cầu chính xác.**
+
+- Activation phải tuần tự, kiểm tra owner/session/target fence và report actual full snapshot sau switch.
+- Config outage không đổi confirmed runtime hoặc tạo APPLIED giả.
+
+
+<a id="swe-vd-028"></a>
+### SWE-VD-028 — Phân quyền đọc và điều khiển test
+
+**Mục đích nghiệp vụ.** Tránh nguồn không xác thực tạo signal hợp lệ giả.
+
+**Yêu cầu chính xác.**
+
+- Read/observe/test control cần quyền riêng cùng authenticated provider/session.
+- Unsupported schema/clock không được diễn giải như valid signal.
+
+
+<a id="swe-vd-029"></a>
+### SWE-VD-029 — Ngừng nhận công việc mới sau observed stop
+
+**Mục đích nghiệp vụ.** Giữ cleanup nằm trong deadline Lifecycle đã cấp.
+
+**Yêu cầu chính xác.**
+
+- Sau observed stop phải ngừng input admission, từ chối business calls/observations mới bằng STOPPING.
+- Drain/cancel phải hữu hạn, không kéo dài stop.
+
+
+<a id="swe-vd-030"></a>
+### SWE-VD-030 — Khôi phục đúng trạng thái sau mất đột ngột
+
+**Mục đích nghiệp vụ.** Tránh hứa flush hoặc event cuối khi process đã bị kết thúc.
+
+**Yêu cầu chính xác.**
+
+- Abrupt loss không bảo đảm flush/final event.
+- Restart reset current state.
+- cleanup không đòi Power/Lifecycle/consumer còn sống.
+
+
+<a id="swe-vd-031"></a>
+### SWE-VD-031 — Kiểm chứng decoder bằng dữ liệu gốc
+
+**Mục đích nghiệp vụ.** Giữ API đọc tách test injection và số giải mã đúng tolerance.
+
+**Yêu cầu chính xác.**
+
+- Read/injection phải tách quyền.
+- Decoded numeric tolerance1e-6 đơn vị phải kiểm chứng bằng original vectors.
+- không claim actual DBC/physical-age compliance.
+
+
+<a id="swe-vd-032"></a>
+### SWE-VD-032 — Đánh giá tài nguyên cùng toàn platform
+
+**Mục đích nghiệp vụ.** Tránh mỗi service tự dùng toàn budget chung của TCU.
+
+**Yêu cầu chính xác.**
+
+- Phải đo resource/process/IPC cùng platform.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không cấp toàn SYS-OPS-009 envelope cho VehicleData hoặc coi fixture budget là Pass.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Parent | Planned case |
+|---|---|---|
+| [SWE-VD-001](#swe-vd-001) | SYS-VD-001/025 | VVD-01/16/24 |
+| [SWE-VD-002](#swe-vd-002) | SYS-VD-001/025 | VVD-02/03/04 |
+| [SWE-VD-003](#swe-vd-003) | SYS-VD-004/016 | VVD-01/18 |
+| [SWE-VD-004](#swe-vd-004) | SYS-VD-002/006 | VVD-05/06 |
+| [SWE-VD-005](#swe-vd-005) | SYS-VD-003/008 | VVD-06 |
+| [SWE-VD-006](#swe-vd-006) | SYS-VD-005/012 | VVD-07 |
+| [SWE-VD-007](#swe-vd-007) | SYS-VD-007/022 | VVD-08/09 |
+| [SWE-VD-008](#swe-vd-008) | SYS-VD-009/022, SYS-OPS-004/005 | VVD-09 |
+| [SWE-VD-009](#swe-vd-009) | SYS-VD-018 | VVD-04/10 |
+| [SWE-VD-010](#swe-vd-010) | SYS-VD-017 | VVD-11 |
+| [SWE-VD-011](#swe-vd-011) | SYS-VD-002/009/017 | VVD-16/17 |
+| [SWE-VD-012](#swe-vd-012) | SYS-VD-007/012/019 | VVD-16/17 |
+| [SWE-VD-013](#swe-vd-013) | SYS-VD-010/016 | VVD-18/19 |
+| [SWE-VD-014](#swe-vd-014) | SYS-VD-019 | VVD-01/06/17 |
+| [SWE-VD-015](#swe-vd-015) | SYS-VD-020 | VVD-12 |
+| [SWE-VD-016](#swe-vd-016) | SYS-VD-010/013 | VVD-13 |
+| [SWE-VD-017](#swe-vd-017) | SYS-VD-010/016 | VVD-14/19 |
+| [SWE-VD-018](#swe-vd-018) | SYS-VD-011/012 | VVD-07/14 |
+| [SWE-VD-019](#swe-vd-019) | SYS-VD-014/015/024 | VVD-15/20 |
+| [SWE-VD-020](#swe-vd-020) | SYS-VD-021 | VVD-21 |
+| [SWE-VD-021](#swe-vd-021) | SYS-VD-022 | VVD-08/16/21 |
+| [SWE-VD-022](#swe-vd-022) | SYS-VD-023, SYS-OPS-001 | VVD-01/18/21 |
+| [SWE-VD-023](#swe-vd-023) | SYS-VD-023/024, SYS-OPS-010 | VVD-15/20 |
+| [SWE-VD-024](#swe-vd-024) | SYS-VD-014/024, SYS-OPS-003/010/011 | VVD-10/20/22 |
+| [SWE-VD-025](#swe-vd-025) | SYS-VD-017, SYS-OPS-001/003/006 | VVD-11/22/23 |
+| [SWE-VD-026](#swe-vd-026) | SYS-CFG-002/004/005/007 | VVD-24/25 |
+| [SWE-VD-027](#swe-vd-027) | SYS-CFG-001/004/005 | VVD-25 |
+| [SWE-VD-028](#swe-vd-028) | SYS-VD-025, SYS-OPS-006/011 | VVD-19/23 |
+| [SWE-VD-029](#swe-vd-029) | SYS-OPS-001/013, SYS-LC-007 | VVD-26 |
+| [SWE-VD-030](#swe-vd-030) | SYS-VD-016, SYS-OPS-013, SYS-LC-008 | VVD-18/26 |
+| [SWE-VD-031](#swe-vd-031) | SYS-VD-025, SYS-OPS-013 | VVD-02/03/24 |
+| [SWE-VD-032](#swe-vd-032) | SYS-OPS-009/010/013 | VVD-20/21/22 |
+
+</details>
+
 
 ## 6. VD-SIM-1 timing, tài nguyên và configuration
 

@@ -15,6 +15,7 @@
 - Git commit cục bộ theo thay đổi có ý nghĩa; không tự push/publish. Không đặt Git identity giả cho user.
 - Tham chiếu tinh thần ASPICE, không tuyên bố compliance hay capability level.
 - Mọi diagram dùng PlantUML source .puml; không dùng Mermaid. Link source từ spec, tránh code trùng.
+- Service specs theo [quy ước đọc](docs/swe1/reading-guide.md) user chọn2026-12-06: mục đích nghiệp vụ → yêu cầu chính xác → giới hạn/xử lý lỗi; không thêm ví dụ hoặc procedures trong từng requirement. Giữ ID và bảng truy vết/case/vector ở phần riêng; giải thích vai trò và thuật ngữ trước các field kỹ thuật.
 - User cho phép tạo/sửa commit chưa push trong lúc thảo luận; chỉ push khi chốt nội dung và user xác nhận. Không rewrite commit đã chia sẻ.
 - Mỗi đợt push chỉ một commit mới: amend/squash các commit chưa push trước bàn giao. Không amend hoặc force-push lịch sử đã chia sẻ nếu chưa được yêu cầu.
 - Trước diagnostic design/code đọc docs/proposals/diagnostic/open-points.md; giải quyết hoặc scope-out rõ các DP liên quan, không dùng unaccepted default làm requirement.

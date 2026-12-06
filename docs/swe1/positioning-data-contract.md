@@ -1,5 +1,20 @@
 # POS-DATA-1 — Positioning semantic data contract
 
+## Vai trò của tài liệu
+
+Đây là quy ước dữ liệu giữa simulator, Positioning, NTRIP tương lai và receiver sink. Nó định nghĩa fix nào dùng được, tuổi dữ liệu và context/quota của correction frame.
+
+Adapter đóng mốc ingress trước queue; Positioning đánh giá current/history; future NTRIP giữ frame validation và ingress correction; sink thực hiện handoff có thời hạn.
+
+**Thuật ngữ cần biết.**
+
+- **Current/history:** vị trí được phép dùng hiện tại / mẫu hợp lệ cũ giữ để tham khảo.
+- **Stream/sink generation:** danh tính phiên caster và receiver; reconnect không cho phép mang frame cũ sang phiên mới.
+- **ADMITTED/DELIVERED:** frame đã vào queue / frame đã handoff hoàn chỉnh trước deadline.
+- **Staging/partial write:** các bytes đang giữ trước handoff / chỉ ghi được một phần frame và phải xử lý gián đoạn rõ ràng.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** ICD-POS-001. **Version:** 0.1. **Ngày:** 2026-12-05, Asia/Saigon. **Profile:** POS-SIM-1.
 **Status:** Proposed; owner Positioning BA/Architect; chưa user baseline, binding hoặc runtime verification.
 [Peer review tài liệu](../verification/core-data-services-review.md): CDR-001/002 được reviewer xác nhận CLARIFIED sau author corrections; không phải runtime verification.
@@ -49,7 +64,7 @@ Sau successful validation, owner chỉ accept report với mốc ingress đã pi
 Admission phải xảy ra khi `now < original_reception_at+1000ms`; tại/quá deadline reject DEADLINE_EXCEEDED, không thay accepted report/last-valid time, không gia hạn bằng dequeue/validation/retry.
 Invalid input có counter/field error/last-input status và owner evaluation time riêng; không thành một accepted source sequence.
 Mỗi accepted sequence chỉ có một reception time; retry duplicate không tạo origin mới.
-Input adapter giữ tối đa hai encoded reports/2048 bytes; ingress-to-admission<1000ms bao gồm queue/auth/validation; overflow/expiry drop có counter, không stamp accepted time mới.
+Input adapter giữ tối đa hai encoded reports/2048 bytes; ingress-to-admission<1000 ms bao gồm queue/auth/validation; overflow/expiry drop có counter, không stamp accepted time mới.
 
 ## 3. Current, historical và observation snapshot
 
@@ -67,12 +82,12 @@ Input adapter giữ tối đa hai encoded reports/2048 bytes; ingress-to-admissi
 | last_valid_position_age_ms | nullable uint64 origin age; retained same-boot history age có thể hiện khi current unusable, không cấp authority |
 | reason | bounded enum NONE/NO_SOURCE/NO_USABLE_FIX/NO_FIX/STALE/SOURCE_DISCONNECTED/SOURCE_REPLACED/INVALID_LAST_INPUT/STOPPING |
 
-`last_input_status=INVALID` có thể đi cùng current usable cũ trước hết3s; accepted report/time không được refresh.
+`last_input_status=INVALID` có thể đi cùng current usable cũ trước hết3 s; accepted report/time không được refresh.
 `latest_report.fix_type=NO_FIX`, `position_freshness=FRESH`, `position_usable=false` là hợp lệ: FRESH mô tả tuổi last-valid, không biến NO_FIX thành usable.
 After source replacement, `position_freshness=UNAVAILABLE` tới usable sample mới; history vẫn có age nhưng là retired source.
 `GetLastValidFix` trả `{historical:true, captured_positioning_instance, source_context, original_reception_at, age_ms?, fix}` hoặc HISTORY_UNAVAILABLE.
 History tối đa một record RAM, không durable; Positioning restart xóa current/history. Source restart có thể giữ old history với retired marker.
-Same-boot historical age không so với3s để cấp current; khác boot thì age=null/CLOCK_DOMAIN_MISMATCH, không giả age0.
+Same-boot historical age không so với3 s để cấp current; khác boot thì age=null/CLOCK_DOMAIN_MISMATCH, không giả age0.
 ObserveFix/SinkHealth phải dùng **atomic Get-and-Observe**: chọn full snapshot revisionR và cài successor fence cho current observation session tại cùng owner state-order boundary.
 Mọi thay đổi liên quan tại boundary phải nằm trong snapshotR hoặc post-R successor, không có khoảng hở giữa Get riêng và Subscribe riêng.
 Initial result chứa `{observation_session, positioning_instance, snapshot_revision:R, snapshot}`; mỗi full successor chứa cùng session/instance, `base_revision` và `state_revision:W>base_revision`.
@@ -80,17 +95,17 @@ Successor đầu có base_revision=R; sau đó base_revision bằng revision sna
 Client giữ applied revisionR: drop duplicate có W<=R; chỉ apply successor có base_revision=R. Sai base/session/generation hoặc không chứng minh được continuity phải explicit GAP/RESYNC_REQUIRED hoặc close, invalidate consumer cache authority và atomic resync.
 Provider không được im lặng bỏ successor rồi tiếp tục như continuous; overload/transport uncertainty phải gap/close. Gap của Fix không tự đổi canonical source fix; gap của Sink không được giữ cached sink context như current authorization.
 Initial response được charge vào <=8 in-flight read/Observe slots, mỗi response<=4096 bytes; một pending coalesced successor/observer<=4096 bytes giữ nguyên observer quota. Successor đến trước initial chỉ được hold trong bounded slot, không apply trước snapshot fence.
-Cap8 observers tổng, mỗi người một snapshot<=4096 bytes; blocked>=1000ms disconnect. Snapshot origin không đổi theo delivery/evaluation time.
+Cap8 observers tổng, mỗi người một snapshot<=4096 bytes; blocked>=1000 ms disconnect. Snapshot origin không đổi theo delivery/evaluation time.
 
 ## 4. GetGGAInputs — không tạo sentence trong slice này
 
 Request chỉ read current context; optional expected instance/revision dùng phát hiện stale context, không lock source.
 Result `READY` trả `{source_context, state_revision, source_simulated, original_reception_at, evaluated_at, latitude_deg, longitude_deg, altitude_msl_m, source_utc, reported_fix_type, satellites_used?, hdop?, geoid_separation_m?, correction_age_s?, station_id?}`.
-READY chỉ khi current usable, same source context, age<3000ms và source UTC validity VALID; UTC synchronization được giữ, không tự nâng trust.
-Result `POSITION_UNUSABLE` hoặc `UTC_UNAVAILABLE` không có candidate; NO_FIX suppress ngay, kể cả history mới dưới3s.
+READY chỉ khi current usable, same source context, age<3000 ms và source UTC validity VALID; UTC synchronization được giữ, không tự nâng trust.
+Result `POSITION_UNUSABLE` hoặc `UTC_UNAVAILABLE` không có candidate; NO_FIX suppress ngay, kể cả history mới dưới3 s.
 Optional auxiliary null được giữ nguyên; future builder phải có declared policy cho thiếu satellite/HDOP/geoid, không tự tạo giá trị.
 Current source label được giữ; RTCM reception không được nâng reported_fix_type hoặc tự chọn GGA quality RTK.
-Không có GGA sentence, checksum, talker ID, rounding/hemisphere codec hay5s sender tại POS-SIM-1; các phần này gated future NTRIP SRS.
+Không có GGA sentence, checksum, talker ID, rounding/hemisphere codec hay5 s sender tại POS-SIM-1; các phần này gated future NTRIP SRS.
 Vì chưa xây sentence, không có checksum golden vectors giả; vectors §8 chỉ kiểm tra typed API semantics.
 
 ## 5. CorrectionSink stream handshake và frame envelope
@@ -115,11 +130,11 @@ Future NTRIP giữ HTTP/chunking/RTCM parser + CRC24Q; Positioning sole owner re
 
 Payload body trống0 bytes được envelope validate ở boundary; nó không tự là valid RTCM message semantics hoặc correction có ích.
 Sink validate preamble/reserved/declared length/context. Defensive CRC24Q check được phép nhưng stream parser/resync chỉ có future NTRIP owner.
-Admit chỉ khi ingress>=handshake_at, same clock/boot, ingress<=now và now<ingress+2000ms; ingress trước handshake phải drop dù frame mới được submit.
+Admit chỉ khi ingress>=handshake_at, same clock/boot, ingress<=now và now<ingress+2000 ms; ingress trước handshake phải drop dù frame mới được submit.
 Frame identity/timestamp giữ immutable; unknown/timeout outcome không được client đổi ID/timestamp để tự replay.
 Transport failure trả outcome ambiguous nếu đã submit; không replay. Correction là ephemeral, mất frame an toàn hơn gửi old backlog.
 Sink sender-disconnect detection và revocation cần finite authenticated IPC session policy tại POS-DP-002; chưa phát hiện crash tức thì là giới hạn phải đo.
-Khi disconnect được quan sát, revoke ngay/drop; trước phát hiện vẫn chịu original2s expiry, không bảo đảm zero-latency crash detection.
+Khi disconnect được quan sát, revoke ngay/drop; trước phát hiện vẫn chịu original2 s expiry, không bảo đảm zero-latency crash detection.
 
 ## 6. Staging, handoff và generation transitions
 
@@ -130,12 +145,12 @@ Sink deserialize copy phải reserve sink bytes trước allocate; sender copy c
 RTCM frame bytes count theo actual vector length; metadata/envelope overhead có budget riêng, không bị gọi miễn phí trong total RSS.
 Overflow sink drop oldest **queued complete** frames tới đủ bytes/slot, count drop; không cắt ngang active frame chỉ để lấy quota.
 Nếu executing frame/copies vẫn chiếm hết quota thì reject incoming RESOURCE_EXHAUSTED; active frame vẫn có deadline độc lập.
-Every pending frame phải age<2000ms; expiry/drop trước enqueue/dequeue/write progress. Không frame được ghi tiếp tại/quá expiry.
-Complete handoff deadline là min(admission+100ms, ingress+2000ms) cho ready-sink profile; integration target ingress-to-complete<=200ms với admission ingress age<=100ms.
+Every pending frame phải age<2000 ms; expiry/drop trước enqueue/dequeue/write progress. Không frame được ghi tiếp tại/quá expiry.
+Complete handoff deadline là min(admission+100 ms, ingress+2000 ms) cho ready-sink profile; integration target ingress-to-complete<=200 ms với admission ingress age<=100 ms.
 Adapter phải nonblocking/cancellable và dự trữ measured completion guard trước expiry; SWE.2 phải chứng minh final-byte bound, không bọc blocking write vô hạn bằng timer.
 Nếu partial transmission không thể hoàn tất trong deadline: abort/close receiver connection, increment partial_interruption, revoke sink+stream và drop pending.
 Receiver simulator phải discard incomplete frame khi connection reset; đã ghi một phần bytes không được report DELIVERED hoặc replay tail/frame.
-No write tại/quá2s là acceptance criterion cần adapter evidence POS-DP-004; nếu không chứng minh được thì integration BLOCKED, không nới tuổi bằng IPC receipt.
+No write tại/quá 2 s là acceptance criterion cần adapter evidence POS-DP-004; nếu không chứng minh được thì integration BLOCKED, không nới tuổi bằng IPC receipt.
 No offline correction persistence; disk/RAM history/debug dump không được trở thành replay backlog.
 
 | Transition | Identity invalidation / allowed next input |
@@ -155,10 +170,10 @@ Future sender phải discard pending khi sink context unknown/disconnected; khô
 
 `SinkStatus = {positioning_instance, state_revision, evaluated_at, profile_ref, sink_generation?, stream_context?, receiver_health, reason, pending_frames, pending_rtcm_bytes, counters, last_complete_delivery?, delivery_freshness, caster_session_state:UNMANAGED}`.
 receiver_health: UNAVAILABLE/CONNECTING/READY/DEGRADED/STOPPING; healthy receiver không chứng minh fresh correction hoặc GNSS fix.
-`last_complete_delivery={frame_id, first_complete_ingress_at, completed_at}`; delivery_freshness UNAVAILABLE trước delivery đầu, FRESH khi now-completed_at<5000ms, STALE khi>=5000ms.
+`last_complete_delivery={frame_id, first_complete_ingress_at, completed_at}`; delivery_freshness UNAVAILABLE trước delivery đầu, FRESH khi now-completed_at<5000 ms, STALE khi>=5000 ms.
 Stream/sink authority loss invalidate current delivery freshness thành UNAVAILABLE; last delivery giữ historical để debug, không current proof sau reconnect.
 `last_accepted_origin_age` nếu có chỉ mô tả frame envelope sink đã nhận; không chứng minh mọi valid RTCM đã được NTRIP nhận.
-Future NTRIP authoritative `correction_receive_freshness` phải dựa local first-complete ingress của CRC-valid frame cuối và stale>=5000ms; **khác** sink-delivery freshness.
+Future NTRIP authoritative `correction_receive_freshness` phải dựa local first-complete ingress của CRC-valid frame cuối và stale>=5000 ms; **khác** sink-delivery freshness.
 Correction local receive/delivery age không phải RTCM GNSS observation epoch, không chứng minh correction còn hợp lệ về mặt RTK.
 Caster session health do future NTRIP owner, Positioning luôn UNMANAGED; optional consumer-provided projection sau này phải ghi owner/evaluated_at/confidence và không thay canonical fix/sink fields.
 Counters có24 tên cố định trong profile: accepted_reports, invalid_reports, duplicate_reports, source_resets, stale_transitions, fix_resyncs, admitted_frames, delivered_frames, invalid_frames, expired_frames, stale_context_frames, duplicate_frames, overflow_drops, disconnect_drops, stop_drops, partial_interruptions, stream_resets, sink_resets, auth_denials, oversize_rejections, observer_disconnects, overload_rejections, suppressed_logs, transport_failures.

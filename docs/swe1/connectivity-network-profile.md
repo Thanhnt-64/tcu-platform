@@ -1,5 +1,20 @@
 # NET-SIM-1 — Connectivity network / adapter profile
 
+## Vai trò của tài liệu
+
+Profile này mô tả topology Linux cô lập và giới hạn thao tác để thử failover thật bằng virtual interfaces. Nó giúp đổi route TCU mà vẫn giữ đường SSH, IPC và mạng vehicle.
+
+Harness tạo namespaces/veth/địa chỉ và controlled targets. Connectivity chỉ quan sát và sửa owned route entries trong phạm vi đã cấp; Linux adapter thực hiện thao tác có đặc quyền giới hạn.
+
+**Thuật ngữ cần biết.**
+
+- **Namespace:** phạm vi mạng Linux riêng, tách route test khỏi mạng host.
+- **Source-bound probe:** probe bị buộc đi đúng interface/source của path đang kiểm tra.
+- **Canary:** traffic kiểm chứng có thể quan sát để xác nhận route effect, tách khỏi lỗi tài khoản app.
+- **Conservative lower-bound:** mốc không muộn hơn lúc hiệu ứng có thể xảy ra, dùng tránh tính timing Pass sai.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** PROF-NET-001. **Version:** 0.1 Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
 Author: Connectivity owner agent / Software Architect. Profile phục vụ [Connectivity SRS](connectivity-manager-requirements.md), chưa deployment hoặc test result.
 Nguồn topology: [SYS.3 Linux failover](../sys3/system-architecture.md#5-linux-failover-topology-và-quan-sát); authority/defaults và NET-DP gates ở SRS.
@@ -71,12 +86,12 @@ SWE.2 có thể dùng netlink hoặc helper executable; phải chốt CAP_NET_AD
 Không cấp service quyền host-wide network administration; helper không được chấp nhận request chạy `ip route flush`, set global host default hoặc execute arbitrary shell.
 Observed out-of-band foreign/default change làm ROUTE_OWNER_CONFLICT nếu không thể chứng minh safe owned state; freeze new mutations và tiếp tục status/probe read-only.
 Explicit authorized reconcile/adopt hành vi cần NET-DP-002 decision; draft không cho phép silently delete operator state để đạt timing.
-On apply timeout, đầu tiên query current tx + OS. Nếu chưa biết effect, không issue next write dựa vào giả định thất bại; hết2s báo miss/UNKNOWN.
+On apply timeout, đầu tiên query current tx + OS. Nếu chưa biết effect, không issue next write dựa vào giả định thất bại; hết2 s báo miss/UNKNOWN.
 Nếu OS chứng minh old route healthy chưa đổi, được giữ verified old effective; nếu chứng minh candidate đã effective muộn, publish actual nhưng giữ original deadline miss.
-Conservative publication deadline=earliest unresolved effect_not_before_at+500ms; marker được chụp trước kernel write nên không muộn hơn actual effect, giữ nguyên parent SYS-NET-007.
-Apply/verify/publication phải chung bound500ms này đồng thời với decision+2s; verify muộn không khởi tạo500ms mới. Chỉ certified no-effect outcome được retire attempt window, không suy no-effect từ ack timeout hoặc late lookup.
+Conservative publication deadline=earliest unresolved effect_not_before_at+500 ms; marker được chụp trước kernel write nên không muộn hơn actual effect, giữ nguyên parent SYS-NET-007.
+Apply/verify/publication phải chung bound500 ms này đồng thời với decision+2 s; verify muộn không khởi tạo500 ms mới. Chỉ certified no-effect outcome được retire attempt window, không suy no-effect từ ack timeout hoặc late lookup.
 Không có exact effect marker thì giữ interval [effect_not_before_at,effect_observed_at]; publication vượt conservative bound không được Pass parent nhờ publish ngay sau verify. Missing effect evidence trả timing UNPROVEN/MISS.
-Profile conservative-bound miss phải tách parent verdict: chưa biết exact actual effect thì parent timing UNPROVEN; không ghi đã đo actual500ms miss nếu chỉ lower-bound bị vượt.
+Profile conservative-bound miss phải tách parent verdict: chưa biết exact actual effect thì parent timing UNPROVEN; không ghi đã đo actual500 ms miss nếu chỉ lower-bound bị vượt.
 UNKNOWN notification trước deadline không thay verified effective generation theo parent; late verified publication vẫn giữ miss/unproven. OOB effect không bound được cũng không tính discovery time thành effect time để Pass.
 
 ## 4. Policy, timers và configuration
@@ -98,16 +113,16 @@ Timers/scope/profile are fixed profile defaults, không arbitrary writable hot t
 All changes except preference are RESTART_REQUIRED trong v1. Full owner target chứa restart difference giữ whole-owner WAIT_RESTART theo CONFIG-OWNER-1.
 Existing catalog `fixture.connectivity.preference` chỉ là fixture ConfigMgr; actual `connectivity` catalogue/schema cần CP-006 + NET-DP-003 review.
 Policy APPLIED khi full active policy snapshot installed; usable path, selected/effective route, app protocol và config receipt là observations riêng.
-Startup UNKNOWN → first reachable evidence được chọn ngay; không đợi30s khi chưa có healthy effective alternate. Current path unhealthy fallback cũng không đợi30s.
+Startup UNKNOWN → first reachable evidence được chọn ngay; không đợi30 s khi chưa có healthy effective alternate. Current path unhealthy fallback cũng không đợi30 s.
 Healthy alternate vẫn dùng trong preferred recovery; bất kỳ all-fail round reset stable_since ngay cả chưa đủ3 rounds đánh dấu path UNHEALTHY.
-Rounds có monotonic scheduled_start_at mỗi1000ms, original deadline+500ms; accept on-time boundary outcomes trước evaluate expiry. Missing/late slot không được fabricated thành success/failure, phải UNKNOWN/unusable tại evidence ceiling.
+Rounds có monotonic scheduled_start_at mỗi 1000 ms, original deadline+500 ms; accept on-time boundary outcomes trước evaluate expiry. Missing/late slot không được fabricated thành success/failure, phải UNKNOWN/unusable tại evidence ceiling.
 Completed all-fail slot refresh assessment age nhưng dùng threshold3 riêng; success history không bắt buộc còn mới qua hai fail rounds hợp lệ. Missing slot reset failure streak và stable_since vì continuity không được chứng minh.
-Sau scheduler/adapter gap, fresh current-slot success bắt đầu HEALTHY/stability mới; skipped slots/late receipts không nối30s. Mọi status/selection/apply phải kiểm now<evidence_valid_until trước dùng cached health.
+Sau scheduler/adapter gap, fresh current-slot success bắt đầu HEALTHY/stability mới; skipped slots/late receipts không nối30 s. Mọi status/selection/apply phải kiểm now<evidence_valid_until trước dùng cached health.
 Consumer cached AVAILABLE cũng hết confidence tại ceiling; thiếu owner assessment mới chỉ là cached knowledge unconfirmed, không tạo canonical UNHEALTHY fact ở consumer.
 Observe dùng logical atomic Get-and-Observe fence: pin owner_instance/subscription/revision R và install successor latest slot dưới cùng publication authority; initial R precedes delivery newest R'>R.
 Update R+1 giữa fence và initial delivery phải còn trong latest slot và được giao sau R dù đó là final update. Separate Get rồi subscribe không thay fenced current snapshot; không prove continuity thì gap/close+resync.
 Binding có thể serialized atomic operation hoặc subscribe-first + bounded catch-up tương đương; schema encoding riêng mỗi service được phép, semantics và finite allocation phải giữ nguyên.
-Proposal cellular-first/HOT newly preferred preemption cần30s healthy evidence trong current owner instance; default Wi-Fi behavior không được sửa khi gate chưa review.
+Proposal cellular-first/HOT newly preferred preemption cần30 s healthy evidence trong current owner instance; default Wi-Fi behavior không được sửa khi gate chưa review.
 Override chọn healthy target trong approved paths; candidate down từ chối, không force fake AVAILABLE. Expiry/clear re-evaluate normal policy với evidence hiện hành.
 Restart không restore volatile override; báo prior operation knowledge UNKNOWN nếu receipts mất, normal policy sau OS reconcile; exact retry từ old instance không tạo lại override.
 Expiry không kéo dài vì Driver outage/retry; helper transaction phải pin expiry. Hết hạn trước activation thì reject/cancel; effect đã có phải reconcile và quay normal policy an toàn.
@@ -130,8 +145,8 @@ Tất cả ceilings mới là Proposed, NET-DP-004/005 phải đo/confirm trư�
 | Owner resource target | RSS≤16MiB,CPU≤5% one core/60s, persistent log allocation≤1MiB | Measure owner+adapter share and Driver allocation separately; overrun requires profile/budget review |
 | Stop target | Cleanup≤500ms and never beyond remaining Lifecycle cleanup deadline | Cancel new work; status of partial OS effect remains unknown unless inspected; no Internet wait |
 
-Global RSS≤256MiB/CPU≤60% one core/log32MiB targets are inherited, unmeasured. Per-service budgets không chứng minh tổng deployment vừa BBB.
-Manifest hỗ trợ đúng2 paths, tối đa4 addresses/path và32 protected route/rule entries, encoded OS snapshot≤16KiB; vượt bound trả PROFILE_LIMIT/UNKNOWN, không silently truncate.
+Global RSS≤256 MiB/CPU≤60% one core/log32 MiB targets are inherited, unmeasured. Per-service budgets không chứng minh tổng deployment vừa BBB.
+Manifest hỗ trợ đúng 2 paths, tối đa 4 addresses/path và32 protected route/rule entries, encoded OS snapshot≤16 KiB; vượt bound trả PROFILE_LIMIT/UNKNOWN, không silently truncate.
 Frame/Stub/Looper/Driver queues, codec buffers, helper process/capture overhead phải accounted một lần đúng owner; source framework default không tự thay profile limit.
 Out-of-band route flood, helper unresponsive và observer disconnect phải giữ local control bounded; không dùng unlimited retry để che lỗi môi trường.
 

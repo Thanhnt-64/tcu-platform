@@ -1,82 +1,444 @@
 # SWE.1 — Local Diagnostic server v0.1
 
-Date:2026-11-22. Status: **complete engineering draft for review**, not implementation evidence or a user-approved normative baseline. User delegated fixture definition and requested initial22/19(01,02,03)/2C server. Concrete fixture values/limits are selected educational profile `LOCAL-DIAG-1`, not mandated by ISO. Reference ISO14229-1:2013; [catalog and golden vectors](diagnostic-data-catalog.md), [reviewed reference notes](../references/iso14229-1-2013-review.md), [current proposal](../proposals/diagnostic/architecture.md).
+## Vai trò của tài liệu
 
-Business flow: [PlantUML](diagrams/local-diagnostic.puml); source describes observable handling, not SWE.2 classes/threads.
+Diagnostic là UDS server cho chính TCU giả lập. Nó đọc dữ liệu DID, quản lý định nghĩa dynamic DID và cung cấp các truy vấn DTC trong profile đã chọn.
+
+RemoteDiag chuyển local request; Diagnostic tự kiểm tra request và tạo UDS response. Test-admin có đường riêng để cấp dữ liệu lỗi giả lập.
+
+**Thuật ngữ cần biết.**
+
+- **DID:** mã định danh một dữ liệu có thể đọc bằng service 0x22.
+- **DTC:** mã lỗi và trạng thái được lưu trong kho diagnostic.
+- **Dynamic DID:** DID do tester định nghĩa bằng các vùng dữ liệu nguồn; định nghĩa này chỉ tồn tại trong RAM.
+- **NRC/SPRMIB:** mã phản hồi âm / cờ yêu cầu không gửi positive response; các quy tắc chi tiết theo từng service ở dưới.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
+Ngày:2026-11-22. Trạng thái: engineering draft đầy đủ để review, chưa implementation evidence hoặc user-approved normative baseline. User ủy quyền định nghĩa fixture và chọn server22/19(01,02,03)/2C ban đầu. Values/limits cụ thể thuộc educational profile `LOCAL-DIAG-1`, không phải ISO bắt buộc. Reference ISO14229-1:2013; [catalog/golden vectors](diagnostic-data-catalog.md), [reference notes](../references/iso14229-1-2013-review.md), [proposal](../proposals/diagnostic/architecture.md).
+
+Luồng nghiệp vụ: [PlantUML](diagrams/local-diagnostic.puml), mô tả hành vi quan sát được; không phải class/thread design SWE.2.
 
 ## 1. Boundary and source allocation
 
-Diagnostic service is the **UDS server for CURRENT_TCU**, invoked by RemoteDiag, no external CAN/ISO-TP or partial-network control. ADA validates tester-facing requests/responses; Diagnostic independently validates protocol input and enforces local catalog/rules before mutation.
+Diagnostic là UDS server cho CURRENT_TCU do RemoteDiag gọi, không quản lý external CAN/ISO-TP hoặc partial network. ADA kiểm tester-facing requests/responses; Diagnostic tự kiểm protocol input và local catalog/rules trước mutation.
 
-Sources: user agreements A-LOCAL/A-IN/A-RESULT in [ADA spec](ada-requirements.md) and local scope decision22/11. Parent intent STK-011/012; new allocation differs from old SYS-DIAG tester-execution/job interpretation. [Scope impact](#scope-impact) explicitly identifies changed allocation; do not call old SYS-DIAG-001..012 direct parents of all local server requirements. Local parent allocation is supplied by [SYS-LD addendum](../sys2/local-diagnostic-addendum.md); remaining cross-package ADA/RemoteDiag/MCU reconciliation remains DP-013, not a missing local-server parent.
+Nguồn: A-LOCAL/A-IN/A-RESULT trong [ADA spec](ada-requirements.md), quyết định local scope22/11 và intent STK-011/012. Allocation mới khác nghĩa tester-execution/job ở SYS-DIAG cũ. [Scope impact](#scope-impact) ghi thay đổi; không gán SYS-DIAG-001..012 làm direct parents cho mọi local requirement. [SYS-LD addendum](../sys2/local-diagnostic-addendum.md) cấp local parents. Cross-package ADA/RemoteDiag/MCU reconciliation còn DP-013, không phải thiếu parent của local server.
 
 ## 2. Selected profile
 
-- Supported SIDs:22,19,2C.19 subfunctions01/02/03.2C subfunctions01/03. All other SIDs including10/11/27/3E are unsupported in this first local profile; this does not remove them from future roadmap or external responder profile.
-- One default session, no implemented extended-session switch/security unlock. Selected DIDs/DTC/2C operations have no unavailable session/security prerequisite. No S3/TesterPresent engine required to maintain default session.
-- Four static DIDs F190/F189/0100/0101; four dynamic-definition slots F300..F303. Catalog values and exact encoding below are authoritative for fixtures.
-- One request PDU ≤64bytes; one positive response PDU ≤128bytes (local response buffer capacity).22 at most4 DID occurrences, duplicates counted. Dynamic DID ≤32bytes and8 source-range definitions each, static sources only. No pagination/truncated positive response.
-- Semantic HandleRequest input: authenticated caller/context, target CURRENT_TCU, original addressing PHYSICAL/FUNCTIONAL, raw PDU. Result: original context/source plus complete response PDU or explicit response-suppressed disposition. Suppression is an internal routing outcome, not a public lifecycle/progress model or fabricated ECU response. No transport binding/IDL selected here.
-- Synchronous handler returns complete local result under configured local-call deadline; proposed processing target ≤100ms after valid call admission with healthy initialized store and one active handler. If underlying service call fails it is a typed platform/backend error, not invented NRC or empty-success. Platform maps it through existing error contract; no automatic replay.
+- SIDs hỗ trợ:22,19,2C. Service19 có01/02/03;2C có01/03. Các SID khác kể cả10/11/27/3E chưa hỗ trợ trong local profile đầu; không xóa chúng khỏi future roadmap hoặc external responder profile.
+- Chỉ default session; chưa có extended-session switch/security unlock. DIDs/DTC/2C đã chọn không đòi prerequisite session/security chưa hỗ trợ. Không cần S3/TesterPresent engine để duy trì default session.
+- Bốn static DIDs F190/F189/0100/0101 và bốn dynamic slots F300..F303. Fixture phải theo catalog values và exact encoding đã định nghĩa.
+- Request PDU ≤64 bytes, positive response PDU ≤128 bytes theo local buffer. Service22 tối đa 4 DID occurrences, tính cả duplicate. Mỗi dynamic DID ≤32 bytes và8 source ranges, chỉ static sources. Không pagination hoặc positive response bị cắt.
+- HandleRequest nhận authenticated caller/context, target CURRENT_TCU, original addressing PHYSICAL/FUNCTIONAL và raw PDU. Trả original context/source với complete response PDU hoặc response-suppressed disposition rõ. Suppression là routing outcome nội bộ; không phải public lifecycle/progress hoặc ECU response giả. Chưa chọn transport binding/IDL.
+- Handler đồng bộ trả complete local result trong local-call deadline đã cấu hình. Processing target đề xuất ≤100 ms sau valid admission với healthy initialized store và một active handler. Underlying call failure trả typed platform/backend error, không NRC giả hoặc empty-success. Platform map qua error contract hiện có, không tự replay.
 
 ## 3. Requirements and verification
 
-Each ID below is a software requirement for the selected profile. All procedures are planned; no product test is Pass.
+Mỗi mục có ID dưới đây là một software requirement của profile đã chọn. Procedures là kế hoạch; chưa product test nào Pass.
 
-| ID | Requirement | Source | Verification |
-|---|---|---|---|
-| SWE-DIAG-001 | Accept local request only through authorized RemoteDiag/internal test channel; preserve caller/request/source context and reject wrong local target at API boundary before UDS action | A-LOCAL; profile | Unauthorized caller/wrong target sends no mutation |
-| SWE-DIAG-002 | Receive original addressing and suppression bit; validate SID then supported-service format/subfunction according applicable ISO rule, without trusting ADA to have already checked | ISO7.5, profile | Unsupported10 returns service-not-supported under physical addressing; supported19 wrong length vs unsupported subfunction distinguished |
-| SWE-DIAG-003 | Implement default-only profile and never demand unsupported1003/27 prerequisite for implemented operation | User scope |22/19/2C succeed from startup without setup;10/27 unsupported |
-| SWE-DIAG-004 | Build exact positive PDU with service-specific echo/data and complete length; do not return partial positive as successful | ISO10.2/10.6/11.3 | Golden vectors and buffer-size boundaries |
-| SWE-DIAG-005 | For supported service invalid request length return applicable13; unsupported SID physical11, unsupported implemented-service subfunction12. Validate supported subfunction before applying its specific format checks; supported-subfunction bit7 is not part of numeric subfunction ID | ISO7.5/8.2.1 |19 04 rejected12;19 01 missing mask rejected13;19 81 FF parsed as sub01+SPRMIB |
-| SWE-DIAG-006 | For19/2C SPRMIB=true execute valid operation but suppress its positive PDU; negative responses follow7.5. No blanket suppression of every error | ISO7.5/8.2.1 |2C81 definition changes state without positive;physical malformed1981 emits negative13 |
-| SWE-DIAG-007 | Functional NRC11/12/31/7E/7F suppression follows7.5; applicable13 is not silently discarded. If RCRRP78 is ever emitted, final-response rules apply despite normal suppression; this profile does not generate78 in normal healthy synchronous handling | ISO7.5/AnnexA.1 | Functional unsupported SID silent;functional bad supported request format returns13 |
-| SWE-DIAG-008 |22 uses catalog encoding/sources, request minimum3bytes and valid DID-pair length; >4DID occurrences returns13 before provider reads | ISO10.2/Table146;profile |22 only/odd trailing bytes/5DIDs rejected;validzero data preserved |
-| SWE-DIAG-009 |22 returns supported requested DIDs in request occurrence order; unknown IDs omitted when supported ones exist; duplicate supported IDs produce duplicate records. No supported DID→31; allocated-but-undefined F300..F303 follows the explicit dynamic exception in010 | ISO10.2.1/Figure15 |Mixed FFFF+0100 returns0100;allFFFF→31;0100 twice repeated |
-| SWE-DIAG-010 | Any requested allocated F300..F303 slot still undefined yields31 per explicit dynamic clause in Table146 (even mixed with supported static DID); unallocated IDs follow generic unsupported handling. Defined dynamic read uses current source values at one logical request snapshot, ordered stored ranges, not values frozen at define time | ISO10.6;profile |Read F300 before definition→31;change fixture voltage after define→new dynamic value |
-| SWE-DIAG-011 | Before response commit, calculate whole22 response length; if >128bytes return14, no truncated records or partial positive | ISO10.2/Table146/Figure15;profile |Four32byte dynamic DIDs require137bytes→7F2214 |
-| SWE-DIAG-012 |2C01 validates target allocation F300..F303, static source existence,1-based position,nonzero size and range bounds;0100/0101 require whole scalar (position1,size2/4), ASCII permits bounded byte slices; invalid ranges return31 with no partial mutation | ISO10.6/Table197 |Zero position/size,beyond source length,dynamic source rejected |
-| SWE-DIAG-013 |2C01 request is header4bytes plus ≥1 complete4byte range; malformed structure→13. At most8 cumulative ranges/32cumulative result bytes per DID; exceeding capacity→31, retain entire prior definition | ISO10.6.1/Table197;profile |Valid first definition then invalid/overflow append leaves earlier read unchanged |
-| SWE-DIAG-014 |Repeated valid2C01 for existing DID appends ordered source definitions atomically; replacing content requires clear then define | ISO10.6.1 |Define VIN first4 then append voltage2;read6bytes in order |
-| SWE-DIAG-015 |2C03 accepts length2(clearall) or4(clearspecified). Clear valid dynamic namespace F200..F3FF succeeds even nonexistent; outside namespace→31. Define allocation remains onlyF300..F303 | ISO10.6/Table192/193;profile |Clear F304 positive no-op,clear F190→31,clearall removes slots |
-| SWE-DIAG-016 |Dynamic definitions volatile: after service restart all undefined, no cross-restart persistence promise. Static catalog and persistent DTC records not cleared by dynamic clear | Profile |Define/restart/read→31;DTC state retained |
-| SWE-DIAG-017 |19 supports exactly01/02/03 (SPRMIB normalized):01/02 length3 and03 length2; other subfunctions→12, malformed supported format→13 | ISO11.3 |1903 no mask positive;1903FF→13;1904→12 |
-| SWE-DIAG-018 |19 uses availability09, format01, registered DTC records/status from catalog; effective mask=requestMask&09; selected iff(status&effectiveMask)!=0 | ISO11.3.1.2/.3,AnnexD.4;profile |FF/01/08/02/00 masks match catalog |
-| SWE-DIAG-019 |1901 returns59 01 09 01 countMSB countLSB, computed from one consistent DTC-memory view | ISO11.3/Table271 |Masks FF→3,01→2,08→2,00→0 under initial fixture |
-| SWE-DIAG-020 |1902 returns59 02 09 then DTC3byte/status1byte records sorted ascending by DTC for deterministic fixture. No match is positive header only | ISO11.3/Table272;profile |FF list3;00/unsupported-bit-only02 header590209 |
-| SWE-DIAG-021 |1903 returns59 03 plus actual stored DTC3byte/snapshotRecordNumber records sorted by DTC then record. No status/availability byte or snapshot payload. Empty snapshot store returns5903 | ISO11.3.1.4/Table273 |Initial two records;empty snapshot fixture;04 staysunsupported |
-| SWE-DIAG-022 |Own DTC/snapshot state and bounded persistent representation; initial3 catalog DTCs, max4snapshots/DTC,total12. Seed only on explicit first initialization, never silently overwrite corrupt existing state | User storage scope;profile |First start seed;restart retains state;corrupt store→NOT_READY not zero-DTCsuccess |
-| SWE-DIAG-023 |Authorized test injection can atomically set registered DTC status (only supported09 bits) and snapshot records; no create unknown DTC, no automatic monitor/debounce/aging. Positive test-tool mutation ack only after persist, memory view changes after successful commit | Profile |Unauthorized/invalidbits reject;commit fault leaves old status/snapshots;restart after ack recovers |
-| SWE-DIAG-024 |Snapshot records contain actual immutable captured fixture0100/0101 values plus record identity/capture metadata;1903 lists only identifiers, no fake record entries. Update/read use coherent state | User03scope;profile |Change current DID later does not mutate already captured snapshot |
-| SWE-DIAG-025 |On store failure at startup do not expose fabricated valid DTC results. Existing loaded immutable read view may remain available only while its validity is known; failed fixture updates keep previous committed view and report test-control failure | Profile |Unavailable/corrupt store,atomic update failure,no silent reseed |
-| SWE-DIAG-026 |Enforce request/response/buffer and mutation bounds, caller identity and test-only fixture controls; local ECU cannot trigger CAN/network changes or reboot BBB for unsupported11 | A-LOCAL;profile |Oversize API validation,malformed input,11 request no reset |
+
+<a id="swe-diag-001"></a>
+### SWE-DIAG-001 — Chỉ nhận diagnostic nội bộ có quyền
+
+**Mục đích nghiệp vụ.** Ngăn caller sai đích hoặc không được phép tác động Diagnostic.
+
+**Yêu cầu chính xác.**
+
+- Chỉ nhận local request qua RemoteDiag có quyền hoặc internal test channel.
+- Phải giữ caller/request/source context và từ chối sai local target tại API boundary trước UDS action.
+
+
+<a id="swe-diag-002"></a>
+### SWE-DIAG-002 — Tự kiểm tra request tại server
+
+**Mục đích nghiệp vụ.** Giữ Diagnostic an toàn ngay cả khi caller đã kiểm tra trước.
+
+**Yêu cầu chính xác.**
+
+- Phải nhận nguyên addressing và suppression bit, kiểm tra SID rồi format/subfunction của service hỗ trợ theo ISO rule áp dụng.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tin rằng ADA đã kiểm tra thay server.
+
+
+<a id="swe-diag-003"></a>
+### SWE-DIAG-003 — Giữ profile chỉ có default session
+
+**Mục đích nghiệp vụ.** Cho phép các dịch vụ đã chọn hoạt động mà không cần session/security chưa hỗ trợ.
+
+**Yêu cầu chính xác.**
+
+- Phải thực hiện default-only profile.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không đòi prerequisite1003/27 không được hỗ trợ cho operation đã triển khai.
+
+
+<a id="swe-diag-004"></a>
+### SWE-DIAG-004 — Chỉ trả positive PDU hoàn chỉnh
+
+**Mục đích nghiệp vụ.** Giúp tester nhận đủ dữ liệu và đúng cấu trúc của service.
+
+**Yêu cầu chính xác.**
+
+- Positive PDU phải có chính xác service-specific echo/data và complete length.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không trả partial positive như success.
+
+
+<a id="swe-diag-005"></a>
+### SWE-DIAG-005 — Phản hồi đúng lỗi SID và subfunction
+
+**Mục đích nghiệp vụ.** Giúp tester phân biệt dịch vụ chưa hỗ trợ với request sai định dạng.
+
+**Yêu cầu chính xác.**
+
+- Với supported service sai request length, trả NRC13 áp dụng.
+- Unsupported SID physical trả11.
+- unsupported subfunction của implemented service trả12.
+- Phải kiểm tra supported subfunction trước format riêng.
+- bit7 không thuộc numeric subfunction ID.
+
+
+<a id="swe-diag-006"></a>
+### SWE-DIAG-006 — Xử lý yêu cầu không gửi positive response
+
+**Mục đích nghiệp vụ.** Tôn trọng suppression mà vẫn thực hiện operation hợp lệ.
+
+**Yêu cầu chính xác.**
+
+- Với19/2C có SPRMIB=true, phải thực hiện operation hợp lệ nhưng không gửi positive PDU.
+- Negative response theo7.5.
+- không chặn mọi error một cách chung.
+
+
+<a id="swe-diag-007"></a>
+### SWE-DIAG-007 — Áp dụng suppression đúng cho functional request
+
+**Mục đích nghiệp vụ.** Tránh bỏ nhầm phản hồi lỗi cần gửi cho tester.
+
+**Yêu cầu chính xác.**
+
+- Functional NRC11/12/31/7E/7F được suppress theo7.5.
+- applicable13 không được bỏ ngầm.
+- profile này không phát78 trong healthy synchronous handling thông thường.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu từng phát RCRRP78 thì final-response rules vẫn áp dụng dù suppression thường bật.
+
+
+<a id="swe-diag-008"></a>
+### SWE-DIAG-008 — Giới hạn request đọc DID
+
+**Mục đích nghiệp vụ.** Ngăn request quá lớn trước khi đọc nguồn dữ liệu.
+
+**Yêu cầu chính xác.**
+
+- Service22 dùng catalog encoding/sources, request ít nhất 3 bytes và DID-pair length hợp lệ.
+- Quá4DID occurrences trả13 trước provider reads.
+
+
+<a id="swe-diag-009"></a>
+### SWE-DIAG-009 — Giữ thứ tự các DID được yêu cầu
+
+**Mục đích nghiệp vụ.** Giúp tester ghép đúng từng DID với dữ liệu trả về.
+
+**Yêu cầu chính xác.**
+
+- Service22 trả supported requested DIDs theo occurrence order, kể cả duplicate records.
+- Unknown IDs được bỏ khi có supported DID khác.
+- không có supported DID trả31.
+- F300..F303 đã cấp nhưng chưa define tuân ngoại lệ dynamic ở010.
+
+
+<a id="swe-diag-010"></a>
+### SWE-DIAG-010 — Đọc dynamic DID theo định nghĩa hiện hành
+
+**Mục đích nghiệp vụ.** Tránh trả dữ liệu giả cho DID chưa được định nghĩa.
+
+**Yêu cầu chính xác.**
+
+- Requested allocated F300..F303 còn undefined phải trả31 theo explicit dynamic clause Table146, kể cả request trộn static DID hỗ trợ.
+- Unallocated ID dùng generic unsupported handling.
+- Dynamic read đã define dùng source values hiện tại trong một logical request snapshot, theo ordered stored ranges, không dùng values đóng băng lúc define.
+
+
+<a id="swe-diag-011"></a>
+### SWE-DIAG-011 — Kiểm tra độ dài toàn response DID
+
+**Mục đích nghiệp vụ.** Tránh một positive response bị cắt cụt mà tester không biết.
+
+**Yêu cầu chính xác.**
+
+- Trước response commit phải tính toàn22 response length.
+- không truncated records hoặc partial positive.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu >128 bytes, trả14.
+
+
+<a id="swe-diag-012"></a>
+### SWE-DIAG-012 — Kiểm tra vùng dữ liệu khi define DID
+
+**Mục đích nghiệp vụ.** Giữ dynamic DID chỉ tham chiếu những bytes hợp lệ.
+
+**Yêu cầu chính xác.**
+
+- 2C01 phải kiểm tra target allocation F300..F303, static source tồn tại, vị trí1-based, size khác0 và range bounds. 0100/0101 phải lấy toàn scalar ở position1,size2/4.
+- ASCII cho bounded byte slices.
+
+**Giới hạn và xử lý lỗi.**
+
+- Sai range trả31, không partial mutation.
+
+
+<a id="swe-diag-013"></a>
+### SWE-DIAG-013 — Giữ định nghĩa cũ khi define vượt giới hạn
+
+**Mục đích nghiệp vụ.** Tránh thay đổi một phần dynamic DID khi request hỏng.
+
+**Yêu cầu chính xác.**
+
+- 2C01 gồm header4 bytes và ít nhất 1 complete4 byte range.
+- Cấu trúc sai trả13.
+- Mỗi DID tối đa 8 cumulative ranges/32 cumulative result bytes.
+- vượt capacity trả31 và giữ toàn prior definition.
+
+
+<a id="swe-diag-014"></a>
+### SWE-DIAG-014 — Nối thêm định nghĩa theo thứ tự
+
+**Mục đích nghiệp vụ.** Giữ rõ ý nghĩa của các lần define liên tiếp.
+
+**Yêu cầu chính xác.**
+
+- 2C01 hợp lệ lặp cho DID hiện có phải append source definitions theo thứ tự trong một thay đổi nguyên tử.
+- Muốn replace content phải clear rồi define.
+
+
+<a id="swe-diag-015"></a>
+### SWE-DIAG-015 — Xóa dynamic DID trong namespace cho phép
+
+**Mục đích nghiệp vụ.** Giúp thao tác xóa lặp lại an toàn và có phạm vi rõ.
+
+**Yêu cầu chính xác.**
+
+- 2C03 chỉ nhận length2 clearall hoặc4 clearspecified.
+- Clear trong dynamic namespace F200..F3FF hợp lệ phải success dù nonexistent.
+- ngoài namespace trả31.
+- Define allocation vẫn chỉF300..F303.
+
+
+<a id="swe-diag-016"></a>
+### SWE-DIAG-016 — Giữ dynamic definitions trong RAM
+
+**Mục đích nghiệp vụ.** Phân biệt dữ liệu tạm với catalog và DTC bền vững.
+
+**Yêu cầu chính xác.**
+
+- Sau service restart, dynamic definitions đều undefined.
+- không cam kết lưu qua restart.
+- Dynamic clear không xóa static catalog hoặc persistent DTC records.
+
+
+<a id="swe-diag-017"></a>
+### SWE-DIAG-017 — Giới hạn subfunction đọc DTC
+
+**Mục đích nghiệp vụ.** Đảm bảo tester chỉ dùng các khả năng đã chọn cho bản đầu.
+
+**Yêu cầu chính xác.**
+
+- Service19 hỗ trợ đúng 01/02/03 sau chuẩn hóa SPRMIB. 01/02 length3.
+- 03 length2.
+- Subfunction khác trả12.
+- format supported sai trả13.
+
+
+<a id="swe-diag-018"></a>
+### SWE-DIAG-018 — Lọc DTC bằng các bit thật sự hỗ trợ
+
+**Mục đích nghiệp vụ.** Tránh báo DTC từ bit trạng thái ngoài profile.
+
+**Yêu cầu chính xác.**
+
+- Service19 dùng availability09, format01 và registered DTC records/status trong catalog. effective mask=requestMask&09.
+- chọn DTC khi(status&effectiveMask)!=0.
+
+
+<a id="swe-diag-019"></a>
+### SWE-DIAG-019 — Đếm DTC từ cùng một trạng thái kho
+
+**Mục đích nghiệp vụ.** Giữ số lượng trả về nhất quán trong một request.
+
+**Yêu cầu chính xác.**
+
+- 1901 trả59 01 09 01 countMSB countLSB, tính từ một consistent DTC-memory view.
+
+
+<a id="swe-diag-020"></a>
+### SWE-DIAG-020 — Trả danh sách DTC theo thứ tự xác định
+
+**Mục đích nghiệp vụ.** Giúp tester và test fixture đọc kết quả ổn định.
+
+**Yêu cầu chính xác.**
+
+- 1902 trả59 02 09 rồi các record DTC3 byte/status1 byte, sắp DTC tăng dần.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không match vẫn là positive chỉ có header.
+
+
+<a id="swe-diag-021"></a>
+### SWE-DIAG-021 — Chỉ liệt kê snapshot thực sự được lưu
+
+**Mục đích nghiệp vụ.** Tránh tạo dữ liệu snapshot không tồn tại.
+
+**Yêu cầu chính xác.**
+
+- 1903 trả59 03 rồi các DTC3 byte/snapshotRecordNumber đã lưu thật, sắp DTC rồi record.
+- Snapshot store rỗng trả5903.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không thêm status/availability byte hoặc snapshot payload.
+
+
+<a id="swe-diag-022"></a>
+### SWE-DIAG-022 — Quản lý kho DTC có giới hạn
+
+**Mục đích nghiệp vụ.** Giữ dữ liệu chẩn đoán qua restart mà không che kho bị hỏng.
+
+**Yêu cầu chính xác.**
+
+- Diagnostic sở hữu DTC/snapshot state và bounded persistent representation.
+- Khởi đầu3 catalog DTCs, tối đa 4snapshots/DTC,total12.
+- không âm thầm ghi đè corrupt existing state.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ seed khi explicit first initialization.
+
+
+<a id="swe-diag-023"></a>
+### SWE-DIAG-023 — Cấp quyền riêng cho fixture thay đổi DTC
+
+**Mục đích nghiệp vụ.** Cho phép mô phỏng lỗi mà vẫn giữ kết quả lưu nhất quán.
+
+**Yêu cầu chính xác.**
+
+- Authorized test injection được đổi nguyên tử registered DTC status, chỉ supported09 bits, và snapshot records.
+- memory view đổi sau successful commit.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không tạo unknown DTC hoặc automatic monitor/debounce/aging.
+- Chỉ ACK mutation sau persist.
+
+
+<a id="swe-diag-024"></a>
+### SWE-DIAG-024 — Giữ bytes đã chụp của snapshot
+
+**Mục đích nghiệp vụ.** Đảm bảo danh sách snapshot có dữ liệu gốc tương ứng.
+
+**Yêu cầu chính xác.**
+
+- Snapshot records phải chứa immutable captured fixture0100/0101 thật cùng record identity/capture metadata. 1903 chỉ liệt kê identifiers.
+- không tạo fake record entries.
+- Update/read dùng coherent state.
+
+
+<a id="swe-diag-025"></a>
+### SWE-DIAG-025 — Báo lỗi kho DTC thay vì tạo kết quả giả
+
+**Mục đích nghiệp vụ.** Giữ dữ liệu chẩn đoán đáng tin khi storage lỗi.
+
+**Yêu cầu chính xác.**
+
+- Store failure lúc startup không được tạo valid DTC results giả.
+- Immutable read view đã load chỉ được giữ khi biết validity.
+- failed fixture update giữ committed view trước đó và báo test-control failure.
+
+
+<a id="swe-diag-026"></a>
+### SWE-DIAG-026 — Giữ diagnostic local trong phạm vi mô phỏng
+
+**Mục đích nghiệp vụ.** Tránh request nội bộ tác động CAN hoặc nguồn BBB ngoài thiết kế.
+
+**Yêu cầu chính xác.**
+
+- Phải tuân request/response/buffer/mutation bounds, caller identity và test-only controls.
+- Local ECU không được thay CAN/network hoặc reboot BBB cho unsupported11.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Source | Verification |
+|---|---|---|
+| [SWE-DIAG-001](#swe-diag-001) | A-LOCAL; profile | Unauthorized caller/wrong target sends no mutation |
+| [SWE-DIAG-002](#swe-diag-002) | ISO7.5, profile | Unsupported10 returns service-not-supported under physical addressing; supported19 wrong length vs unsupported subfunction distinguished |
+| [SWE-DIAG-003](#swe-diag-003) | User scope | 22/19/2C succeed from startup without setup;10/27 unsupported |
+| [SWE-DIAG-004](#swe-diag-004) | ISO10.2/10.6/11.3 | Golden vectors and buffer-size boundaries |
+| [SWE-DIAG-005](#swe-diag-005) | ISO7.5/8.2.1 | 19 04 rejected12;19 01 missing mask rejected13;19 81 FF parsed as sub01+SPRMIB |
+| [SWE-DIAG-006](#swe-diag-006) | ISO7.5/8.2.1 | 2C81 definition changes state without positive;physical malformed1981 emits negative13 |
+| [SWE-DIAG-007](#swe-diag-007) | ISO7.5/AnnexA.1 | Functional unsupported SID silent;functional bad supported request format returns13 |
+| [SWE-DIAG-008](#swe-diag-008) | ISO10.2/Table146;profile | 22 only/odd trailing bytes/5DIDs rejected;validzero data preserved |
+| [SWE-DIAG-009](#swe-diag-009) | ISO10.2.1/Figure15 | Mixed FFFF+0100 returns0100;allFFFF→31;0100 twice repeated |
+| [SWE-DIAG-010](#swe-diag-010) | ISO10.6;profile | Read F300 before definition→31;change fixture voltage after define→new dynamic value |
+| [SWE-DIAG-011](#swe-diag-011) | ISO10.2/Table146/Figure15;profile | Four32byte dynamic DIDs require137bytes→7F2214 |
+| [SWE-DIAG-012](#swe-diag-012) | ISO10.6/Table197 | Zero position/size,beyond source length,dynamic source rejected |
+| [SWE-DIAG-013](#swe-diag-013) | ISO10.6.1/Table197;profile | Valid first definition then invalid/overflow append leaves earlier read unchanged |
+| [SWE-DIAG-014](#swe-diag-014) | ISO10.6.1 | Define VIN first4 then append voltage2;read6bytes in order |
+| [SWE-DIAG-015](#swe-diag-015) | ISO10.6/Table192/193;profile | Clear F304 positive no-op,clear F190→31,clearall removes slots |
+| [SWE-DIAG-016](#swe-diag-016) | Profile | Define/restart/read→31;DTC state retained |
+| [SWE-DIAG-017](#swe-diag-017) | ISO11.3 | 1903 no mask positive;1903FF→13;1904→12 |
+| [SWE-DIAG-018](#swe-diag-018) | ISO11.3.1.2/.3,AnnexD.4;profile | FF/01/08/02/00 masks match catalog |
+| [SWE-DIAG-019](#swe-diag-019) | ISO11.3/Table271 | Masks FF→3,01→2,08→2,00→0 under initial fixture |
+| [SWE-DIAG-020](#swe-diag-020) | ISO11.3/Table272;profile | FF list3;00/unsupported-bit-only02 header590209 |
+| [SWE-DIAG-021](#swe-diag-021) | ISO11.3.1.4/Table273 | Initial two records;empty snapshot fixture;04 staysunsupported |
+| [SWE-DIAG-022](#swe-diag-022) | User storage scope;profile | First start seed;restart retains state;corrupt store→NOT_READY not zero-DTCsuccess |
+| [SWE-DIAG-023](#swe-diag-023) | Profile | Unauthorized/invalidbits reject;commit fault leaves old status/snapshots;restart after ack recovers |
+| [SWE-DIAG-024](#swe-diag-024) | User03scope;profile | Change current DID later does not mutate already captured snapshot |
+| [SWE-DIAG-025](#swe-diag-025) | Profile | Unavailable/corrupt store,atomic update failure,no silent reseed |
+| [SWE-DIAG-026](#swe-diag-026) | A-LOCAL;profile | Oversize API validation,malformed input,11 request no reset |
+
+</details>
+
 
 ## 4. Provider/data behavior
 
-Static VIN/software fixtures fixed by catalog.0100 supply voltage and0101 boot counter are **simulated diagnostic records**, not integration with PowerMgr yet. Test-only fixture provider may update them atomically; one22 request captures a coherent view. F189 fixture is not automatically tied to actual executable version; later integration is an explicit profile change.
+Static VIN/software fixture theo catalog. Supply voltage0100 và boot counter0101 là simulated diagnostic records, chưa tích hợp PowerMgr. Test-only provider có thể cập nhật chúng nguyên tử; một request22 đọc coherent view. F189 không tự lấy executable version thật; tích hợp sau là explicit profile change.
 
-DTC store statuses deliberately support only testFailed bit0 and confirmedDTC bit3 (mask09). Test injection is the source of these simulated status bits; no claim that a complete ECU diagnostic event manager/operation-cycle lifecycle has been implemented.03 identifiers refer to stored snapshots with captured contents;04 retrieval is unsupported. Test ResetFixture is authenticated/admin, affects only test-owned state, and is not UDS14 ClearDiagnosticInformation or UDS11 ECUReset.
+DTC store chỉ hỗ trợ testFailed bit0 và confirmedDTC bit3, mask09. Test injection tạo simulated status bits; chưa claim đầy đủ ECU diagnostic event manager/operation-cycle lifecycle. Service03 liệt kê IDs của snapshots đã lưu có captured contents;04 retrieval chưa hỗ trợ. Test ResetFixture cần authenticated/admin, chỉ đổi test-owned state; không phải UDS14 ClearDiagnosticInformation hoặc UDS11 ECUReset.
 
 ## 5. Errors, readiness and persistence
 
-UDS responses represent valid server protocol outcomes; internal API/storage failure is not converted to an invented NRC. If initialization cannot load coherent data, Diagnostic capability reports NOT_READY and rejects local API handling with typed backend-unavailable outcome; ADA/RemoteDiag maps that to existing platform REQUEST_INTERRUPTED/error cause rather than pretending ECU returned NRC. Healthy supported UDS requests return positive/NRC/suppressed disposition synchronously. No mandatory public progress API or cloud result store.
+UDS responses biểu diễn protocol outcomes hợp lệ. Internal API/storage failure không biến thành NRC giả. Init không load coherent data thì capability NOT_READY và local API trả typed backend-unavailable; ADA/RemoteDiag map qua REQUEST_INTERRUPTED/error cause hiện có, không giả ECU đã trả NRC. Healthy supported request trả positive/NRC/suppressed disposition đồng bộ. Không bắt buộc public progress API hoặc cloud result store.
 
-DTC/snapshot store schema_version1; first initialization explicitly creates deterministic seed. Unexpected/corrupt version →not-ready; operator can explicitly reset isolated fixture, never silently clear faults. Committed DTC/snapshot mutations survive process restart. Abrupt physical power-loss atomicity is not proved by this spec; storage mechanism/durability strategy chosen in SWE.2 must support stated acknowledgement guarantees and be fault tested. Dynamic definitions intentionally RAM-only and clear on Diagnostic process restart. No automatic persistence of local diagnostic session/security because only default/no security exists.
+DTC/snapshot store dùng schema_version1; first initialization tạo deterministic seed rõ ràng. Unexpected/corrupt version làm not-ready; operator có thể reset isolated fixture có quyền, không xóa lỗi ngầm. Committed DTC/snapshot mutations tồn tại qua restart. Spec chưa chứng minh abrupt physical power-loss atomicity; SWE.2 chọn storage/durability strategy đáp ứng acknowledgement guarantees và fault tests. Dynamic definitions chỉ RAM, mất khi Diagnostic restart. Không tự lưu diagnostic session/security vì chỉ default/no security.
 
 ## 6. Verification and completion
 
-[Catalog golden vectors](diagnostic-data-catalog.md) are normative for LOCAL-DIAG-1 fixture bytes, not for all vehicle ECUs. They support future decoder/server tests without mirroring implementation. Each implementation test must cite SWE-DIAG IDs, exact build/profile/input and actual result. Current status: **NOT RUN**, only reference/document inspection performed.
+[Catalog golden vectors](diagnostic-data-catalog.md) là chuẩn bytes của LOCAL-DIAG-1 fixture, không áp cho mọi vehicle ECU. Chúng hỗ trợ decoder/server tests sau này mà không copy implementation. Test phải dẫn SWE-DIAG IDs, build/profile/input chính xác và actual result. Hiện NOT RUN; chỉ reference/document inspection.
 
-Required campaigns: baseline DID/DTC vectors; multi-DID mixed/duplicate; atomic2C append/clear/restart; out-of-range/source limits; DTC status-mask/filter/snapshot list; suppression/addressing matrix; storage commit/corrupt/startup failure; wrong caller/target/oversized input; no external traffic.
+Các campaign cần có: DID/DTC vectors; multi-DID mixed/duplicate; atomic2C append/clear/restart; out-of-range/source limits; DTC status-mask/filter/snapshot list; suppression/addressing matrix; storage commit/corrupt/startup failure; sai caller/target/oversized input; xác nhận không external traffic.
 
 <a id="scope-impact"></a>
 ## 7. Scope impact and remaining design work
 
-- Earlier SYS.3 Diagnostic=external execution is superseded for this slice by local server direction; MCU/RemoteDiag/ADA are external transport/routing/tester side. Update global allocation and parent IDs through DP-013 before declaring a cross-package baseline, retaining Git history.
-- Earlier generic ECU-PROFILE-1 external simulator test default/extended/unlock behavior is not inherited into this local profile. Unsupported10/27 is intentional and cannot gateimplemented22/19/2C.
-- DP-016/017 (local DID/DTC profile) are now **specified for review** by this file/catalog: inputs, limits, persistence and scenarios selected. They are no longer missing engineering decisions; do not call full feature verified/useraccepted until review/implementation evidence.
-- SWE.2 still chooses catalog representation, provider interfaces, storage transaction implementation, IPC binding and module/thread design. No unresolved business question blocks LOCAL-DIAG-1 implementation after the local spec is reviewed; feasibility and platform baseline reconciliation remain explicit project gates.
+- Trong slice này, hướng local server thay nghĩa Diagnostic=external execution của SYS.3 cũ; MCU/RemoteDiag/ADA giữ external transport/routing/tester side. Phải cập nhật global allocation/parent IDs qua DP-013 trước cross-package baseline, giữ Git history.
+- Không kế thừa default/extended/unlock của external simulator ECU-PROFILE-1 vào local profile. Unsupported10/27 là chủ đích, không được chặn các service22/19/2C đã triển khai.
+- DP-016/017 về local DID/DTC đã được file/catalog này specified for review: inputs/limits/persistence/scenarios có lựa chọn cụ thể. Chưa được gọi full feature verified/useraccepted trước review/implementation evidence.
+- SWE.2 còn chọn catalog representation, provider interfaces, storage transaction, IPC binding và module/thread design. Sau local spec review không còn business question chưa giải quyết chặn LOCAL-DIAG-1; feasibility và platform baseline reconciliation vẫn là project gates.
 
 ## 8. System→software traceability
 
@@ -91,4 +453,4 @@ Required campaigns: baseline DID/DTC vectors; multi-DID mixed/duplicate; atomic2
 | SYS-LD-007 | SWE-DIAG-001/004..007/026 | Bounds/atomicity/caller tests |
 | SYS-LD-008 | SWE-DIAG-023..026 | SWE-DATA-015..020 |
 
-Review findings resolved: specific unassigned allocated-dynamic NRC31 exception vs generic unknown omission; RAM definitions survive separate requests (only clear/restart loses them); persistent store failure is platform readiness failure, not invented serviceNRC.
+Các finding đã làm rõ: allocated dynamic DID chưa define có ngoại lệ NRC31 riêng; RAM definitions tồn tại qua nhiều request, chỉ clear/restart làm mất; persistent-store failure là platform readiness failure, không phải serviceNRC giả.

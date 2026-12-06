@@ -1,22 +1,37 @@
 # MCU API / data-record ICD — MCU-SIM-1, version 1.0
 
-Date:2026-11-22. Status: selected engineering contract under user delegation; reviewable, not implemented or ISO compliance evidence. Read [MCU requirements](mcu-requirements.md), [network profile](mcu-network-profile.md) and [transport profile](mcu-transport-profile.md). MUST/SHALL statements below define the project interface. JSON examples and record layout are original project design, not ISO wire formats.
+## Vai trò của tài liệu
+
+Tài liệu chốt hợp đồng API giữa caller và MCU: field cần gửi, quyền sở hữu handle/token, cách đọc và ACK dữ liệu, lỗi và thời hạn tài nguyên.
+
+MCU cấp resource và giữ nguồn response; ADA/RemoteDiag dùng đúng context được cấp. Header layout và field tables là định dạng kỹ thuật, dùng sau khi hiểu flow trong SRS.
+
+**Thuật ngữ cần biết.**
+
+- **Begin/ReadChunk/ACK:** bắt đầu transfer / đọc một record / xác nhận đã giữ dữ liệu để MCU có thể giải phóng.
+- **Boot/epoch/handle:** các mã phân biệt lần chạy, phiên tài nguyên và transfer; mã từ lần chạy cũ không dùng lại.
+- **PDU/chunk:** bản tin diagnostic hoàn chỉnh / phần API của bản tin đó.
+- **Terminal/tombstone:** transfer đã kết thúc / record nhỏ giữ kết quả thao tác sau khi payload được giải phóng.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
+Ngày:2026-11-22. Trạng thái: engineering contract được chọn trong phạm vi user ủy quyền, để review; chưa implementation hoặc bằng chứng ISO compliance. Đọc [MCU requirements](mcu-requirements.md), [network profile](mcu-network-profile.md), [transport profile](mcu-transport-profile.md). MUST/SHALL xác định nghĩa vụ API của dự án. JSON examples và record layout là thiết kế gốc của dự án, không phải ISO wire format.
 
 ## 1. Roles, binding and clocks
 
-- ADA authenticated role NETWORK_MANAGER: GetCapabilities/GetNetworkState/AcquireNetwork/RenewNetwork/ReleaseNetwork/SendMaintenance.
-- RemoteDiag role DIAG_BRIDGE: BeginTransfer/ReadChunk/AckRecords/GetTransfer/CancelTransfer/CloseTransfer; uses ADA-granted PN tokens, cannot renew/release ADA ownership.
-- TEST_ADMIN may configure fault fixtures/reset isolated state while inactive. No public unauthenticated endpoint, caller-provided role string or arbitrary shell command.
-- API operations are synchronous. MCU may process I/O/control concurrently internally; this is not a generic multi-caller business profile. A blocked ReadChunk cannot prevent CancelTransfer or PN management from being served within their budgets.
-- MCU-SIM-1 runs on the same BBB Linux host/clock domain as ADA and RemoteDiag. Deadlines/timestamps are CLOCK_MONOTONIC nanoseconds; UTC has no role. MCU boot UUID changes on service restart, independently of kernel boot.
-- Semantic API and binary data record are normative. **Optional reference binding** for the simulator is local Unix SOCK_SEQPACKET with request/reply JSON, not a mandate for all platform IPC. Alternate CommonAPI/etc binding must preserve semantics and tests. No CAN PCI appears in UDS payload/API chunks.
-- Control envelope: `api_major:1`, `rpc_id` (unique per call), `caller_instance_id`, `expected_mcu_boot_id` (all calls except initial GetCapabilities), `call_deadline_mono_ns`, `operation`, `arguments`. Caller identity is verified against authenticated channel/instance registration, not trusted from the JSON string.
-- Reply: same rpc_id, `mcu_boot_id`, numeric `code`, symbolic `error`, `result` or null. Long IDs/deadline timestamps are decimal strings; UUIDs canonical text; byte strings uppercase even-length hex without whitespace; lengths are nonnegative integers. No secrets in error details. Control message maximum64KiB encoded. Unknown major/operation rejected; optional unknown fields ignored only if declared optional, required fields/types validated before mutation.
-- `call_deadline_mono_ns` is checked before operation admission and during waits; a delayed expired request never starts a new action. Method budget begins at MCU entry but cannot outlive supplied absolute deadline. In reference healthy load, reply transport overhead allowance20ms must be reserved by caller outside method wait; if no such budget exists, reject/shorten wait instead of overrunning silently. Real-time guarantees are not claimed.
+- ADA có role đã xác thực NETWORK_MANAGER: GetCapabilities/GetNetworkState/AcquireNetwork/RenewNetwork/ReleaseNetwork/SendMaintenance.
+- RemoteDiag có role DIAG_BRIDGE: BeginTransfer/ReadChunk/AckRecords/GetTransfer/CancelTransfer/CloseTransfer. Dùng PN token do ADA cấp; không renew/release quyền giữ mạng của ADA.
+- TEST_ADMIN được cấu hình fault fixtures hoặc reset trạng thái cô lập khi inactive. Không có endpoint công khai thiếu xác thực; role string caller tự khai hoặc shell command tùy ý không được tin dùng.
+- API là đồng bộ. MCU có thể xử lý I/O/control đồng thời bên trong; điều này không mở profile nghiệp vụ nhiều caller. ReadChunk đang chờ không được chặn CancelTransfer hoặc PN management vượt budget.
+- MCU-SIM-1 chạy cùng BBB Linux host/clock domain với ADA và RemoteDiag. Deadline/timestamp là CLOCK_MONOTONIC nanoseconds; UTC không tham gia. MCU boot UUID đổi khi service restart, độc lập kernel boot.
+- Semantic API và binary record là contract bắt buộc. Binding tham chiếu tùy chọn trước đó dùng local Unix SOCK_SEQPACKET và request/reply JSON; đây không phải quyết định IPC chung của platform. CommonAPI/etc hoặc binding khác vẫn phải giữ semantics/tests. Không có CAN PCI trong UDS payload/API chunks. Khi thiết kế binding platform phải đối chiếu lựa chọn SocketDesignService ở [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).
+- Control envelope gồm `api_major:1`, `rpc_id` duy nhất mỗi call, `caller_instance_id`, `expected_mcu_boot_id` cho mọi call trừ GetCapabilities đầu tiên, `call_deadline_mono_ns`, `operation`, `arguments`. Caller identity được xác minh bằng authenticated channel/instance registration; không tin JSON string tự khai.
+- Reply giữ cùng rpc_id, `mcu_boot_id`, numeric `code`, symbolic `error`, `result` hoặc null. Long IDs/deadline timestamps là decimal strings; UUID dùng canonical text; bytes là uppercase even-length hex không whitespace; length là integer không âm. Không secret trong error detail. Control message tối đa 64 KiB encoded. Unknown major/operation phải reject; chỉ được bỏ unknown optional field đã khai báo tùy chọn. Required fields/types phải được kiểm tra trước mutation.
+- Kiểm tra `call_deadline_mono_ns` trước admission và trong lúc chờ; request tới muộn đã hết hạn không tạo action mới. Method budget tính từ MCU entry nhưng không vượt absolute deadline được cấp. Caller phải dự trữ20 ms reply transport overhead ngoài method wait ở healthy reference load. Thiếu phần này phải reject hoặc rút ngắn wait, không vượt hạn ngầm. Không cam kết real-time guarantees.
 
-GetCapabilities/GetNetworkState/RenewNetwork/ReleaseNetwork/GetTransfer/AckRecords have100ms method ceiling under normal reference load (or earlier caller deadline); they never wait for a full transfer/network shutdown. Acquire/Begin/Read use their explicit bounded waits below. Configuration/fault-test methods are not callable through the ordinary data role.
+GetCapabilities/GetNetworkState/RenewNetwork/ReleaseNetwork/GetTransfer/AckRecords có method ceiling100 ms dưới normal reference load, hoặc caller deadline nếu sớm hơn. Chúng không chờ full transfer/network shutdown. Acquire/Begin/Read dùng bounded waits riêng ở dưới. Role dữ liệu thông thường không gọi configuration/fault-test methods.
 
-Identifiers (rpc_id, caller_instance_id, acquire/renew/operation_id, network/group names) are1..64 ASCII bytes, excluding control characters; boot UUID has canonical36-character text. Opaque lease tokens≤128 ASCII bytes, error detail≤256 UTF-8 bytes, each idempotency metadata entry≤4096bytes and never retains a whole diagnostic payload. Store a fixed-size content fingerprint over normalized typed arguments, not arbitrary JSON text/key order; route branches are unique and canonically sorted bybus. Cache limits apply separately to network acquisition/renewal records and Begin records,1024 each; no unbounded third replay cache. Caller-supplied oversized identifiers fail before side effects.
+Identifiers gồm rpc_id, caller_instance_id, acquire/renew/operation_id và network/group names dài1..64 ASCII bytes, không control characters. Boot UUID dùng canonical36-character text. Opaque lease token ≤128 ASCII bytes; error detail ≤256 UTF-8 bytes; mỗi idempotency metadata entry ≤4096 bytes, không giữ cả diagnostic payload. Fingerprint có kích thước cố định tính trên normalized typed arguments, không trên JSON text/key order tùy ý; route branches unique và canonically sorted bybus. Cache acquisition/renewal và Begin giới hạn riêng1024 mỗi loại; không có third replay cache vô hạn. Identifier quá cỡ phải fail trước side effect.
 
 ## 2. Selected limits
 
@@ -36,13 +51,13 @@ Identifiers (rpc_id, caller_instance_id, acquire/renew/operation_id, network/gro
 | Operation tombstones |300000ms after operation terminal and resources released; max1024 Begin IDs, reject new Begin on safe-cache capacity exhaustion |
 | Disconnect |Detected RemoteDiag instance loss grace5000ms, then cancel; hard transfer deadline remains independent bound |
 
-These values are selected profile parameters, not ISO minimum/maximum timing rules. Kernel socket resource buffers are separately bounded in transport profile; data-byte quota is not a statement about total RSS.
+Các số trên là selected profile parameters, không phải ISO minimum/maximum timing rules. Kernel socket buffers có bound riêng trong transport profile; data-byte quota không chứng minh total RSS.
 
-Resource states (MCU management only): ADMITTED/TRANSMITTING/RECEIVING, TERMINAL_RETAINED, CLOSED. Admission publishes operationID→handle before blocking TX so GetTransfer/CancelTransfer(operation_id) can reconcile a lost Begin reply. Close/Cancel also accept same-owner operation_id if the handle is unknown; an unknown query never proves the wire request was not sent. Resource state is not an added tester progress model.
+Resource states chỉ dành MCU management: ADMITTED/TRANSMITTING/RECEIVING, TERMINAL_RETAINED, CLOSED. Admission công bố operationID→handle trước blocking TX để GetTransfer/CancelTransfer(operation_id) đối chiếu khi Begin reply mất. Close/Cancel cũng nhận same-owner operation_id khi chưa biết handle. Unknown query không chứng minh wire request chưa gửi. Resource state không thêm tester progress model.
 
 ## 3. Network methods
 
-Detailed semantics, generation/retry/refholds and fixtures are in [MNET-1](mcu-network-profile.md).
+Semantics, generations, retry, refholds và fixtures chi tiết nằm trong [MNET-1](mcu-network-profile.md).
 
 | Operation | Inputs | Success / failure contract |
 |---|---|---|
@@ -52,13 +67,13 @@ Detailed semantics, generation/retry/refholds and fixtures are in [MNET-1](mcu-n
 | RenewNetwork |lease_token, renew_id and generations |New120s expiry only once per new renew_id, duplicate returns original result; expired/revoked token never resurrected |
 | ReleaseNetwork |lease_token OR same-owner acquire_id, generations |Idempotent admission revocation/cancel pending acquisition; returns bounded remaining transfer-hold indication, not promise immediate interface powerdown |
 
-The acquisition token permits DIAG_BRIDGE delegation only under configured owner→bridge policy; it is not permission to release or renew the ADA lease. Concurrent release vs transfer admission is atomic: admitted first gets finite hold; release first denies new transfer. Unknown acquisition result is reconciled/query/released by acquire_id, never blindly replaced by a new ID. A stale MCU boot returns STALE_GENERATION and never creates resources in the new generation.
+Acquisition token chỉ cho DIAG_BRIDGE delegation theo owner→bridge policy đã cấu hình; không cấp quyền renew/release ADA lease. Release và transfer admission được phân xử nguyên tử: admission trước thì có finite hold, release trước thì từ chối transfer mới. Acquisition chưa rõ kết quả phải query/reconcile/release bằng acquire_id, không thay mù bằng ID mới. Stale MCU boot trả STALE_GENERATION và không tạo resource ở generation mới.
 
 ## 4. Diagnostic transfer methods
 
 ### BeginTransfer
 
-Inputs:
+Dữ liệu đầu vào tham chiếu:
 
 ```json
 {
@@ -77,47 +92,47 @@ Inputs:
 }
 ```
 
-`PHYSICAL` exactly one branch/target. `FUNCTIONAL` one or two branch entries contain configured `group_id` instead of target_id, one request SF per bus branch. Request PDU must be identical across functional branches. Profile registry provides CAN mapping/responder set; caller cannot inject arbitrary CAN IDs inconsistent with selected revision. Capability validation is MCU transport safety, not ADA's service/session policy.
+`PHYSICAL` dùng đúng một branch/target. `FUNCTIONAL` dùng một hoặc hai branch entries có configured `group_id` thay target_id, một request SF trên mỗi bus branch. Các functional branches phải cùng request PDU. Profile registry cấp CAN mapping/responder set; caller không inject arbitrary CAN IDs trái selected revision. Capability validation là bảo vệ transport của MCU, không phải ADA service/session policy.
 
-Before any wire effect: validate identity, expected generations/profile, request length/addressing, PN tokens/READY, capacity and main slot; reserve all responder receivers and pins. Arm all receive channels before any functional send. If reservation fails, emit zero CAN requests. After dispatch starts, wire sends are not atomic across buses: a later branch failure is PARTIAL_DISPATCH with individual branch outcomes, never rollback claim.
+Trước wire effect, phải kiểm identity, expected generations/profile, request length/addressing, PN tokens/READY, capacity và main slot; reserve toàn responder receivers/pins. Arm mọi receive channel trước functional send. Reservation lỗi thì không phát CAN request. Khi dispatch đã bắt đầu, wire sends không nguyên tử giữa các bus: branch sau lỗi phải PARTIAL_DISPATCH với individual branch outcomes, không được báo đã rollback.
 
-Return: stable `transfer_handle` (bootUUID +opaque64bit transfer_id), admitted profile revision, per-branch tx outcome/time and remaining absolute lifetime. Successful TX only means transport sent, not ECU processed. MCU does not parse response SID/NRC or wait for a positive ECU result before returning Begin. TX failure can still return admitted handle so caller can inspect/drain/close affected context; pre-admission failure returns no handle.
+Trả stable `transfer_handle` gồm bootUUID và opaque64bit transfer_id, admitted profile revision, TX outcome/time từng branch và absolute lifetime còn lại. TX thành công chỉ xác nhận transport đã gửi, không xác nhận ECU đã xử lý. MCU không parse SID/NRC hoặc đợi positive ECU result trước trả Begin. TX failure vẫn có thể trả admitted handle để caller inspect/drain/close context; pre-admission failure không có handle.
 
-A fresh Begin absolute call deadline must be in (now, now+5000ms] at MCU entry; an envelope already expired is rejected before admission. RPC ID/deadline are excluded from operation content identity so a bounded reply-reconciliation call may differ without retransmission. Unique operation IDs must not be reused after cache eviction; replay protection is guaranteed within the retained-idempotency window, not as a persistent across-boot exactly-once claim.
+Fresh Begin có absolute call deadline trong (now, now+5000 ms] tại MCU entry. Envelope đã hết hạn phải reject trước admission. RPC ID/deadline không thuộc operation content identity, nên bounded reply-reconciliation call có thể khác các field này mà không retransmit. Không tái dùng unique operation IDs sau cache eviction. Replay protection chỉ bảo đảm trong retained-idempotency window, không phải persistent across-boot exactly-once.
 
-Idempotency key=(authenticated RemoteDiag instance, operation_id), content fingerprint includes plan/addressing/branches/PDU/selected budgets. Same key/same content returns SAME handle/current outcome with `replayed=true`, no new CAN request. Changed content→ID_CONFLICT. Expired/cancelled operation retains tombstone and never re-executes on retry. Caller must never reuse IDs within instance, even after tombstone retention; absolute expired RPC deadlines prevent stale delayed calls starting new work. API reply loss uses GetTransfer(operation_id) or repeat identical Begin within retained window, never a fresh operationID used as UDS retry.
+Idempotency key=(authenticated RemoteDiag instance, operation_id); fingerprint bao gồm plan/addressing/branches/PDU/selected budgets. Cùng key/nội dung trả SAME handle/current outcome với `replayed=true`, không phát CAN mới. Nội dung khác trả ID_CONFLICT. Operation expired/cancelled giữ tombstone và không thực thi lại khi retry. Caller không reuse ID trong instance kể cả sau tombstone retention; RPC deadline tuyệt đối chặn delayed call đã hết hạn. Mất API reply dùng GetTransfer(operation_id) hoặc identical Begin trong retained window; không tạo operationID mới để retry UDS.
 
 ### ReadChunk
 
-Inputs: handle, `cursor` unsigned64 (initial0), `max_wait_ms`0..1000. During active TX/RX, wait is clamped to transfer expiry. During TERMINAL_RETAINED, retained records remain readable until retention expiry, not rejected merely because TX/RX lifetime is over; no RX resumes. After the terminal record, the next cursor returns END_OF_STREAM immediately (unless requesting a released prefix, which remains CURSOR_EXPIRED). No implicit cursor increment. Return exactly one immutable record or NO_DATA for nonterminal wait expiry. The server tracks producer next_sequence and a separate consumer next_unread_cursor. Read must not skip an unread record even if later records are already buffered: cursor>next_unread_cursor→CURSOR_AHEAD. Read at next_unread_cursor waits boundedly until its record exists and advances that consumer high-water only when returning the record; a lost reply may be retried at the old retained cursor. Older retained cursors are immutable re-reads. Cursor acknowledged/released earlier→CURSOR_EXPIRED. Handle wrong boot/caller/generation rejected.
+Đầu vào: handle, `cursor` unsigned64 bắt đầu0 và `max_wait_ms`0..1000. Trong active TX/RX, wait bị chặn ở transfer expiry. Trong TERMINAL_RETAINED vẫn đọc được retained records tới retention expiry dù TX/RX lifetime đã hết; không mở RX lại. Cursor ngay sau terminal trả END_OF_STREAM ngay; released prefix vẫn CURSOR_EXPIRED. Không tăng cursor ngầm. Mỗi call trả đúng một immutable record hoặc NO_DATA khi nonterminal wait hết hạn. Server giữ producer next_sequence riêng consumer next_unread_cursor. Không bỏ qua unread record: cursor>next_unread_cursor trả CURSOR_AHEAD dù record sau đã buffered. Đọc tại next_unread_cursor chờ hữu hạn, chỉ advance consumer high-water khi trả record. Reply mất có thể đọc lại old retained cursor; older retained cursor trả cùng record. Prefix đã ACK/release trả CURSOR_EXPIRED. Sai boot/caller/generation phải reject.
 
-DATA records are created only after kernel has delivered a **complete ISO-TP PDU**. MCU partitions that PDU into contiguous≤256byte payload chunks; it does not promise partial FF/CF extraction when kernel reassembly fails. Each response/PDU has a new response_id even when responder/SID repeats, e.g. NRC78 then final are opaque separate PDUs. Chunks of one PDU are contiguous before another PDU's chunks. `response_end` ends one PDU, not the functional transaction. Read retries with same live cursor return identical header/data, including original receive time.
+Chỉ tạo DATA sau khi kernel giao complete ISO-TP PDU. MCU chia PDU thành contiguous chunks ≤256 byte, không hứa trích partial FF/CF khi kernel reassembly lỗi. Mỗi response/PDU có response_id mới dù responder/SID lặp; NRC78 và final là các PDU opaque riêng. Chunks một PDU liền nhau trước PDU khác. `response_end` kết thúc một PDU, không kết thúc functional transaction. Retry cùng live cursor trả header/data giống nhau, kể cả original receive time.
 
 ### AckRecords
 
-Inputs: handle and `through_sequence` inclusive. Caller ACKs only after successfully accepting record data into its own context. ACK advances a contiguous prefix only through records returned at least once by ReadChunk, never an unread/future sequence even when that record is already buffered; duplicate/lower ACK is harmless. DATA byte storage/PDU credit is freed only when **all chunks belonging to that complete PDU** have been ACKed; earlier partial ACK does not claim freed memory while a backing buffer remains allocated. Unacked record bytes are never overwritten. ACK retry never repeats CAN transmission.
+Đầu vào: handle và `through_sequence` tính cả record đó. Caller chỉ ACK sau khi giữ data vào context của mình. ACK chỉ tiến qua contiguous prefix đã được ReadChunk trả ít nhất một lần; không ACK unread/future sequence dù đã buffered. ACK duplicate/lùi không gây tác động thêm. Chỉ giải phóng DATA storage/PDU credit khi mọi chunk của complete PDU đã ACK. Partial ACK không được báo đã giải phóng một phần trong khi backing buffer vẫn allocated. Không ghi đè unacked bytes; retry ACK không truyền CAN lại.
 
-A late retry of an already-ACKed Read returns CURSOR_EXPIRED, not the next chunk. Caller recovery/rollback after losing its own buffer is not guaranteed by MCU; such caller may terminate and report interrupted rather than silently reconstructing missing data from a released cursor.
+Đọc lại record đã ACK phải CURSOR_EXPIRED, không trả chunk kế tiếp thay thế. MCU không bảo đảm khôi phục buffer mà caller tự làm mất; caller có thể kết thúc và báo interruption, không âm thầm tái dựng từ cursor đã release.
 
 ### GetTransfer
 
-Owner operationID or handle; returns runtime transfer resource state, per-branch send outcomes, counters/next sequence, retained result availability, terminal reason and remaining budgets. This is MCU management API, not a required tester-facing lifecycle/progress interface. Operation metadata/tombstone contains no arbitrary caller's bytes. GetTransfer never resumes or transmits work.
+GetTransfer nhận owner operationID hoặc handle, trả runtime resource state, branch send outcomes, counters/next sequence, retained-result availability, terminal reason và remaining budgets. Đây là MCU management API, không bắt tester có lifecycle/progress interface. Metadata/tombstone không chứa arbitrary caller bytes. GetTransfer không resume hoặc truyền công việc.
 
 ### CloseTransfer / CancelTransfer
 
-Inputs: handle or same-owner operation_id, reason and call deadline. Both idempotent, bounded synchronous control responses. Close says caller finished consuming/collecting: stop TX/RX, invalidate receive generation, discard unconsumed stream at caller's explicit request and invalidate the data handle. Cancel says abandon remaining execution: stop TX/RX, append CANCELLED terminal and retain prior records/data handle for the same5s terminal-drain window unless caller subsequently closes. Both start bounded channel drain/quarantine. First terminal cause/timestamp is immutable: Cancel on an already-terminal transfer returns its existing disposition without appending another terminal, changing cause or restarting retention/guard. Repeated Close/Cancel never extends retention. Neither undoes ECU effects. API ACK does not promise quarantine already finished; new main admission stays BUSY/CHANNEL_QUARANTINED until slot closed and affected guard cleared. Retry after close uses retained tombstone for same-owner idempotent success. Data reads on closed handle return HANDLE_CLOSED.
+Đầu vào Close/Cancel: handle hoặc same-owner operation_id, reason và call deadline. Cả hai là idempotent control response đồng bộ, có bound. Close nghĩa caller đã đọc/thu xong: dừng TX/RX, invalidate receive generation, bỏ stream chưa đọc theo yêu cầu caller và invalidate data handle. Cancel nghĩa bỏ execution còn lại: dừng TX/RX, thêm CANCELLED terminal, giữ prior records/data handle trong cùng5 s terminal-drain window trừ khi caller Close tiếp. Cả hai bắt đầu bounded drain/quarantine. First terminal cause/timestamp bất biến: Cancel trên transfer đã terminal trả existing disposition, không thêm terminal, đổi cause hoặc reset retention/guard. Close/Cancel lặp không kéo dài retention và không undo ECU effects. API ACK không hứa quarantine đã xong; main admission vẫn BUSY/CHANNEL_QUARANTINED tới khi slot closed và guard cleared. Retry sau Close dùng retained tombstone cho same-owner idempotent success. Data read trên closed handle trả HANDLE_CLOSED.
 
-On transfer expiry/fatal backend error, stop accepting new transport data and append one terminal record after retained prior records. Resources enter terminal-retention state for5000ms; caller may drain copied complete PDU chunks/errors, then Close. Retention does not renew lifetime or hold PN. After retention auto-close and discard remaining data, with counters/tombstone recording loss. One-main-slot remains occupied until close/autoclose; no hidden second data collection begins.
+Tới transfer expiry hoặc fatal backend error, dừng nhận transport data mới và append một terminal sau retained prior records. Giữ terminal-retention5000 ms để caller drain complete PDU chunks/errors rồi Close. Retention không renew lifetime hoặc giữ PN. Hết retention thì auto-close, bỏ data còn lại và ghi counters/tombstone về mất dữ liệu. One-main-slot còn bị chiếm tới Close/autoclose; không có collection thứ hai chạy ngầm.
 
 ### SendMaintenance
 
-Only trusted ADA, configured PN tokens, exact functional payload `3E80`, fixed configured group, bounded TX deadline≤100ms and≤1send/group/500ms admission rate (ADA's normal schedule is separate). Does not create a main transfer, its own P2 wait, durable queue, session or autonomous periodic timer. Serialize raw CAN transmit access without disturbing ISO-TP control timing; capacity conflict returns BUSY, never blocks or cancels main transfer to force maintenance.
+SendMaintenance chỉ cho trusted ADA, configured PN tokens, exact functional payload `3E80`, fixed configured group, TX deadline ≤100 ms và admission rate ≤1send/group/500 ms. Normal schedule của ADA là riêng. Không tạo main transfer, P2 wait riêng, durable queue, session hoặc autonomous periodic timer. Raw CAN TX phải serialize mà không phá ISO-TP control timing; capacity conflict trả BUSY, không block/cancel main transfer để ép maintenance.
 
-This narrow lane supports the ISO14229-1:2013 §7.5.6 bypass case without opening general concurrent diagnostic callers. It assumes the configured ECU profile supports valid functional suppressed TesterPresent; it does not promise arbitrary physical3E00 bypass. Unexpected PDUs observed in the main receive context remain raw records for ADA validation; no invented on-wire transactionID proves semantic origin. MCU's allowlist is endpoint safety, not UDS session management.
+Lane hẹp này hỗ trợ bypass theo ISO14229-1:2013 §7.5.6, không mở generic concurrent diagnostic callers. Giả định ECU profile hỗ trợ valid functional suppressed TesterPresent; không hứa arbitrary physical3E00 bypass. Unexpected PDU trong main receive context vẫn là raw record để ADA validation. Không có invented on-wire transactionID để chứng minh semantic origin. MCU allowlist bảo vệ endpoint, không quản lý UDS session.
 
-## 5. Record stream and64byte binary header
+## 5. Record stream and64 byte binary header
 
-This is a project **MCU API record layout**, not CAN/ISO-TP frame layout. Multi-byte integers unsigned network-byte-order. Length exactly64+data_len. Under reference JSON binding `record_hex` encodes the complete binary record; a binary-capable binding may carry same bytes directly. C++ natural struct alignment is not a valid serializer; encode offsets explicitly.
+Đây là MCU API record layout của dự án, không phải layout CAN/ISO-TP frame. Multi-byte integers là unsigned network-byte-order. Length đúng 64+data_len. Binding JSON tham chiếu dùng `record_hex` mã hóa cả binary record; binary-capable binding có thể mang cùng bytes trực tiếp. C++ natural struct alignment không phải serializer hợp lệ; phải encode offset rõ.
 
 | Offset | Bytes | Field | Rule |
 |---:|---:|---|---|
@@ -136,23 +151,23 @@ This is a project **MCU API record layout**, not CAN/ISO-TP frame layout. Multi-
 |54|2|result_code|0 forDATA; canonical error/terminal code for events|
 |56|8|rx_monotonic_ns|Complete-PDU receive time, same for all its chunks; event occurrence time for events|
 
-ForDATA: offset+data_len≤total; END_PDU iff equality, no other zero-sized final packet. Example complete4095byte PDU→16records: offsets0..3584 each256bytes, finaloffset3840 length255 withEND_PDU. Complete4096byte PDU is unsupported by selected transport profile; never truncate to4095.
+Với DATA: offset+data_len≤total; END_PDU chỉ khi bằng nhau, không có zero-sized final packet khác. PDU đủ4095 byte tạo16records: offsets0..3584 mỗi record256 bytes, cuối offset3840 length255 có END_PDU. Complete4096 byte PDU không được transport profile hỗ trợ; không truncate thành4095.
 
-RemoteDiag checks header/schema/handle/source/offset/length and assembles API chunks. It does not build/check CAN PCI. If Remote budget expires after copying some API chunks, return **partial API data +timeout** to ADA under its error contract; partial bytes are not a valid complete UDS response. A reassembly failure before kernel complete-PDU delivery normally yields TRANSPORT_ERROR and no extractable partial PDU bytes. A subset of whole functional responses is a separate partial-collection case.
+RemoteDiag kiểm header/schema/handle/source/offset/length rồi ghép API chunks; không tạo/kiểm CAN PCI. Nếu budget Remote hết sau khi đã copy một phần chunks, trả partial API data kèm timeout cho ADA theo error contract. Partial bytes không là complete UDS response hợp lệ. Kernel reassembly failure trước complete-PDU delivery thường tạo TRANSPORT_ERROR và không có partial PDU bytes để trích. Một subset của các complete functional responses là case partial collection riêng.
 
-NO_DATA is a method outcome with no sequence/data, not terminal and not ECU silence proof. TERMINAL resultOK means caller/resource end, never 'ECU diagnostic operation positive'. MCU never auto-completes onSID/NRC. ADA selects first-positive/collection policy and Remote closes context accordingly.
+NO_DATA là method outcome không có sequence/data; không terminal hoặc bằng chứng ECU silence. TERMINAL resultOK chỉ nói resource/caller đã kết thúc, không nói ECU diagnostic positive. MCU không auto-complete theo SID/NRC; ADA chọn first-positive/collection policy và Remote đóng context tương ứng.
 
 ## 6. Stream capacity and generation
 
-Reserve entire PDU storage and all its DATA descriptors atomically before publishing firstchunk. If quota would exceed64KiB/32PDUs/512DATA descriptors, do not publish a truncated PDU: stop new RX. If a nonterminal event slot remains, emit TRANSPORT_ERROR/RX_BUFFER_FULL then the one reserved TERMINAL; otherwise encode RX_BUFFER_FULL directly as terminal reason. Never allocate beyond32events+one terminal. Keep earlier retained records. At32event records, stop with reserved terminal rather than generating error floods. Physical kernel buffers and incomplete reassemblies have separate hard limits in MTR-1.
+Trước publish firstchunk, phải reserve nguyên tử toàn PDU storage và DATA descriptors của nó. Nếu vượt64 KiB/32PDUs/512DATA thì dừng RX mới, không publish truncated PDU. Còn nonterminal event slot thì phát TRANSPORT_ERROR/RX_BUFFER_FULL rồi reserved TERMINAL; hết slot thì dùng RX_BUFFER_FULL trực tiếp làm terminal reason. Không allocation quá 32events+one terminal. Giữ earlier records. Tại32event records, dùng reserved terminal thay vì tạo error flood. Kernel buffers/incomplete reassemblies có hard limits riêng ở MTR-1.
 
-Queued payload is complete PDUs, not unlimited response history. ACK frees fully consumed PDUs; unacked data is retained until explicit close/5s terminal expiry. No user-visible guarantee to preserve all repeated pending responses if client refuses reads/ACKs; overflow is explicit failure.
+Queue giữ complete PDUs, không phải response history vô hạn. ACK giải phóng PDU đã tiêu thụ đầy đủ; unacked data giữ tới explicit Close hoặc terminal expiry5 s. Nếu client không đọc/ACK, không bảo đảm giữ mọi pending response lặp lại; overflow phải báo failure rõ ràng. Không overwrite live data để nhường response mới.
 
-MCU restart invalidates network tokens/transfer handles/cursors; caller must GetCapabilities and re-resolve. Reply ID reuse across boots is not valid even if numeric transfer_id repeats. Config changes only while inactive; profile revision pinned for transfer lifetime. On detected bridge disconnect grace5s then cancel; underlying30s deadline always applies. UART/physical MCU connection framing/security is future binding work, not simulated as implemented here.
+MCU restart làm network tokens/transfer handles/cursors mất hiệu lực; caller phải GetCapabilities rồi resolve lại. Không reuse reply ID qua boot, kể cả numeric transfer_id trùng. Config chỉ đổi khi inactive; profile revision được giữ cố định suốt transfer lifetime. Bridge disconnect phát hiện được có grace5 s rồi cancel, đồng thời underlying30 s deadline luôn áp dụng. Framing/security của UART hoặc kết nối MCU vật lý là binding work tương lai, chưa được mô phỏng như đã implement. Không tự replay pending diagnostic action.
 
 ## 7. Error registry and interpretation
 
-Numeric codes are original MCU API codes, **not NRC values**. Code0=OK. Canonical result table applies to replies and records; detailed cause may specify kernel errno but must not leak credentials/addresses outside permitted diagnostics.
+Numeric codes là mã MCU API gốc, không phải NRC. Code0=OK. Bảng canonical áp dụng cho replies và records. Detail có thể nêu kernel errno nhưng không lộ credential/address ngoài phạm vi chẩn đoán được phép.
 
 | Code | Symbol | Meaning / caller action |
 |---:|---|---|
@@ -192,7 +207,7 @@ Numeric codes are original MCU API codes, **not NRC values**. Code0=OK. Canonica
 |34|INTERNAL_ERROR|Unexpected service failure, no fabricatedUDSresponse|
 |35|END_OF_STREAM|Cursor is immediately after terminal record; no more records will appear|
 
-NRCs reside only in opaque UDS bytes. MCU should not label7F2278 final failure or start P2* based on payload. Transport partial data/timeout, network fault and ADA/no-response policy remain distinct. API retryability does not authorize reissuing UDS.
+NRC chỉ nằm trong opaque UDS bytes. MCU không được coi7F2278 là final failure hoặc bắt đầu P2* từ payload. Partial data/timeout ở transport, network fault và ADA no-response policy giữ riêng. API retryability không cho quyền reissue UDS.
 
 ## 8. Reference call sequence
 
@@ -209,18 +224,18 @@ RemoteDiag: CloseTransfer -> acknowledged; guardedresource release
 ADA: validatePDU; retain/release PN according session/requestpolicy
 ```
 
-Ordering of final local return vs cleanup must preserve RemoteDiag's deadline; Close is bounded, quarantine is background. Session10/TesterPresent policy belongs ADA; no mandatory tester OpenAccess/CloseAccess.
+Thứ tự trả local result và cleanup phải giữ deadline RemoteDiag. Close có bound, quarantine chạy nền. Session10/TesterPresent policy thuộc ADA; không bắt tester dùng OpenAccess/CloseAccess.
 
 ## 9. Additional deterministic boundary rules
 
-- Default responder numeric IDs for64byte records: CAN_1 id1=ECU_A(7E0/7E8),id2=ECU_B(7E1/7E9);CAN_2 id257=ECU_C(7E0/7E8). Bus IDs1/2, per-bus functional group_id1 maps its configured members. IDs0 remain reserved for source-less event. Config can add responders up to8total while inactive.
-- At absolute transfer expiry, append TERMINAL before responding to a cursor waiting for the next event whenever reply budget allows; at an earlier RPC deadline return API_DEADLINE_EXCEEDED without manufacturing a record. A later bounded query/read may drain retained terminal. NO_DATA applies only when neither terminal nor data exists at read-wait expiry.
-- Channel quarantineFAULT persists until explicit operator MCU restart/reinitialization with capability checks; a mere PN reacquire cannot declare that transport safe. Closed-data tombstone remains inspectable; no UDS resend after restart.
-- Error/status examples in MNET/MTR that are descriptive aliases map to this ICD registry. Unsupported method→UNSUPPORTED_VERSION withdetailunknown_operation; unknown transfer operation identity→UNKNOWN_OPERATION. This distinction does not add unbounded operation discovery APIs.
+- Default responder numeric IDs của64 byte records: CAN_1 id1=ECU_A(7E0/7E8), id2=ECU_B(7E1/7E9); CAN_2 id257=ECU_C(7E0/7E8). Bus IDs1/2; per-bus functional group_id1 map configured members. IDs0 dành source-less event. Có thể thêm responder tới8total khi inactive.
+- Tại absolute transfer expiry, append TERMINAL trước trả cursor đang chờ event kế nếu reply budget cho phép. RPC deadline sớm hơn thì trả API_DEADLINE_EXCEEDED, không tạo record giả. Query/read hữu hạn sau đó có thể drain retained terminal. NO_DATA chỉ áp dụng khi cả terminal và data đều chưa có lúc read-wait expiry.
+- Channel quarantineFAULT giữ tới explicit operator MCU restart/reinitialization cùng capability checks. Chỉ PN reacquire không chứng minh transport an toàn. Closed-data tombstone vẫn inspect được; không UDS resend sau restart.
+- Descriptive error/status aliases ở MNET/MTR phải map registry ICD này. Unsupported method trả UNSUPPORTED_VERSION với detail unknown_operation; transfer operation identity lạ trả UNKNOWN_OPERATION. Không thêm API discovery operation vô hạn.
 
 ## 10. Canonical field aliases and transport cause mapping
 
-Companion profile `server_generation` equals `mcu_boot_id`; `profile_generation`/route revision is the pinned `profile_revision` for MCU-SIM-1 (integer monotonically increasing on inactive config install). `network_epoch` is per-PN generation, starts0 after cold MCU start, advances on new successful activation from OFF/FAULT and on hard-fault revocation; STOPPING→READY cancellation without reinitialization keeps epoch. A client must compare returned values, not predict increments.
+Trong companion profile, `server_generation` bằng `mcu_boot_id`; `profile_generation`/route revision là `profile_revision` được giữ cố định ở MCU-SIM-1, integer tăng khi cài config inactive. `network_epoch` là generation mỗi PN, bắt đầu0 sau cold MCU start; tăng khi activation mới thành công từ OFF/FAULT và khi hard-fault revocation. STOPPING→READY cancellation không reinitialize thì giữ epoch. Client so giá trị trả về, không dự đoán số lần tăng.
 
 | Descriptive backend label | Canonical API code | Safe detail |
 |---|---|---|
@@ -236,4 +251,4 @@ Companion profile `server_generation` equals `mcu_boot_id`; `profile_generation`
 | LINK_DOWN |20 CAN_UNAVAILABLE |bus/interface epoch|
 | KERNEL_IO_ERROR / unclassified backend fault |34 INTERNAL_ERROR |safe rawerrno, no fabricated ISO phase|
 
-Error metadata is an API reply/query detail, not appended undocumented bytes to the64byte DATA header. Transport-error records carry canonical result_code and source/timestamp; detailed fault context can be retrieved from GetTransfer while retained. On owner disconnect or epoch loss, server may expose only permitted current/tombstone metadata, never restore removed PDU payload.
+Error metadata là API reply/query detail, không append bytes không khai báo vào64 byte DATA header. Transport-error record mang canonical result_code và source/timestamp; fault context chi tiết query bằng GetTransfer khi còn retention. Khi owner disconnect hoặc epoch mất, server chỉ expose current/tombstone metadata được phép, không phục hồi PDU payload đã xóa.

@@ -1,5 +1,20 @@
 # Đặc tả yêu cầu phần mềm — PowerMgr
 
+## Vai trò của tài liệu
+
+PowerMgr giữ trạng thái nguồn và ignition chuẩn, đồng thời đánh giá khi nào hệ thống đủ điều kiện idle. Nó cấp các hold có thời hạn để công việc được phép giữ hoạt động trong parking epoch.
+
+Harness tạo input nguồn/ignition; Power xác nhận quality và hold; Lifecycle quyết định mode/stop; supervisor thực thi dừng process. Bản này chưa điều khiển nguồn BBB thật.
+
+**Thuật ngữ cần biết.**
+
+- **Fresh/stale:** mẫu hợp lệ còn trong ngưỡng tuổi / đã quá tuổi; khác input lần cuối valid/invalid.
+- **Parking epoch:** khoảng budget bắt đầu từ chuyển active sang OFF được quan sát hợp lệ.
+- **Hold/TTL:** quyền tạm chặn idle / thời gian quyền còn hiệu lực.
+- **Gate/generation:** quyền nhận công việc mới theo Lifecycle / mã thế hệ ngăn dùng lại trạng thái của lần chạy cũ.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** SRS-PWR-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-11-22, Asia/Saigon.
 **Profile:** PWR-SIM-1. **Owner/process:** PowerMgr / `power-service`.
 **Review:** Customer/Software Architect/Developer là ba agent đóng vai; đồng thuận của họ không phải user acceptance hay automotive assessment độc lập.
@@ -144,40 +159,444 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 
 “Shall” below denotes the proposed engineering contract, not user acceptance of every rule.
 
-| ID | Requirement | Parent | Planned verification |
-|---|---|---|---|
-| SWE-PWR-001 | PowerMgr shall be the sole canonical writer for source and raw ignition, accepting input only from the authorized simulation path | SYS-PWR-001 | VPWR-01/15 |
-| SWE-PWR-002 | Source shall retain harness-latched AVAILABLE/LOST only from the authenticated resync-selected producer generation and strictly increasing revisions; retired generations and duplicate/obsolete revisions shall have no effects; startup/disconnect shall expose current UNKNOWN, not infer LOST or AVAILABLE | SYS-PWR-001 | VPWR-01/04/05/10 |
-| SWE-PWR-003 | Ignition shall implement the existing split quality model; invalid attributable input shall retain last-valid value/time and shall not be converted to OFF | SYS-PWR-001 | VPWR-02 |
-| SWE-PWR-004 | Ignition shall become STALE at age >=3000 ms using monotonic reception time; newly produced valid equal-value samples with new revisions shall refresh age, whereas invalid/duplicate/obsolete samples shall not | SYS-PWR-001 | VPWR-02/03/04 |
-| SWE-PWR-005 | Startup/Power or producer restart shall expose unavailable current ignition until new input; history shall not be restored as fresh | SYS-PWR-001/004 | VPWR-01/10 |
-| SWE-PWR-006 | Read-only projections shall preserve input generation/origin last-valid reception context; IPC receipt shall not restart ignition age | SYS-PWR-001/002 | VPWR-03/04 |
-| SWE-PWR-007 | Read shall return an atomic semantic snapshot with Power/input generation, revision and evaluation time; eligibility and listed reasons shall be consistent with that snapshot | SYS-PWR-002/005 | VPWR-04/13 |
-| SWE-PWR-008 | Observation shall support authenticated current-generation resync, retain origin timestamps, detect stream interruption and discard retired-generation or duplicate/obsolete revision events; bounded latest-state delivery shall not let slow clients block ownership logic or create unbounded queues | SYS-PWR-002/007 | VPWR-04/10/16 |
-| SWE-PWR-009 | A new parking epoch shall require observed same-generation last-valid active then valid OFF, and shall start at OFF reception; startup OFF alone shall not grant budget | SYS-PWR-003 | VPWR-06/10 |
-| SWE-PWR-010 | The shared epoch budget shall expire at start+60 seconds wall time; OFF repeats, invalid/stale input, disconnect/reconnect, renew or reacquire shall not move its end | SYS-PWR-003 | VPWR-06/08 |
-| SWE-PWR-011 | Power restart or producer-generation replacement shall invalidate prior epoch/tokens without restoring or issuing a replacement OFF budget; valid active then OFF is required again | SYS-PWR-003/004 | VPWR-10 |
-| SWE-PWR-012 | Hold identity shall bind authenticated owner instance, work key, Power generation and epoch; one effective hold per owner/work key shall exist and another owner shall not alter it. Owner mutation tokens shall be distinct from public diagnostic hold identifiers | SYS-PWR-004 | VPWR-07/15 |
-| SWE-PWR-013 | Acquire/renew shall require authoritative source AVAILABLE, connected adapter, OFF/FRESH/last-input VALID, authoritative RUNNING gate and remaining epoch budget; TTL shall be positive and <=15 seconds | SYS-PWR-003/004/005 | VPWR-05/07/12 |
-| SWE-PWR-014 | Effective hold expiry shall be min(grant-or-renewal time+TTL, epoch end), with now>=expiry ineffective on read/decision/mutation, independently of timer callback latency | SYS-PWR-003 | VPWR-07/08 |
-| SWE-PWR-015 | Renewal shall modify only an existing effective owned hold within the same epoch; neither repeated acquire nor an expired token shall silently become renewal/new acquire | SYS-PWR-003/004 | VPWR-07/08 |
-| SWE-PWR-016 | Release shall remove an effective owned hold without extending life and without requiring source/ignition/gate eligibility; identity/envelope/current Power generation and cache checks remain mandatory. Expired/released/unknown outcomes shall distinguish absence from a grant; rejected release shall leave the original expiry unchanged | SYS-PWR-004 | VPWR-05/07/11/16 |
-| SWE-PWR-017 | An owner crash/disconnect shall not extend a hold; safe observed disconnect may release it earlier, but the contract shall rely only on its existing <=15-second expiry, not immediate crash detection | SYS-PWR-004 | VPWR-09 |
-| SWE-PWR-018 | Mutations shall first authenticate and validate current Power generation, clock domain and content-bound immutable envelope, then look up exact cached outcome, then apply the <=1-second deadline/current-state admission checks only to unknown operations; changed payload/deadline under the same ID shall be rejected | SYS-PWR-004 | VPWR-11/15 |
-| SWE-PWR-019 | An exact retained retry shall return original outcome without new effects even after expiry, epoch closure or STOPPING/UNKNOWN gate, while separately reporting current token validity. Old Power generations shall always fail before cache lookup; historical success shall not imply a live grant | SYS-PWR-004 | VPWR-10/11/13 |
-| SWE-PWR-020 | An unknown operation at/past its original not_after shall be rejected before effect, including after cache expiry; absent history shall not prove no prior execution. Clients shall resync rather than automatically replay with changed identity/deadline | SYS-PWR-004 | VPWR-11 |
-| SWE-PWR-021 | Before mutation, PowerMgr shall reserve one of at most256 result slots, retain its outcome for120seconds, and reject new mutation when full without evicting an unexpired record | SYS-PWR-004/007 | VPWR-11/16 |
-| SWE-PWR-022 | Power generation change shall invalidate all old tokens/envelopes; caller reconnect shall not implicitly restore or replay grants | SYS-PWR-004 | VPWR-10/11 |
-| SWE-PWR-023 | idle_eligible shall be true only for source AVAILABLE, connected adapter, ignition OFF/FRESH/last-input VALID, known RUNNING gate and zero effective holds | SYS-PWR-005 | VPWR-05/07/12 |
-| SWE-PWR-024 | UNKNOWN/disconnected/invalid/stale state shall block idle eligibility without rewriting ignition to OFF, declaring source LOST or forcing a Lifecycle operating-mode change | SYS-PWR-001/005 | VPWR-02/05/12 |
-| SWE-PWR-025 | New acquire/renew shall be denied once STOPPING is observed; disconnect/generation replacement shall make gate UNKNOWN until authenticated resync. Retired-generation and duplicate/obsolete revisions shall not reopen admission. Stop is not globally atomic across processes; prior grants shall not delay stop or authorize later work, and exact cached replies shall follow SWE-PWR-019 | SYS-PWR-006 | VPWR-11/13 |
-| SWE-PWR-026 | No hold or pending PowerMgr API shall extend Lifecycle's5-second software-stop budget; abrupt source-loss injection may end workloads without event/flush completion | SYS-PWR-006 | VPWR-13/14 |
-| SWE-PWR-027 | Applied configuration shall have a visible revision; policy changes affecting active epochs/holds shall require an explicit apply/restart policy before enabled, with no silent budget reset | SYS-PWR-007 | VPWR-17 |
-| SWE-PWR-028 | CLI-facing reads shall explain source/input quality, generations, epoch end, effective holds, eligibility blockers and typed rejection causes using public debug hold identifiers; aggregate views/logs shall expose neither credentials nor owner mutation tokens | SYS-PWR-007 | VPWR-01/12/15 |
-| SWE-PWR-029 | PowerMgr shall limit effective holds to32 globally and8 per owner, cache to256 results and all delivery/log state to declared finite budgets; admission overflow shall have no partial grant | SYS-PWR-007 | VPWR-16 |
-| SWE-PWR-030 | Missing/stale input shall be observable business quality, not automatically process failure; health/readiness shall remain distinguishable from source/ignition status | SYS-PWR-001/007 | VPWR-01/05 |
-| SWE-PWR-031 | Local read capability shall not require a live input sample or reachable Lifecycle/app service; unknown dependencies shall be represented in state, while readiness faults identify missing implementation resources | SYS-PWR-002/007 | VPWR-01/05 |
-| SWE-PWR-032 | PWR-SIM-1 shall expose eligibility only; actual sleep/wake, voltage/battery policy, MCU board-power control and exact binding/thread/class design shall remain gated/deferred rather than implied by this SRS | SYS-PWR-008 | VPWR-14/17 |
+
+<a id="swe-pwr-001"></a>
+### SWE-PWR-001 — Giữ một nguồn chuẩn cho nguồn điện và ignition
+
+**Mục đích nghiệp vụ.** Tránh các service tự diễn giải tín hiệu nguồn theo các cách khác nhau.
+
+**Yêu cầu chính xác.**
+
+- PowerMgr là sole canonical writer cho source và raw ignition.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ nhận input từ authorized simulation path.
+
+
+<a id="swe-pwr-002"></a>
+### SWE-PWR-002 — Xác nhận source theo đúng thế hệ producer
+
+**Mục đích nghiệp vụ.** Tránh dữ liệu cũ làm hệ thống hiểu nhầm nguồn AVAILABLE hoặc LOST.
+
+**Yêu cầu chính xác.**
+
+- Source phải giữ harness-latched AVAILABLE/LOST chỉ từ producer generation được authenticated resync chọn và revisions tăng.
+- Retired generations và duplicate/obsolete revisions không gây effect.
+- Startup/disconnect phải current UNKNOWN, không suy LOST hoặc AVAILABLE.
+
+
+<a id="swe-pwr-003"></a>
+### SWE-PWR-003 — Giữ giá trị ignition hợp lệ cuối
+
+**Mục đích nghiệp vụ.** Tránh input lỗi bị hiểu là xe đã tắt ignition.
+
+**Yêu cầu chính xác.**
+
+- Ignition phải dùng split quality model hiện có.
+- Invalid attributable input giữ last-valid value/time và không đổi thành OFF.
+
+
+<a id="swe-pwr-004"></a>
+### SWE-PWR-004 — Tính ignition stale theo mẫu hợp lệ
+
+**Mục đích nghiệp vụ.** Ngăn dữ liệu trùng hoặc lỗi làm tín hiệu trông mới hơn.
+
+**Yêu cầu chính xác.**
+
+- Ignition thành STALE khi age >=3000 ms theo monotonic reception time.
+- Valid equal-value sample mới có revision mới phải refresh age.
+- invalid/duplicate/obsolete sample không được refresh.
+
+
+<a id="swe-pwr-005"></a>
+### SWE-PWR-005 — Khởi động lại với ignition chưa xác nhận
+
+**Mục đích nghiệp vụ.** Tránh lịch sử cũ được dùng như input hiện tại.
+
+**Yêu cầu chính xác.**
+
+- Startup, Power restart hoặc producer restart phải current ignition unavailable tới input mới.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không khôi phục history thành fresh.
+
+
+<a id="swe-pwr-006"></a>
+### SWE-PWR-006 — Giữ tuổi tín hiệu khi chuyển qua IPC
+
+**Mục đích nghiệp vụ.** Giúp các service đọc ignition có cùng mốc nguồn.
+
+**Yêu cầu chính xác.**
+
+- Read-only projection phải giữ input generation và origin last-valid reception context.
+- IPC receipt không được tính lại tuổi ignition từ đầu.
+
+
+<a id="swe-pwr-007"></a>
+### SWE-PWR-007 — Đọc một trạng thái nhất quán
+
+**Mục đích nghiệp vụ.** Giúp quyết định idle và các lý do đi cùng phản ánh cùng một thời điểm.
+
+**Yêu cầu chính xác.**
+
+- Read phải trả atomic semantic snapshot với Power/input generation, revision và evaluation time.
+- Eligibility và reasons được liệt kê phải nhất quán với snapshot đó.
+
+
+<a id="swe-pwr-008"></a>
+### SWE-PWR-008 — Theo dõi latest state có đồng bộ lại
+
+**Mục đích nghiệp vụ.** Giúp consumer cập nhật đúng sau gián đoạn mà không chặn PowerMgr.
+
+**Yêu cầu chính xác.**
+
+- Observation phải authenticated current-generation resync, giữ origin timestamps, nhận biết stream interruption và bỏ retired-generation/duplicate/obsolete events.
+- Latest-state delivery phải hữu hạn.
+- client chậm không chặn ownership logic hoặc tạo queue vô hạn.
+
+
+<a id="swe-pwr-009"></a>
+### SWE-PWR-009 — Chỉ cấp parking budget sau chuyển active sang OFF
+
+**Mục đích nghiệp vụ.** Tránh startup đang OFF tự tạo quyền kéo dài hoạt động.
+
+**Yêu cầu chính xác.**
+
+- Parking epoch mới cần observed same-generation last-valid active rồi valid OFF, bắt đầu tại OFF reception.
+- Startup OFF riêng lẻ không cấp budget.
+
+
+<a id="swe-pwr-010"></a>
+### SWE-PWR-010 — Giữ hạn cuối parking epoch cố định
+
+**Mục đích nghiệp vụ.** Ngăn các thao tác hold kéo dài tổng thời gian được phép.
+
+**Yêu cầu chính xác.**
+
+- Shared epoch budget kết thúc tại start+60 seconds wall time, tức thời gian trôi từ start.
+- OFF repeats, invalid/stale input, disconnect/reconnect, renew hoặc reacquire không được dịch epoch end.
+
+
+<a id="swe-pwr-011"></a>
+### SWE-PWR-011 — Vô hiệu parking budget sau thay thế thế hệ
+
+**Mục đích nghiệp vụ.** Tránh restart làm cấp lại budget OFF đã dùng.
+
+**Yêu cầu chính xác.**
+
+- Power restart hoặc producer-generation replacement phải invalidate prior epoch/tokens.
+- phải quan sát valid active rồi OFF một lần nữa.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không restore hay cấp replacement OFF budget.
+
+
+<a id="swe-pwr-012"></a>
+### SWE-PWR-012 — Gắn hold với đúng owner và công việc
+
+**Mục đích nghiệp vụ.** Ngăn service khác đổi hold hoặc sử dụng ID công khai như quyền thao tác.
+
+**Yêu cầu chính xác.**
+
+- Hold identity phải liên kết authenticated owner instance, work key, Power generation và epoch.
+- Mỗi owner/work key chỉ một effective hold.
+- owner khác không được đổi.
+- Owner mutation token phải khác public diagnostic hold identifier.
+
+
+<a id="swe-pwr-013"></a>
+### SWE-PWR-013 — Chỉ nhận hold khi đủ điều kiện hoạt động
+
+**Mục đích nghiệp vụ.** Giữ quyền kéo dài hoạt động trong phạm vi nguồn và ignition đã xác nhận.
+
+**Yêu cầu chính xác.**
+
+- Acquire/renew cần authoritative source AVAILABLE, connected adapter, OFF/FRESH/last-input VALID, authoritative RUNNING gate và epoch budget còn lại.
+- TTL phải dương và <=15 seconds.
+
+
+<a id="swe-pwr-014"></a>
+### SWE-PWR-014 — Chặn hold theo cả TTL và epoch
+
+**Mục đích nghiệp vụ.** Giữ hạn hết hiệu lực đúng dù timer callback xử lý chậm.
+
+**Yêu cầu chính xác.**
+
+- Effective expiry là min(grant-or-renewal time+TTL, epoch end).
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi now>=expiry, hold mất hiệu lực trên read/decision/mutation, độc lập độ trễ timer callback.
+
+
+<a id="swe-pwr-015"></a>
+### SWE-PWR-015 — Gia hạn đúng hold còn hiệu lực
+
+**Mục đích nghiệp vụ.** Tránh thao tác lặp âm thầm tạo hoặc gia hạn quyền mới.
+
+**Yêu cầu chính xác.**
+
+- Renewal chỉ đổi existing effective owned hold trong cùng epoch.
+- Repeated acquire hoặc expired token không tự thành renewal/new acquire.
+
+
+<a id="swe-pwr-016"></a>
+### SWE-PWR-016 — Cho phép release mà không cần ignition còn hợp lệ
+
+**Mục đích nghiệp vụ.** Giúp owner trả quyền đang giữ kể cả khi điều kiện nguồn đã đổi.
+
+**Yêu cầu chính xác.**
+
+- Release xóa effective owned hold, không kéo dài lifetime và không cần source/ignition/gate eligibility.
+- Vẫn kiểm tra identity/envelope/current Power generation và cache.
+- Expired/released/unknown phải phân biệt absence với grant.
+- release bị reject giữ original expiry.
+
+
+<a id="swe-pwr-017"></a>
+### SWE-PWR-017 — Giữ hold hữu hạn khi owner mất kết nối
+
+**Mục đích nghiệp vụ.** Tránh phụ thuộc vào phát hiện crash tức thời để bảo vệ budget.
+
+**Yêu cầu chính xác.**
+
+- Owner crash/disconnect không kéo dài hold.
+- Disconnect quan sát an toàn có thể release sớm.
+- contract chỉ dựa existing expiry <=15 seconds, không dựa immediate crash detection.
+
+
+<a id="swe-pwr-018"></a>
+### SWE-PWR-018 — Kiểm tra identity trước khi nhận thao tác hold
+
+**Mục đích nghiệp vụ.** Ngăn request cũ hoặc đổi nội dung vượt các điều kiện admission.
+
+**Yêu cầu chính xác.**
+
+- Mutation phải xác thực và validate current Power generation, clock domain cùng content-bound immutable envelope trước.
+- sau đó lookup exact cached outcome.
+- Cùng ID mà đổi payload/deadline phải reject.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ unknown operation mới kiểm tra deadline <=1-second và current-state admission.
+
+
+<a id="swe-pwr-019"></a>
+### SWE-PWR-019 — Trả lịch sử retry riêng với hiệu lực hiện tại
+
+**Mục đích nghiệp vụ.** Tránh historical success bị hiểu là token vẫn còn dùng được.
+
+**Yêu cầu chính xác.**
+
+- Exact retained retry trả original outcome không effect mới, kể cả sau expiry, epoch closure hoặc STOPPING/UNKNOWN gate.
+- đồng thời báo current token validity riêng.
+- Old Power generations luôn fail trước cache lookup.
+- Historical success không chứng minh live grant.
+
+
+<a id="swe-pwr-020"></a>
+### SWE-PWR-020 — Không nhận request hold đã hết hạn
+
+**Mục đích nghiệp vụ.** Tránh lịch sử hết hạn dẫn tới thực hiện lại thao tác cũ.
+
+**Yêu cầu chính xác.**
+
+- Unknown operation tại/quá original not_after phải reject trước effect, kể cả cache đã expire.
+- client phải resync thay vì tự replay với identity/deadline mới.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không có history chưa chứng minh chưa từng execute.
+
+
+<a id="swe-pwr-021"></a>
+### SWE-PWR-021 — Giữ chỗ kết quả trước khi thay hold
+
+**Mục đích nghiệp vụ.** Cho phép trả lại kết quả retry mà không xóa lịch sử còn hiệu lực.
+
+**Yêu cầu chính xác.**
+
+- Trước mutation, PowerMgr phải reserve một trong tối đa 256 result slots, giữ outcome120 seconds.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi đầy phải reject mutation mới, không evict unexpired record.
+
+
+<a id="swe-pwr-022"></a>
+### SWE-PWR-022 — Không phục hồi quyền hold qua reconnect
+
+**Mục đích nghiệp vụ.** Tránh quyền của thế hệ trước tự sống lại.
+
+**Yêu cầu chính xác.**
+
+- Power generation change phải invalidate mọi old tokens/envelopes.
+- Caller reconnect không tự restore hoặc replay grants.
+
+
+<a id="swe-pwr-023"></a>
+### SWE-PWR-023 — Công bố điều kiện đủ để idle
+
+**Mục đích nghiệp vụ.** Giúp Lifecycle quyết định từ tín hiệu và hold hiện tại.
+
+**Yêu cầu chính xác.**
+
+- idle_eligible chỉ true khi source AVAILABLE, adapter connected, ignition OFF/FRESH/last-input VALID, RUNNING gate đã xác nhận và không effective hold.
+
+
+<a id="swe-pwr-024"></a>
+### SWE-PWR-024 — Chặn idle khi trạng thái chưa đáng tin
+
+**Mục đích nghiệp vụ.** Tránh dùng input chưa rõ để đưa hệ thống sang trạng thái khác.
+
+**Yêu cầu chính xác.**
+
+- UNKNOWN/disconnected/invalid/stale phải chặn idle eligibility.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không viết lại ignition thành OFF, tuyên bố source LOST hoặc ép Lifecycle operating-mode change.
+
+
+<a id="swe-pwr-025"></a>
+### SWE-PWR-025 — Chặn hold mới khi đã quan sát stop
+
+**Mục đích nghiệp vụ.** Giữ lệnh dừng không bị các quyền hold cũ mở lại.
+
+**Yêu cầu chính xác.**
+
+- Khi thấy STOPPING phải từ chối acquire/renew mới.
+- Disconnect/generation replacement làm gate UNKNOWN tới authenticated resync.
+- retired/duplicate/obsolete revisions không mở admission.
+- Stop không globally atomic giữa process.
+- prior grants không trì hoãn stop hoặc cấp quyền làm việc sau stop.
+- Exact cached reply theo SWE-PWR-019.
+
+
+<a id="swe-pwr-026"></a>
+### SWE-PWR-026 — Giữ deadline dừng độc lập Power hold
+
+**Mục đích nghiệp vụ.** Tránh một API hoặc hold kéo dài thời gian dừng hệ thống.
+
+**Yêu cầu chính xác.**
+
+- Không hold hoặc pending PowerMgr API nào được kéo dài Lifecycle software-stop budget5 seconds.
+- Abrupt source-loss injection có thể kết thúc workload trước event/flush completion.
+
+
+<a id="swe-pwr-027"></a>
+### SWE-PWR-027 — Theo dõi phiên bản cấu hình đang áp dụng
+
+**Mục đích nghiệp vụ.** Tránh cấu hình mới âm thầm cấp lại budget đang chạy.
+
+**Yêu cầu chính xác.**
+
+- Applied configuration phải có visible revision.
+- Trước khi bật policy change ảnh hưởng active epoch/hold phải có explicit apply/restart policy.
+- không silent budget reset.
+
+
+<a id="swe-pwr-028"></a>
+### SWE-PWR-028 — Giải thích điều kiện hoạt động cho CLI
+
+**Mục đích nghiệp vụ.** Cho người dùng biết vì sao hold hoặc idle bị chặn mà không lộ token.
+
+**Yêu cầu chính xác.**
+
+- Read cho CLI phải nêu source/input quality, generations, epoch end, effective holds, eligibility blockers và typed rejection causes bằng public debug hold IDs.
+- Aggregate views/logs không expose credential hoặc owner mutation token.
+
+
+<a id="swe-pwr-029"></a>
+### SWE-PWR-029 — Giới hạn hold và trạng thái phụ trợ
+
+**Mục đích nghiệp vụ.** Ngăn overload tạo grant một phần hoặc bộ nhớ tăng vô hạn.
+
+**Yêu cầu chính xác.**
+
+- PowerMgr có tối đa 32 effective holds toàn hệ thống và8 mỗi owner.
+- cache tối đa 256 results.
+- Delivery/log state phải theo finite budgets.
+- Admission overflow không được partial grant.
+
+
+<a id="swe-pwr-030"></a>
+### SWE-PWR-030 — Phân biệt input lỗi và process lỗi
+
+**Mục đích nghiệp vụ.** Giúp Health đánh giá service mà vẫn thấy chất lượng tín hiệu.
+
+**Yêu cầu chính xác.**
+
+- Missing/stale input phải là business quality quan sát được, không tự thành process failure.
+- Health/readiness phải riêng source/ignition status.
+
+
+<a id="swe-pwr-031"></a>
+### SWE-PWR-031 — Giữ API đọc hoạt động khi thiếu dependency
+
+**Mục đích nghiệp vụ.** Cho phép điều tra lỗi ngay cả khi chưa có tín hiệu nguồn.
+
+**Yêu cầu chính xác.**
+
+- Local read không đòi live input sample hoặc Lifecycle/app có thể kết nối.
+- Dependency chưa rõ phải thể hiện trong state.
+- readiness fault chỉ rõ implementation resource thiếu.
+
+
+<a id="swe-pwr-032"></a>
+### SWE-PWR-032 — Giới hạn bản đầu ở đánh giá eligibility
+
+**Mục đích nghiệp vụ.** Tránh việc có PowerMgr đồng nghĩa đã điều khiển nguồn thật.
+
+**Yêu cầu chính xác.**
+
+- PWR-SIM-1 chỉ công bố eligibility.
+- Actual sleep/wake, voltage/battery policy, MCU board-power control và exact binding/thread/class design còn gated/deferred, không được suy ra từ SRS này.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Parent | Planned verification |
+|---|---|---|
+| [SWE-PWR-001](#swe-pwr-001) | SYS-PWR-001 | VPWR-01/15 |
+| [SWE-PWR-002](#swe-pwr-002) | SYS-PWR-001 | VPWR-01/04/05/10 |
+| [SWE-PWR-003](#swe-pwr-003) | SYS-PWR-001 | VPWR-02 |
+| [SWE-PWR-004](#swe-pwr-004) | SYS-PWR-001 | VPWR-02/03/04 |
+| [SWE-PWR-005](#swe-pwr-005) | SYS-PWR-001/004 | VPWR-01/10 |
+| [SWE-PWR-006](#swe-pwr-006) | SYS-PWR-001/002 | VPWR-03/04 |
+| [SWE-PWR-007](#swe-pwr-007) | SYS-PWR-002/005 | VPWR-04/13 |
+| [SWE-PWR-008](#swe-pwr-008) | SYS-PWR-002/007 | VPWR-04/10/16 |
+| [SWE-PWR-009](#swe-pwr-009) | SYS-PWR-003 | VPWR-06/10 |
+| [SWE-PWR-010](#swe-pwr-010) | SYS-PWR-003 | VPWR-06/08 |
+| [SWE-PWR-011](#swe-pwr-011) | SYS-PWR-003/004 | VPWR-10 |
+| [SWE-PWR-012](#swe-pwr-012) | SYS-PWR-004 | VPWR-07/15 |
+| [SWE-PWR-013](#swe-pwr-013) | SYS-PWR-003/004/005 | VPWR-05/07/12 |
+| [SWE-PWR-014](#swe-pwr-014) | SYS-PWR-003 | VPWR-07/08 |
+| [SWE-PWR-015](#swe-pwr-015) | SYS-PWR-003/004 | VPWR-07/08 |
+| [SWE-PWR-016](#swe-pwr-016) | SYS-PWR-004 | VPWR-05/07/11/16 |
+| [SWE-PWR-017](#swe-pwr-017) | SYS-PWR-004 | VPWR-09 |
+| [SWE-PWR-018](#swe-pwr-018) | SYS-PWR-004 | VPWR-11/15 |
+| [SWE-PWR-019](#swe-pwr-019) | SYS-PWR-004 | VPWR-10/11/13 |
+| [SWE-PWR-020](#swe-pwr-020) | SYS-PWR-004 | VPWR-11 |
+| [SWE-PWR-021](#swe-pwr-021) | SYS-PWR-004/007 | VPWR-11/16 |
+| [SWE-PWR-022](#swe-pwr-022) | SYS-PWR-004 | VPWR-10/11 |
+| [SWE-PWR-023](#swe-pwr-023) | SYS-PWR-005 | VPWR-05/07/12 |
+| [SWE-PWR-024](#swe-pwr-024) | SYS-PWR-001/005 | VPWR-02/05/12 |
+| [SWE-PWR-025](#swe-pwr-025) | SYS-PWR-006 | VPWR-11/13 |
+| [SWE-PWR-026](#swe-pwr-026) | SYS-PWR-006 | VPWR-13/14 |
+| [SWE-PWR-027](#swe-pwr-027) | SYS-PWR-007 | VPWR-17 |
+| [SWE-PWR-028](#swe-pwr-028) | SYS-PWR-007 | VPWR-01/12/15 |
+| [SWE-PWR-029](#swe-pwr-029) | SYS-PWR-007 | VPWR-16 |
+| [SWE-PWR-030](#swe-pwr-030) | SYS-PWR-001/007 | VPWR-01/05 |
+| [SWE-PWR-031](#swe-pwr-031) | SYS-PWR-002/007 | VPWR-01/05 |
+| [SWE-PWR-032](#swe-pwr-032) | SYS-PWR-008 | VPWR-14/17 |
+
+</details>
+
 
 ## 6. Selected profile and decision details
 

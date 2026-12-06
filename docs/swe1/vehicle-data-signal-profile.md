@@ -1,5 +1,20 @@
 # VehicleData signal profile — VD-SIM-1
 
+## Vai trò của tài liệu
+
+Profile này định nghĩa fixture CAN cho speed/fuel: ID, encoding, scale, trạng thái input và cách phân loại frame lỗi. Nó giúp decoder và harness dùng cùng một quy tắc bytes.
+
+VehicleData sở hữu speed/fuel; ignition vẫn thuộc Power và chỉ được projection. Các CAN ID do dự án đề xuất, chưa là DBC của xe thật.
+
+**Thuật ngữ cần biết.**
+
+- **DLC/endian:** độ dài frame / thứ tự byte khi ghép số.
+- **Sentinel/padding:** mã raw biểu thị dữ liệu chưa hợp lệ / bytes đệm phải đúng quy tắc.
+- **Attributable invalid:** frame đủ nhận diện một known signal nhưng dữ liệu của signal đó không hợp lệ.
+- **Two-axis quality:** tách tuổi mẫu tốt FRESH/STALE/UNAVAILABLE khỏi kết quả input NONE/VALID/INVALID.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** PROF-VD-001. **Version:** 0.1 Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
 Owner: VehicleData speed/fuel; PowerMgr ignition. Nguồn: [SYS.2](../sys2/vehicle-data.md), [SRS](vehicle-data-requirements.md).
 Đây là original simulated fixture do assistant đề xuất; CAN ID/scale/encoding không lấy từ DBC của xe, không claim OEM/DBC/ISO compliance.
@@ -61,7 +76,7 @@ Byte indexes0..7 theo thứ tự payload truyền trên CAN; endianness chỉ á
 Status byte `01`=SENSOR_INVALID, `02`=SOURCE_NOT_AVAILABLE; `03..FF` reserved/invalid. Mọi nonzero status là attributable invalid input, không canonical UNAVAILABLE mới.
 `raw=0xFFFF` là sentinel NO_SAMPLE cho cả hai signal và luôn invalid, kể cả status00; không convert thành655.35 rồi dùng như value.
 Speed raw25001..65534 và fuel raw10001..65534 là OUT_OF_RANGE. Không clamp về250/100, không wrap signed, không dùng sentinel làm0.
-Padding khác0 là RESERVED_NONZERO, không bỏ qua future field chưa review. Byte status/raw chỉ diễn giải sau khi đủ8byte.
+Padding khác0 là RESERVED_NONZERO, không bỏ qua future field chưa review. Byte status/raw chỉ diễn giải sau khi đủ8 byte.
 Fixture encoder cho numeric value phải kiểm tra finite/domain và value*100 là integer trong tolerance1e-6 raw unit; không tự chọn round đối với off-grid value.
 Decoder output physical có thể dùng số hữu tỷ raw/100 hoặc numeric tương đương; tolerance chỉ dành floating representation, không mở rộng domain.
 CAN raw numeric không biểu diễn string/bool/NaN; attempt injection sai type phải bị harness control reject trước encode, không map thành zero.
@@ -79,7 +94,7 @@ CAN raw numeric không biểu diễn string/bool/NaN; attempt injection sai type
 | Unknown/unattributable frame | Không đổi | Không đổi hai status của bất kỳ signal |
 
 Read tính age bằng monotonic snapshot time; floor ms để hiển thị, stale comparison dùng precision clock nội bộ.
-Do đó ở499.999ms speed hiển thị499/FRESH; ở500.000ms là500/STALE. Invalid at499ms không kéo dài boundary.
+Do đó ở499.999 ms speed hiển thị499/FRESH; ở500.000 ms là500/STALE. Invalid at499 ms không kéo dài boundary.
 Receive age không là physical measurement age: replay frame hợp lệ hiện tại vẫn là input mới vì wire không có source timestamp.
 
 ## 5. Ignition: owner record và projection confidence
@@ -96,7 +111,7 @@ Same-generation disconnect giữ last-good historical owner fact. Authenticated 
 
 ## 6. Original expected CAN vectors — NOT RUN
 
-Notation: ID là hex, payload là8byte hex; trừ vector riêng DLC, mọi row có DLC8/status00/padding00.
+Notation: ID là hex, payload là8 byte hex; trừ vector riêng DLC, mọi row có DLC8/status00/padding00.
 Mỗi independent row bắt đầu từ empty state, trừ row ghi rõ previous; invalid row expected value null/UNAVAILABLE/INVALID nếu chưa có valid.
 
 | Vector | ID / DLC / payload | Arithmetic / expected outcome |

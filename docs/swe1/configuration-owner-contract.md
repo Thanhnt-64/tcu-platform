@@ -1,5 +1,20 @@
 # CONFIG-OWNER-1 — Configuration / owner contract v1
 
+## Vai trò của tài liệu
+
+Đây là quy ước phối hợp chung giữa ConfigMgr và owner. Nó xác định bản cấu hình nào cần áp dụng, owner phải xác nhận gì và hai bên xử lý mất kết nối/restart ra sao.
+
+ConfigMgr giữ desired đã lưu và kết quả request. Owner giữ sự thật về actual runtime, kiểm tra nghiệp vụ, activation và cách dùng cấu hình cho job đang chạy.
+
+**Thuật ngữ cần biết.**
+
+- **Target/actual:** bản cấu hình owner cần dùng / bản runtime được owner xác nhận.
+- **Full owner snapshot:** toàn bộ field cấu hình của một owner; patch chỉ là dữ liệu nhập để tạo bản đầy đủ.
+- **Instance/session/sequence:** lần chạy process / phiên đã xác thực / số thứ tự report trong phiên.
+- **LIVE/HISTORICAL/UNKNOWN:** hiện được phiên có thẩm quyền xác nhận / báo cáo đã cũ / chưa xác nhận được runtime hiện tại.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 Status: Proposed semantic contract, 2026-11-24; chưa user baseline, chưa IPC binding hoặc runtime verification.
 Author: Software Architect agent; nguồn [ba vai](../proposals/configuration/design-discussion.md), [ConfigMgr SRS](configuration-manager-requirements.md), [system addendum](../sys2/configuration-control-addendum.md).
 Reference/test keys ở [catalog v1](configuration-reference-catalog.md); real owners phải adopt riêng tại CP-006, không nhận requirement ngầm vì trùng tên.

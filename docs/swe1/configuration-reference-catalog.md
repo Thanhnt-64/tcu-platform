@@ -1,5 +1,20 @@
 # Configuration reference catalog — CFG-SIM-1
 
+## Vai trò của tài liệu
+
+Catalog này khai báo các parameter dùng để học và kiểm chứng ConfigMgr: kiểu, range, default, owner, độ nhạy cảm và cách áp dụng.
+
+ConfigMgr dùng các quy tắc để validate dù owner offline. Fixture owner tạo hiệu ứng áp dụng trong test; tên fixture không đồng nghĩa app/service thật đã adopt catalog.
+
+**Thuật ngữ cần biết.**
+
+- **Schema/catalog:** cấu trúc và quy tắc của các parameter / danh mục các parameter đã triển khai.
+- **Cross-field:** điều kiện phải kiểm tra cùng nhiều field trong bản cấu hình sau khi merge patch.
+- **Secret reference:** đường tham chiếu tới secret; không phải mật khẩu hoặc token thật.
+- **R0:** bản defaults được tạo trong quá trình cấp phát mới được xác thực, không phải fallback cho kho hỏng.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 Trạng thái: **Proposed**, catalog fixture v1; Customer/BA mô phỏng đề xuất, chưa có user acceptance.
 Tài liệu định nghĩa dữ liệu kiểm chứng cho ConfigMgr, không tuyên bố app/service thật đã nhận contract này.
 Mọi endpoint, reference và owner dưới đây là fixture; không điều khiển phần cứng hoặc dịch vụ bên ngoài.

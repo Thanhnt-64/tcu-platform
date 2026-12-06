@@ -1,13 +1,15 @@
-# Handoff — core-service SWE.1 drafts
+# Handoff — ConfigMgr SWE.2 Q&A
 
-Cập nhật 2026-12-05, Asia/Saigon. User yêu cầu agents tự soạn draft cho các service còn lại; **application SWE.1 để sau**. Một business service vẫn là một process riêng; simulated adapters nằm dưới, ứng dụng tách trên platform.
+Cập nhật 2026-12-06, Asia/Saigon. Bốn core-service drafts đã publish ở8cae10b. User chọn bắt đầu **SWE.2 ConfigMgr qua Q&A** để học business/architecture; [working draft](../swe2/configuration-manager-architecture.md), [Q&A record](../proposals/configuration/swe2-discussion.md). CFG-AQ-001 đang chờ user phản biện latest desired khi owner offline; không tự ghi accepted. Application SWE.1 vẫn để sau, một business service/process và IPC reuse direction giữ nguyên.
 
 ## Đọc đầu phiên
 
-1. [Status](status.md), [batch review](../verification/core-service-drafts.md) và [SWE.1 reading index](../swe1/README.md).
-2. Bốn draft mới: [HealthMgr](../swe1/health-manager-requirements.md), [Connectivity](../swe1/connectivity-manager-requirements.md), [VehicleData](../swe1/vehicle-data-requirements.md), [Positioning/GNSS](../swe1/positioning-manager-requirements.md). Mỗi package có companion contract/profile và hai PlantUML sources.
-3. [Platform peer review](../verification/core-platform-services-review.md), [data peer review](../verification/core-data-services-review.md) và deferred IDs ở cuối từng SRS. Peer-agent review chỉ xác nhận scoped document consistency; các product procedures vẫn NOT RUN.
-4. [SYS.3/catalog](../sys3/service-catalog.md) và [SYS.2](../sys2/README.md) khi cần parent requirement hoặc ownership.
+User đã chọn cách viết dễ hiểu ngày2026-12-06. Đọc [quy ước spec](../swe1/reading-guide.md), [review biên tập](../verification/spec-readability-review.md), rồi đọc các requirement bằng heading/anchor thay cho bảng nén cũ. CFG-AQ-001 vẫn chưa có câu trả lời; đồng ý format không đồng nghĩa đồng ý latest-only policy hoặc toàn bộ profile.
+
+1. [Status](status.md), [SWE.2 working draft](../swe2/configuration-manager-architecture.md) và [Q&A record](../proposals/configuration/swe2-discussion.md); tiếp tục câu hỏi đang mở thay vì tự ghi agreement.
+2. [ConfigMgr SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [review](../verification/configuration-manager-review.md).
+3. [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), [SYS.3/catalog](../sys3/service-catalog.md) và [SYS.2](../sys2/README.md) cho dependency/ownership/parent requirements.
+4. [SWE.1 reading index](../swe1/README.md) và [core-service batch review](../verification/core-service-drafts.md) khi cần các service khác. Peer-agent reviews là document evidence; product procedures vẫn NOT RUN.
 
 ## Trạng thái và giới hạn
 
@@ -17,11 +19,11 @@ Agents được ủy quyền chọn engineering defaults có ghi nguồn. Các p
 
 Các ownership cần giữ: Power là canonical ignition; VehicleData chỉ project có current confidence/history riêng; Health giữ owner-reported facts khác derived liveness; Connectivity sở hữu scoped Linux route effect; Positioning giữ GNSS và receiver sink, future NTRIP giữ caster/GGA/stream workflow.
 
-## Bước tiếp theo sau bàn giao draft
+## Current SWE.2 và các bước tiếp theo
 
 - Review findings và gate liên quan trước affected implementation; không yêu cầu chốt mọi app mới được bắt đầu một core increment.
 - Lập verification strategy/matrix toàn dự án từ requirement/case trace đã có, pin SoftwareItem/system-element allocation để phân biệt SWE.5 với SYS.4. [ASPICE mapping](aspice-mapping.md) giải thích verification cần chuẩn bị sớm, thực thi khi có implementation/test object.
-- Chọn một increment nhỏ để sang SWE.2 architecture/interfaces và SWE.3 unit design. Một ứng viên là IPC binding + ConfigMgr với một owner fixture; đây chỉ là đề xuất bước sau, chưa giao task code hoặc chốt class/thread model.
+- Current slice đã chọn ConfigMgr/SWE.2; thảo luận từng scenario rồi chuyển sang component/interfaces, runtime/deployment và verification criteria. Vertical slice CLI/IPC/ConfigMgr/owner fixture là working proposal, exact fixture/API/acceptance còn thảo luận; chưa giao code hoặc chốt class/thread model.
 - Các proof cần có gồm exact schema/auth/deadline/byte lifetime/reconnect, finite resources, failure/stop behavior và môi trường Ubuntu/BBB. Dùng planned cases làm đầu vào test design; không đánh Pass vì tài liệu hoặc PlantUML đã hợp lệ.
 
 ## Các gate cũ vẫn hiệu lực
@@ -36,4 +38,4 @@ Trước diagnostic design/code đọc [diagnostic open points](../proposals/dia
 
 ## Git
 
-Branch project-setup; master chưa merge. IPC decision 8a9bd7a đã publish. Batch core-service drafts giữ một commit local mới; chỉ push khi user yêu cầu, không rewrite commit đã chia sẻ, không tự tag baseline hoặc merge. Xem [activity log](activity-log.md) để truy vết.
+Branch project-setup; master chưa merge. IPC decision8a9bd7a và core-service drafts8cae10b đã publish/verify. SWE.2 kickoff edits đang local; chỉ push khi user yêu cầu, không rewrite commit đã chia sẻ, không tự tag baseline hoặc merge. Xem [activity log](activity-log.md) để truy vết.

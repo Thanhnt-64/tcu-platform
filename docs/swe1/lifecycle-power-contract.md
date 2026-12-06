@@ -1,5 +1,20 @@
 # LifecycleMgr ↔ PowerMgr — semantic contract LC-POWER-1
 
+## Vai trò của tài liệu
+
+Hợp đồng này xác định cách Lifecycle cấp operating gate cho Power và các consumer, cùng cách giữ stop identity/deadline qua lỗi kết nối và restart.
+
+Power quyết định hold/idle từ input chuẩn; Lifecycle công bố gate; supervisor giữ stop latch và thực thi bên ngoài nhóm. Các bên kiểm tra cùng context trước mutation.
+
+**Thuật ngữ cần biết.**
+
+- **RUNNING/STOPPING/UNKNOWN:** được phép nhận việc mới / đã có stop intent / chưa xác nhận được quyền hiện tại.
+- **Control epoch:** lần chạy có quyền điều khiển; chỉ mở lần mới theo điều kiện supervisor/operator.
+- **Rearm:** cho phép bắt đầu run mới sau khi có bằng chứng run cũ đã dừng.
+- **Deadline:** mốc cuối tuyệt đối; reconnect hoặc retry không tự tạo thêm thời gian.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** ICD-LCP-001. **Schema/contract:** 1. **Version:** 0.1 Proposed. **Ngày:** 2026-11-24, Asia/Saigon.
 Owners: LifecycleMgr phát gate/context, PowerMgr consume; supervisor giữ stop intent. Không phải bound IDL hoặc product test result.
 Sources: [Lifecycle SRS](lifecycle-manager-requirements.md), [PowerMgr SRS](power-manager-requirements.md), [system addendum](../sys2/lifecycle-control-addendum.md), [public discussion](../proposals/lifecycle/design-discussion.md).
@@ -73,14 +88,14 @@ Không hứa mọi consumer nhận STOPPING đồng thời, hoặc guarantee fin
 
 ## 5. Ignition và operating context
 
-PowerMgr tiếp tục là canonical quality owner. ObservePowerContext là latest-state/coalesced; Power nhận equal-value sample mỗi1s không bắt buộc phát notification mỗi lần.
+PowerMgr tiếp tục là canonical quality owner. ObservePowerContext là latest-state/coalesced; Power nhận equal-value sample mỗi 1 s không bắt buộc phát notification mỗi lần.
 Lifecycle dùng owner context được xác thực gồm source generation/revision, `source_snapshot_evaluated_at`, `last_valid_original_at`, value_status và last_input_status.
 `revalidate_by = last_valid_original_at+3000ms` là conservative ceiling cho việc dùng cached context, không phải một source quality transition do Lifecycle sở hữu.
 Tại `now >= revalidate_by`, chưa có context mới hợp lệ thì authority=false/CACHE_UNCONFIRMED; mốc boundary không được áp dụng thành canonical source STALE.
 Trước khi dựa vào context qua ceiling, Lifecycle refresh/revalidate current Power context có giới hạn. Current owner response FRESH/VALID với valid reception mới có thể giữ authority; response chỉ lặp old metadata không gia hạn ceiling.
 Nếu refresh timeout/authority chưa xác định thì `ignition_authoritative=false`, reason CACHE_UNCONFIRMED/STALE_CONTEXT, giữ known operating mode; không tự gán canonical STALE từ cache cũ.
 Quality cuối owner đã báo chỉ được hiển thị kèm evaluation time và dấu context chưa xác nhận, không trình bày như current truth.
-Canonical STALE tại age>=3000ms lấy từ current Power assessment; owner-reported INVALID khi nhận làm mất authority, giữ last-valid value/time. IPC receipt không reset tuổi gốc.
+Canonical STALE tại age>=3000 ms lấy từ current Power assessment; owner-reported INVALID khi nhận làm mất authority, giữ last-valid value/time. IPC receipt không reset tuổi gốc.
 Power snapshot sau reconnect/retired-generation/duplicate không làm historical signal fresh. Exact refresh cadence, timeout/load/queue bound thuộc LP-003/004 trước implementation; không unbounded blocking hoặc every-sample event mandate.
 Sau own init và NO_STOP hiện hành: no known ignition→STANDBY; valid OFF→PARKED; valid ACC/ON/START→ACTIVE.
 Known mode gặp stale/invalid/disconnect thì giữ mode, authoritative=false và reason; capability áp dụng policy của chính nó.
@@ -90,14 +105,14 @@ Accepted stop luôn giữ PREPARING_STOP/STOPPING bất kể ignition thay đổ
 ## 6. Immutable stop và outside observations
 
 RequestSoftwareStop pin boot/clock, authorized scope/control_epoch, manifest/config, operation ID/content và immutable not_after.
-Unknown admission phải commit trước not_after, trong <=1s từ valid ingress; acceptance t0 bắt đầu stop deadline5s riêng.
-Profile này có thể tới6s ingress→deadline; start-marker clarification phải review LP-001, không claim5s từ tester/CLI request.
+Unknown admission phải commit trước not_after, trong <=1 s từ valid ingress; acceptance t0 bắt đầu stop deadline5 s riêng.
+Profile này có thể tới6 s ingress→deadline; start-marker clarification phải review LP-001, không claim5 s từ tester/CLI request.
 CLI/evidence phân biệt request_received_at, admission outcome/observation time, accepted_at=t0 và deadline. Unknown time là null/reason; reply trễ không thay t0 và timeout có thể là outcome chưa xác định.
 Lifecycle instance identity không phải stop identity. Supervisor record tồn tại qua coordinator restart trong cùng boot với supported supervisor-survival assumption.
 Exact accepted retry trong epoch trả cùng stop record và current observations, kể cả sau deadline; không thêm budget hoặc re-execute.
 Payload/deadline đổi cùng ID bị conflict. Operation khác trong scope đang stopping chỉ nhận cùng stop reference; old-epoch mutation không tác động run mới.
 Absent local history hoặc reply timeout có thể là outcome unknown; query supervisor, không suy no effect hoặc blind replay với identity/deadline mới.
-Tại t0+4s hết cleanup profile; t0+5s đóng băng deadline outcome. Enforcement/observer hoạt động ngoài stopped TCU group.
+Tại t0+4 s hết cleanup profile; t0+5 s đóng băng deadline outcome. Enforcement/observer hoạt động ngoài stopped TCU group.
 GRACEFUL/FORCED cần confirmed exit của toàn manifest tại deadline; thiếu confirmation là INCOMPLETE/STOP_INCOMPLETE, không chỉ dựa kill đã gửi.
 Stop/flush ACK không tự chứng minh process exit hoặc durable record. Current exit observations đến muộn giữ timestamp riêng, không sửa deadline verdict thành Pass.
 Outside CLI chỉ báo current STOPPED khi confirmed toàn scope kể cả Lifecycle đã thoát; không yêu cầu final event từ Lifecycle.

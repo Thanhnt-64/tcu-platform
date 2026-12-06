@@ -1,5 +1,7 @@
 # Software requirements — reading index
 
+Ngày 2026-12-06, user chọn cách viết **mục đích nghiệp vụ → yêu cầu chính xác → giới hạn/xử lý lỗi**, không thêm ví dụ hoặc procedures vào từng requirement. Bắt đầu bằng [cách đọc và thuật ngữ chung](reading-guide.md); mỗi service/contract có phần giải thích vai trò riêng. Các requirements dài được tách thành mục có mã ổn định thay cho một ô bảng nén nhiều ý.
+
 Các tài liệu hiện là engineering drafts đã review theo phạm vi ghi trong từng file, không tự thành baseline hay product Pass. Diagrams dùng PlantUML; source giữ trong repo. Các ảnh chụp/progress public không bắt buộc chỉ vì có internal resource states.
 
 | Slice | Start here | Companion documents |

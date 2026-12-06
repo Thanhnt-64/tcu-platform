@@ -1,5 +1,20 @@
 # SWE.1 — Connectivity Manager Software Requirements
 
+## Vai trò của tài liệu
+
+Connectivity đánh giá hai đường Wi-Fi/cellular mô phỏng, chọn đường theo policy và điều khiển route Linux trong phạm vi được giao. Nó báo rõ policy đã chọn và hiệu ứng route đã kiểm chứng.
+
+ConfigMgr giữ preference; Connectivity áp policy/probe/route; app tự xử lý phiên MQTT/NTRIP sau network change; harness cấp topology và fault fixtures.
+
+**Thuật ngữ cần biết.**
+
+- **Path/probe:** một đường mạng / phép kiểm tra reachability qua đúng đường đó.
+- **Selected/effective:** đường quyết định muốn dùng / đường Linux đã có bằng chứng traffic thật đi qua.
+- **Evidence/stability:** bằng chứng còn hạn / khoảng reachability liên tục đã được kiểm tra.
+- **Scope/manifest:** phạm vi route được phép sửa / mô tả topology và những entry cần bảo vệ.
+
+*Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
+
 **Document:** SRS-NET-001. **Version:** 0.1 DRAFT / Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
 **Profile:** NET-SIM-1 Proposed, Ubuntu trên BBB và laptop; chưa implementation, product verification hoặc baseline.
 **Author:** Connectivity owner agent, vai trò BA / Software Architect. Scoped peer-agent review/disposition theo [platform review](../verification/core-platform-services-review.md); self-check không thay peer review.
@@ -100,50 +115,534 @@ Tại fence: pin owner_instance/subscription identity và status_revision R, reg
 Nếu R+1 là update cuối giữa fence và initial delivery, observer vẫn phải nhận latest R+1 sau initial R dù không còn update kích hoạt nào khác; không đòi nhận mọi intermediate revision.
 SWE.2 có thể dùng serialized atomic Get-and-Observe hoặc subscribe-first với bounded catch-up/current-state fence tương đương; không bắt chung binary schema hay shared memory giữa services.
 Separate GetNetworkStatus rồi subscribe không tự có continuity; Observe phải trả current fenced snapshot riêng. Driver/instance change, overflow hoặc không chứng minh fence thì báo gap/close + resync, không silently activate stream.
-Initial Observe handshake có deadline≤1s ở healthy local IPC; nếu không hoàn tất phải close/reject với reason và release allocations, không giữ initial queue chờ vô hạn.
+Initial Observe handshake có deadline≤1 s ở healthy local IPC; nếu không hoàn tất phải close/reject với reason và release allocations, không giữ initial queue chờ vô hạn.
 
 ## 4. Software requirements
 
 Mọi requirement bên dưới là Proposed refinement; cột parent dùng IDs tồn tại trong SYS.2, verification VNET là kế hoạch tại mục 7.
 
-| ID | Yêu cầu có thể kiểm chứng | Parent | Planned verification |
-|---|---|---|---|
-| SWE-NET-001 | Connectivity phải là process business độc lập, sole policy/route-control owner của phạm vi external routes được manifest cấp; adapter/helper chỉ thực hiện scoped transaction, không sửa route ngoài manifest. | SYS-NET-001/006; SYS-OPS-006 | VNET-01/09/21 |
-| SWE-NET-002 | Phải biểu diễn độc lập link, address/per-path route readiness, path reachability, desired preference, selected và verified-effective; không suy endpoint healthy hoặc readiness từ process running. | SYS-NET-001/002; SYS-OPS-001 | VNET-02/03 |
-| SWE-NET-003 | Phải vận hành hai netdev có address và path-specific routing thật trong isolated fixture; probe mỗi path phải bind source/path để không thoát qua selected default của path kia. | SYS-NET-001/003 | VNET-01/04 |
-| SWE-NET-004 | Observed link-down hoặc missing required path address/route phải làm path unusable ngay trong lần xử lý observation, không đợi ba probe rounds; detection latency khác reaction latency và phải ghi riêng. | SYS-NET-002/003/011 | VNET-05 |
-| SWE-NET-005 | Mỗi path phải probe đúng hai controlled targets mỗi 1000ms, timeout từng target 500ms; hai targets chạy trong cùng round, ít nhất một success là round reachable; không dùng broker/caster auth để đánh giá round. | SYS-NET-003/008 | VNET-04/06 |
-| SWE-NET-006 | Ba on-time completed rounds liên tiếp cả hai targets fail phải đánh dấu UNHEALTHY; success reset failure streak. Evidence chỉ current trước validity ceiling của mục6; missed/unclosed round làm UNKNOWN/unusable và reset streak/stability, không tính như all-fail. Startup/gap recovery cần fresh success trước chọn. | SYS-NET-003/004/010 | VNET-06/07/29 |
-| SWE-NET-007 | Probe completion phải khớp owner_instance/path incarnation/scheduled round/target/candidate generation và original round deadline; duplicate, late hoặc stale results phải drop. Receipt time không gia hạn evidence; round mới sau gap không được nối old stability hoặc resurrect historical health. | SYS-NET-003/010; SYS-OPS-010 | VNET-08/16/29 |
-| SWE-NET-008 | Default wifi-first phải chọn healthy Wi-Fi, fallback healthy cellular khi Wi-Fi unusable; NONE chỉ khi không path usable. Đang staging candidate không được báo NONE hoặc bỏ route healthy hiện tại. | SYS-NET-004/009 | VNET-07/10 |
-| SWE-NET-009 | Từ cellular về Wi-Fi phải có 30s liên tục reachable với fresh evidence ở mọi scheduled round; all-fail, missing/expired round hoặc link/address/route loss reset stability. Không cộng wall elapsed qua evidence gap. Cellular-first đối xứng là proposal NET-DP-001, không đổi default. | SYS-NET-003/004/009 | VNET-11/12/29 |
-| SWE-NET-010 | Decision phải pin reason, decision_at, config/override revision, candidate generation và current evidence; revalidate candidate/scope/fence trước apply. Candidate mất usable trước apply phải cancel/reselect mà giữ healthy effective path nếu còn. | SYS-NET-004/005/011; SYS-CFG-005 | VNET-10/13 |
-| SWE-NET-011 | Trên controlled healthy fixture, verified effective route phải đạt ≤2000ms từ decision_at. Tối đa ba attempts chia cùng deadline; mỗi apply+verify attempt ≤500ms, hai backoffs ≤100ms/lần; không tạo deadline mới cho retry. | SYS-NET-005; SYS-OPS-004/010 | VNET-13/14 |
-| SWE-NET-012 | Chỉ xác nhận effective sau scoped OS route lookup cho new unbound app-equivalent traffic khớp interface/source/policy và egress canary evidence. Verification phải giữ route query + packet trace trên cả paths; ack/lệnh/log label riêng không đủ. | SYS-NET-005/007 | VNET-01/14 |
-| SWE-NET-013 | Mọi switch phải bảo toàn host BBB SSH/default, namespace loopback/Driver IPC, vehicle-specific routes và CAN/Ethernet/DoIP/SOME-IP fixture; không flush host/main tables ngoài owned entries. | SYS-NET-006; SYS-OPS-006 | VNET-09/21 |
-| SWE-NET-014 | Apply/verify failure phải re-read OS trước báo effect. Nếu partial state chưa xác định thì current effect UNKNOWN, old fact HISTORICAL; chỉ giữ old effective khi OS evidence xác nhận. Không blind rollback ghi đè route operator hoặc phát false success. | SYS-NET-005/010; SYS-CFG-004 | VNET-14/15 |
-| SWE-NET-015 | Phải phát hiện/reconcile manual out-of-band change trong owned scope; không tự xóa foreign entry. Khi ownership ambiguous, dừng mutation, báo ROUTE_OWNER_CONFLICT và audit; operator/harness giải quyết hoặc explicit adopt qua reviewed gate. | SYS-NET-006/010; SYS-OPS-003/006 | VNET-15/21 |
-| SWE-NET-016 | Mỗi actual effective identity change phải có verified generation/snapshot published≤500ms từ actual effect theo SYS-NET-007. Dùng conservative effect_not_before_at trước kernel mutation làm immutable deadline lower-bound; verification_completed_at không bắt đầu500ms mới. Unknown/late verification phải báo uncertainty/miss, không false Pass hoặc false effective generation. | SYS-NET-007/011 | VNET-10/14/17/30 |
-| SWE-NET-017 | Initial/reconnect Observe phải atomically pin full snapshot R và register successor/latest publication fence; final update R+1 giữa snapshot và delivery không được mất dù không có update sau. Không prove handoff continuity thì gap/close+resync; old-instance/duplicate/lùi snapshots không thay truth. | SYS-NET-007/010; SYS-OPS-010 | VNET-17/18/31 |
-| SWE-NET-018 | Broker/caster DNS/TLS/auth/session failures riêng không trigger route flip khi path probes healthy. Apps tự reconnect theo generation; Connectivity không hứa TCP source migration, zero loss hoặc app recovery trong route budget. | SYS-NET-002/007/008/011 | VNET-19 |
-| SWE-NET-019 | GetNetworkStatus phải trả coherent current/unknown snapshot ≤1s ở standard load, kể cả cả hai paths down, Health/Power/cloud absent; không block chờ Internet hoặc probe round hoàn tất. | SYS-NET-010; SYS-OPS-001 | VNET-02/20 |
-| SWE-NET-020 | Observe dùng bounded latest slot với initial→successor ordering và origin timestamps; coalesce không được mất final current state qua registration/handoff. Initial reply có finite response allocation riêng; overflow/fence failure/disconnect phải gap/close+resync, không chặn control deadlines. | SYS-NET-007; SYS-OPS-010/011 | VNET-17/23/31 |
-| SWE-NET-021 | Mọi API/config/report phải validate schema/size và channel-authenticated identity/role; Driver route/session ID hoặc caller principal field không là authorization. Read-only, config-modify, owner-report và test-admin phải tách quyền. | SYS-OPS-006/008/011; SYS-CFG-003 | VNET-21/23 |
-| SWE-NET-022 | Probe/stability/retry/expiry/age/deadline phải dùng monotonic cùng boot/clock domain. UTC ±1h không đổi kết quả; restart tạo epoch mới, không dùng old stable_since như 30s evidence hiện tại. | SYS-OPS-004/005; SYS-NET-010 | VNET-11/16/22 |
-| SWE-NET-023 | Startup phải validate static config và initialize local control/OS assessment trong SYS-LC-002 startup budget; network bắt đầu UNKNOWN. Không đợi Health, Power, apps hoặc runtime schema registration để bootstrap. | SYS-NET-010; SYS-CFG-006; SYS-OPS-001 | VNET-02/20 |
-| SWE-NET-024 | Sau service/Driver/adapter restart hoặc resume phải resync current identities, config và OS; persisted selected path chỉ dùng debug. Probe/stability evidence phải lấy mới, và reconnect không tự replay route mutation đã timeout. | SYS-NET-010; SYS-OPS-012 | VNET-16/18 |
-| SWE-NET-025 | Phải adopt CONFIG-OWNER-1 qua static owner catalogue, full immutable owner snapshots, expectedRevision/CAS ở ConfigMgr, session/fence và actual report; fixture.connectivity key trong catalog cũ không tự thành real owner registration. | SYS-CFG-001..006/007 | VNET-24/25 |
-| SWE-NET-026 | Preference là HOT; full target có bất kỳ RESTART_REQUIRED difference phải WAIT_RESTART toàn owner. Activation chỉ sau validated policy/resources và current fence; unknown baseline PENDING_RECONCILE, cold NOT_INITIALIZED được full bootstrap. | SYS-CFG-002/004/005/007 | VNET-24/25 |
-| SWE-NET-027 | APPLIED chỉ xác nhận actual full policy snapshot đã installed; không chứng minh usable path, route switch thành công hoặc endpoint reachable. Partial policy activation không rõ phải actual UNKNOWN, không echo desired như actual; route status vẫn riêng. | SYS-CFG-001/004/005; SYS-NET-002 | VNET-14/25 |
-| SWE-NET-028 | Test override phải có authenticated test-admin, audit, same-ID dedup và expiry monotonic ≤60s; chỉ chọn usable path, không bypass protected-route/verify gate. Expiry/clear về normal policy, không reset expiry do retry hoặc restart. | SYS-NET-009; SYS-OPS-006 | VNET-26 |
-| SWE-NET-029 | Invalid/oversized/unauthorized/conflicting requests phải reject trước effect và unbounded allocation; route outcome unknown phải tách typed transport timeout với business uncertainty, query trước new mutation. | SYS-OPS-001/006/011; SYS-CFG-003 | VNET-14/21/23/26 |
-| SWE-NET-030 | Phải tuân finite count/byte/time budgets NET-SIM-1; không overlap probe rounds trên một path, không retry route/probe vô hạn, không queue mọi observer event. Saturation reject/drop/coalesce theo profile và tăng counter. | SYS-OPS-009..011 | VNET-06/23 |
-| SWE-NET-031 | Ignition OFF/PARKED không tự disable path. Sau khi quan sát accepted stop hoặc stop authority UNKNOWN, chặn admission route/config/override mới; stop phải cancel probes và drain bounded, không đợi Internet, không xóa global host route hoặc kéo dài Lifecycle deadline. | SYS-NET-006/010; SYS-OPS-004; SYS-CFG-005 | VNET-20/27 |
-| SWE-NET-032 | Phải report lifecycle/readiness/health độc lập và progress ít nhất mỗi2s khi owner sống; Health outage không dừng data/control plane. Report health không thay OS effect hoặc chứng minh process exit. | SYS-OPS-001/002 | VNET-02/20 |
-| SWE-NET-033 | Logs/audit phải có owner/boot/clock, monotonic time, UTC quality, reason và correlation; rate-limit invalid floods, giữ counters; không log password/token/key hoặc application payload. | SYS-OPS-003/008 | VNET-21/23 |
-| SWE-NET-034 | Chỉ scoped Linux adapter có privilege cần thiết trong tcu namespace; path service không được nhận arbitrary shell/route strings. Privilege loss trả explicit error, giữ local read API và không sửa host để chữa lỗi. | SYS-NET-006; SYS-OPS-006 | VNET-09/21 |
-| SWE-NET-035 | Deployment phải giới hạn automatic restart cùng capability ≤3 trong60s, sau đó FAILED + operator retry; Driver failure không tự restart mọi app/service và không làm historical route thành current verified. | SYS-OPS-012; SYS-NET-010 | VNET-18/28 |
-| SWE-NET-036 | Harness/evidence phải pin build/config/profile/fixture/fault domain, actual route/interface và packet trace, origin decision/effect times cùng expected/actual; thiếu Linux privilege phải BLOCKED, không thay label mock rồi Pass. | SYS-NET-001/005/011; SYS-OPS-009/013 | VNET-01/13/28 |
+
+<a id="swe-net-001"></a>
+### SWE-NET-001 — Giao Connectivity quyền quản lý route có phạm vi
+
+**Mục đích nghiệp vụ.** Tránh nhiều thành phần cùng sửa route hoặc sửa nhầm mạng host.
+
+**Yêu cầu chính xác.**
+
+- Connectivity phải là process business độc lập, duy nhất sở hữu policy/route-control của external routes được manifest cấp.
+- Adapter/helper chỉ thực hiện transaction trong phạm vi đó.
+- không sửa route ngoài manifest.
+
+
+<a id="swe-net-002"></a>
+### SWE-NET-002 — Tách cấu hình mong muốn và đường truyền thực tế
+
+**Mục đích nghiệp vụ.** Giúp người dùng biết lỗi ở link, địa chỉ, reachability hay route.
+
+**Yêu cầu chính xác.**
+
+- Phải biểu diễn riêng link, address/per-path route readiness, path reachability, desired preference, selected và verified-effective.
+- Process running không chứng minh endpoint healthy hoặc readiness.
+
+
+<a id="swe-net-003"></a>
+### SWE-NET-003 — Mô phỏng hai đường Linux độc lập thật
+
+**Mục đích nghiệp vụ.** Đảm bảo failover được kiểm chứng bằng traffic thực thay vì đổi nhãn.
+
+**Yêu cầu chính xác.**
+
+- Phải vận hành hai netdev có address và path-specific routing thật trong fixture cô lập.
+- Probe từng path phải bind source/path để không đi qua selected default của path kia.
+
+
+<a id="swe-net-004"></a>
+### SWE-NET-004 — Loại ngay path đã mất điều kiện sử dụng
+
+**Mục đích nghiệp vụ.** Tránh chờ thêm probe khi link hoặc route đã được biết là mất.
+
+**Yêu cầu chính xác.**
+
+- Link-down quan sát được hoặc thiếu required path address/route phải làm path unusable ngay trong lần xử lý observation, không đợi ba probe rounds.
+- Detection latency và reaction latency phải ghi riêng.
+
+
+<a id="swe-net-005"></a>
+### SWE-NET-005 — Kiểm tra mỗi đường bằng hai target kiểm soát được
+
+**Mục đích nghiệp vụ.** Giảm phụ thuộc vào một endpoint khi đánh giá đường truyền.
+
+**Yêu cầu chính xác.**
+
+- Mỗi path probe đúng hai controlled targets mỗi 1000 ms, timeout từng target500 ms.
+- Hai targets cùng round.
+- ít nhất một success là round reachable.
+- Broker/caster auth không dùng để đánh giá round.
+
+
+<a id="swe-net-006"></a>
+### SWE-NET-006 — Phân biệt probe thất bại và bằng chứng hết hạn
+
+**Mục đích nghiệp vụ.** Tránh giữ path HEALTHY qua khoảng thời gian không được kiểm tra.
+
+**Yêu cầu chính xác.**
+
+- Ba on-time completed rounds liên tiếp có cả hai targets fail phải UNHEALTHY.
+- success reset failure streak.
+- Evidence chỉ current trước validity ceiling ở mục6.
+- Missed/unclosed round làm UNKNOWN/unusable và reset streak/stability, không tính all-fail.
+- Startup/gap recovery cần fresh success trước chọn.
+
+
+<a id="swe-net-007"></a>
+### SWE-NET-007 — Bỏ kết quả probe cũ hoặc sai context
+
+**Mục đích nghiệp vụ.** Ngăn callback đến muộn làm đường truyền trông khỏe hơn thực tế.
+
+**Yêu cầu chính xác.**
+
+- Probe completion phải khớp owner_instance/path incarnation/scheduled round/target/candidate generation và original round deadline.
+- Duplicate/late/stale results phải drop.
+- Receipt time không gia hạn evidence.
+- round sau gap không nối old stability hoặc phục hồi historical health.
+
+
+<a id="swe-net-008"></a>
+### SWE-NET-008 — Chọn Wi-Fi ưu tiên và cellular dự phòng
+
+**Mục đích nghiệp vụ.** Giữ policy mặc định có kết quả rõ khi đường chính mất.
+
+**Yêu cầu chính xác.**
+
+- Default wifi-first chọn healthy Wi-Fi.
+- fallback healthy cellular khi Wi-Fi unusable.
+- NONE chỉ khi không path usable.
+- Trong lúc chuẩn bị candidate, không báo NONE hoặc bỏ route healthy hiện tại.
+
+
+<a id="swe-net-009"></a>
+### SWE-NET-009 — Chờ Wi-Fi hồi phục ổn định trước khi quay lại
+
+**Mục đích nghiệp vụ.** Tránh chuyển qua lại liên tục giữa các đường mạng.
+
+**Yêu cầu chính xác.**
+
+- Từ cellular về Wi-Fi cần30 s reachable liên tục với fresh evidence ở mọi scheduled round.
+- All-fail, missing/expired round hoặc mất link/address/route phải reset stability.
+- không cộng thời gian qua evidence gap.
+- Cellular-first đối xứng còn là NET-DP-001 proposal, không đổi default.
+
+
+<a id="swe-net-010"></a>
+### SWE-NET-010 — Kiểm tra lại candidate ngay trước đổi route
+
+**Mục đích nghiệp vụ.** Tránh áp quyết định dựa trên trạng thái đã cũ.
+
+**Yêu cầu chính xác.**
+
+- Decision phải giữ cố định reason, decision_at, config/override revision, candidate generation và evidence hiện tại.
+- Trước apply phải kiểm tra lại candidate/scope/fence.
+- Candidate mất usable phải cancel/reselect, giữ healthy effective path nếu còn.
+
+
+<a id="swe-net-011"></a>
+### SWE-NET-011 — Dùng một deadline chung cho các lần đổi route
+
+**Mục đích nghiệp vụ.** Tránh retry kéo dài quá thời gian đã cam kết.
+
+**Yêu cầu chính xác.**
+
+- Trong controlled healthy fixture, verified effective route phải đạt ≤2000 ms từ decision_at.
+- Tối đa ba attempts dùng chung deadline.
+- mỗi apply+verify ≤500 ms, hai backoffs ≤100 ms/lần.
+- Retry không tạo deadline mới.
+
+
+<a id="swe-net-012"></a>
+### SWE-NET-012 — Xác nhận route bằng hiệu ứng Linux và traffic
+
+**Mục đích nghiệp vụ.** Tránh báo đổi mạng thành công chỉ vì lệnh đã được nhận.
+
+**Yêu cầu chính xác.**
+
+- Chỉ xác nhận effective khi scoped OS route lookup cho new unbound app-equivalent traffic khớp interface/source/policy và có egress canary evidence.
+- Phải giữ route query và packet trace trên cả paths.
+- ACK, lệnh hoặc log label riêng chưa đủ.
+
+
+<a id="swe-net-013"></a>
+### SWE-NET-013 — Bảo vệ management và mạng xe khi switch
+
+**Mục đích nghiệp vụ.** Giữ SSH, IPC và đường vehicle hoạt động trong thử nghiệm failover.
+
+**Yêu cầu chính xác.**
+
+- Mọi switch phải bảo toàn host BBB SSH/default, namespace loopback/Driver IPC, vehicle-specific routes và CAN/Ethernet/DoIP/SOME-IP fixture.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không flush host/main tables ngoài owned entries.
+
+
+<a id="swe-net-014"></a>
+### SWE-NET-014 — Đối chiếu lại Linux sau apply lỗi
+
+**Mục đích nghiệp vụ.** Tránh báo success hoặc rollback trên giả định sai về route đã đổi.
+
+**Yêu cầu chính xác.**
+
+- Apply/verify failure phải re-read OS trước báo effect.
+- Partial state chưa rõ thì current effect UNKNOWN, old fact HISTORICAL.
+- không blind rollback đè route operator hoặc phát false success.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ giữ old effective khi OS evidence xác nhận.
+
+
+<a id="swe-net-015"></a>
+### SWE-NET-015 — Phát hiện route bị sửa ngoài service
+
+**Mục đích nghiệp vụ.** Tránh tiếp tục ghi khi không còn rõ quyền sở hữu route.
+
+**Yêu cầu chính xác.**
+
+- Phải phát hiện và đối chiếu manual out-of-band change trong owned scope.
+- không tự xóa foreign entry.
+- Operator/harness giải quyết hoặc explicit adopt qua gate đã review.
+
+**Giới hạn và xử lý lỗi.**
+
+- Khi ownership mơ hồ, dừng mutation, báo ROUTE_OWNER_CONFLICT và audit.
+
+
+<a id="swe-net-016"></a>
+### SWE-NET-016 — Đo thông báo từ mốc route thật sự thay đổi
+
+**Mục đích nghiệp vụ.** Tránh dịch thời điểm đo sang lúc verification xong để báo Pass sai.
+
+**Yêu cầu chính xác.**
+
+- Mỗi actual effective identity change phải công bố verified generation/snapshot ≤500 ms từ actual effect theo SYS-NET-007.
+- Dùng immutable conservative effect_not_before_at trước kernel mutation làm deadline lower-bound. verification_completed_at không mở500 ms mới.
+- Verification muộn/chưa rõ phải uncertainty/miss, không false Pass hoặc false effective generation.
+
+
+<a id="swe-net-017"></a>
+### SWE-NET-017 — Giữ liên tục từ initial snapshot tới Observe
+
+**Mục đích nghiệp vụ.** Tránh bỏ sót lần đổi route cuối khi client vừa đăng ký.
+
+**Yêu cầu chính xác.**
+
+- Initial/reconnect Observe phải đồng thời giữ full snapshot R và đăng ký successor/latest publication fence.
+- Final update R+1 giữa capture và delivery không được mất dù không còn update sau.
+- old-instance/duplicate/lùi snapshots không đổi current truth.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không chứng minh continuity thì gap/close+resync.
+
+
+<a id="swe-net-018"></a>
+### SWE-NET-018 — Giữ lỗi endpoint ngoài đánh giá path
+
+**Mục đích nghiệp vụ.** Tránh đổi mạng vì lỗi tài khoản hoặc TLS của ứng dụng.
+
+**Yêu cầu chính xác.**
+
+- Broker/caster DNS/TLS/auth/session failures riêng không gây route flip khi path probes healthy.
+- App tự reconnect theo generation.
+- Connectivity không hứa TCP source migration, zero loss hoặc app recovery trong route budget.
+
+
+<a id="swe-net-019"></a>
+### SWE-NET-019 — Trả trạng thái cục bộ khi mạng ngoài hỏng
+
+**Mục đích nghiệp vụ.** Cho phép điều tra lỗi mà không phải đợi Internet.
+
+**Yêu cầu chính xác.**
+
+- GetNetworkStatus phải trả coherent current/unknown snapshot ≤1 s ở standard load, kể cả cả hai paths down hoặc Health/Power/cloud absent.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không block đợi Internet hoặc probe round hoàn tất.
+
+
+<a id="swe-net-020"></a>
+### SWE-NET-020 — Giới hạn Observe và giữ bản mới nhất
+
+**Mục đích nghiệp vụ.** Tránh client chậm chặn quyết định mạng hoặc làm mất trạng thái cuối.
+
+**Yêu cầu chính xác.**
+
+- Observe dùng bounded latest slot, bảo đảm initial rồi successor và giữ origin timestamps.
+- Coalescing không làm mất final current state qua registration/handoff.
+- Initial reply có response allocation hữu hạn riêng.
+- Overflow/fence failure/disconnect phải gap/close+resync, không chặn control deadlines.
+
+
+<a id="swe-net-021"></a>
+### SWE-NET-021 — Xác thực quyền từng API và report
+
+**Mục đích nghiệp vụ.** Ngăn caller tự khai danh tính hoặc dùng nhầm quyền.
+
+**Yêu cầu chính xác.**
+
+- API/config/report phải kiểm tra schema/size và identity/role được xác thực trên channel.
+- Driver route/session ID hoặc principal field tự khai không phải authorization.
+- Quyền read-only, config-modify, owner-report và test-admin phải tách riêng.
+
+
+<a id="swe-net-022"></a>
+### SWE-NET-022 — Dùng một miền clock cho các timer
+
+**Mục đích nghiệp vụ.** Giữ kết quả probe và recovery ổn định khi đổi UTC.
+
+**Yêu cầu chính xác.**
+
+- Probe/stability/retry/expiry/age/deadline phải dùng monotonic cùng boot/clock domain.
+- UTC ±1h không đổi kết quả.
+- Restart tạo epoch mới.
+- không dùng old stable_since như bằng chứng30 s hiện tại.
+
+
+<a id="swe-net-023"></a>
+### SWE-NET-023 — Khởi động local control trước dependency ngoài
+
+**Mục đích nghiệp vụ.** Tránh service không trả trạng thái chỉ vì chưa có mạng hoặc app.
+
+**Yêu cầu chính xác.**
+
+- Startup phải kiểm tra static config và init local control/OS assessment trong SYS-LC-002 budget.
+- Network bắt đầu UNKNOWN.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không đợi Health/Power/apps hoặc runtime schema registration để bootstrap.
+
+
+<a id="swe-net-024"></a>
+### SWE-NET-024 — Đọc lại thực tế sau restart hoặc reconnect
+
+**Mục đích nghiệp vụ.** Tránh phục hồi selected path trong file thành route đang dùng đã xác nhận.
+
+**Yêu cầu chính xác.**
+
+- Sau service/Driver/adapter restart hoặc resume, phải đồng bộ identities/config/OS hiện tại.
+- Persisted selected path chỉ để debug.
+- Probe/stability evidence phải lấy mới.
+- reconnect không tự replay route mutation đã timeout.
+
+
+<a id="swe-net-025"></a>
+### SWE-NET-025 — Nhận hợp đồng cấu hình của owner thật
+
+**Mục đích nghiệp vụ.** Giữ cấu hình Connectivity thống nhất với ConfigMgr.
+
+**Yêu cầu chính xác.**
+
+- Phải adopt CONFIG-OWNER-1 bằng static owner catalog, full immutable owner snapshots, expectedRevision/CAS tại ConfigMgr, session/fence và actual report.
+- Key fixture.connectivity trong catalog cũ không tự thành real owner registration.
+
+
+<a id="swe-net-026"></a>
+### SWE-NET-026 — Áp toàn bản cấu hình theo chính sách restart
+
+**Mục đích nghiệp vụ.** Tránh HOT patch vượt qua field còn chờ restart.
+
+**Yêu cầu chính xác.**
+
+- Preference là HOT.
+- Baseline chưa rõ là PENDING_RECONCILE.
+- cold NOT_INITIALIZED được full bootstrap.
+
+**Giới hạn và xử lý lỗi.**
+
+- Nếu full target có bất kỳ RESTART_REQUIRED difference, cả owner phải WAIT_RESTART.
+- Chỉ activation sau kiểm tra policy/resources và current fence.
+
+
+<a id="swe-net-027"></a>
+### SWE-NET-027 — Phân biệt policy đã áp dụng với mạng đã hoạt động
+
+**Mục đích nghiệp vụ.** Giữ báo cáo ConfigMgr chính xác trong lúc WAN hoặc endpoint lỗi.
+
+**Yêu cầu chính xác.**
+
+- APPLIED chỉ xác nhận actual full policy snapshot đã installed, không chứng minh usable path, route switch success hoặc endpoint reachable.
+- Partial policy activation chưa rõ phải actual UNKNOWN.
+- không lấy desired làm actual.
+- Route status giữ riêng.
+
+
+<a id="swe-net-028"></a>
+### SWE-NET-028 — Cho phép override thử nghiệm có hạn
+
+**Mục đích nghiệp vụ.** Giữ test điều khiển được mà không vượt bảo vệ route.
+
+**Yêu cầu chính xác.**
+
+- Test override cần authenticated test-admin, audit, same-ID dedup và monotonic expiry ≤60 s.
+- không bypass protected-route/verify gate.
+- Expiry/clear về normal policy.
+- retry/restart không reset expiry.
+
+**Giới hạn và xử lý lỗi.**
+
+- Chỉ chọn usable path.
+
+
+<a id="swe-net-029"></a>
+### SWE-NET-029 — Từ chối request lỗi trước khi tác động
+
+**Mục đích nghiệp vụ.** Tránh input lớn hoặc timeout chưa rõ gây sửa route lặp.
+
+**Yêu cầu chính xác.**
+
+- Invalid/oversized/unauthorized/conflicting request phải reject trước effect và allocation vô hạn.
+- Route outcome chưa rõ phải tách typed transport timeout với business uncertainty.
+- query trước mutation mới.
+
+
+<a id="swe-net-030"></a>
+### SWE-NET-030 — Giới hạn probe, queue và retries
+
+**Mục đích nghiệp vụ.** Giữ service ổn định khi tải hoặc lỗi kéo dài.
+
+**Yêu cầu chính xác.**
+
+- Phải tuân count/byte/time budgets hữu hạn NET-SIM-1.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không overlap probe rounds trên một path, không retry route/probe vô hạn hoặc queue mọi observer event.
+- Khi đầy thì reject/drop/coalesce theo profile và tăng counter.
+
+
+<a id="swe-net-031"></a>
+### SWE-NET-031 — Dừng có kiểm soát theo Lifecycle
+
+**Mục đích nghiệp vụ.** Giữ network độc lập ignition nhưng không mở công việc mới sau stop.
+
+**Yêu cầu chính xác.**
+
+- Ignition OFF/PARKED không tự disable path.
+- Sau observed accepted stop hoặc stop authority UNKNOWN, chặn route/config/override admission mới.
+- Stop phải cancel probes và cleanup hữu hạn, không đợi Internet, xóa global host route hoặc kéo dài Lifecycle deadline.
+
+
+<a id="swe-net-032"></a>
+### SWE-NET-032 — Báo health riêng với trạng thái mạng
+
+**Mục đích nghiệp vụ.** Giúp giám sát service mà không coi report là bằng chứng route đã đổi.
+
+**Yêu cầu chính xác.**
+
+- Phải report lifecycle/readiness/health riêng, progress ít nhất mỗi 2 s khi owner sống.
+- Health outage không dừng data/control plane.
+- Health report không thay OS effect hoặc chứng minh process exit.
+
+
+<a id="swe-net-033"></a>
+### SWE-NET-033 — Ghi log có mốc và không lộ dữ liệu
+
+**Mục đích nghiệp vụ.** Giúp điều tra lỗi failover mà vẫn bảo vệ thông tin nhạy cảm.
+
+**Yêu cầu chính xác.**
+
+- Logs/audit phải có owner/boot/clock, monotonic time, UTC quality, reason và correlation.
+- Flood input lỗi phải rate-limit và giữ counters.
+
+**Giới hạn và xử lý lỗi.**
+
+- Không log password/token/key hoặc application payload.
+
+
+<a id="swe-net-034"></a>
+### SWE-NET-034 — Giới hạn đặc quyền của Linux adapter
+
+**Mục đích nghiệp vụ.** Tránh cấu hình hoặc caller biến service thành shell quản trị host.
+
+**Yêu cầu chính xác.**
+
+- Chỉ adapter có quyền cần thiết trong tcu namespace được thao tác scoped Linux state.
+- Service không nhận arbitrary shell/route strings.
+- Mất privilege phải trả error rõ, giữ local read API, không sửa host để chữa lỗi.
+
+
+<a id="swe-net-035"></a>
+### SWE-NET-035 — Giới hạn tự restart và giữ route chưa rõ
+
+**Mục đích nghiệp vụ.** Tránh crash loop hoặc Driver lỗi làm restart toàn platform.
+
+**Yêu cầu chính xác.**
+
+- Automatic restart cùng capability tối đa 3 trong60 s.
+- sau đó FAILED và operator retry.
+- Driver failure không tự restart mọi app/service hoặc biến historical route thành current verified.
+
+
+<a id="swe-net-036"></a>
+### SWE-NET-036 — Lưu bằng chứng hiệu ứng mạng thật
+
+**Mục đích nghiệp vụ.** Giữ kết quả integration có thể tái hiện và kiểm tra.
+
+**Yêu cầu chính xác.**
+
+- Harness/evidence phải giữ build/config/profile/fixture/fault domain, actual route/interface, packet trace, origin decision/effect times và expected/actual.
+- không đổi label mock rồi Pass.
+
+**Giới hạn và xử lý lỗi.**
+
+- Thiếu Linux privilege phải BLOCKED.
+
+
+<details>
+<summary>Truy vết nguồn yêu cầu và hồ sơ kiểm chứng hiện có</summary>
+
+| Mã yêu cầu | Parent | Planned verification |
+|---|---|---|
+| [SWE-NET-001](#swe-net-001) | SYS-NET-001/006; SYS-OPS-006 | VNET-01/09/21 |
+| [SWE-NET-002](#swe-net-002) | SYS-NET-001/002; SYS-OPS-001 | VNET-02/03 |
+| [SWE-NET-003](#swe-net-003) | SYS-NET-001/003 | VNET-01/04 |
+| [SWE-NET-004](#swe-net-004) | SYS-NET-002/003/011 | VNET-05 |
+| [SWE-NET-005](#swe-net-005) | SYS-NET-003/008 | VNET-04/06 |
+| [SWE-NET-006](#swe-net-006) | SYS-NET-003/004/010 | VNET-06/07/29 |
+| [SWE-NET-007](#swe-net-007) | SYS-NET-003/010; SYS-OPS-010 | VNET-08/16/29 |
+| [SWE-NET-008](#swe-net-008) | SYS-NET-004/009 | VNET-07/10 |
+| [SWE-NET-009](#swe-net-009) | SYS-NET-003/004/009 | VNET-11/12/29 |
+| [SWE-NET-010](#swe-net-010) | SYS-NET-004/005/011; SYS-CFG-005 | VNET-10/13 |
+| [SWE-NET-011](#swe-net-011) | SYS-NET-005; SYS-OPS-004/010 | VNET-13/14 |
+| [SWE-NET-012](#swe-net-012) | SYS-NET-005/007 | VNET-01/14 |
+| [SWE-NET-013](#swe-net-013) | SYS-NET-006; SYS-OPS-006 | VNET-09/21 |
+| [SWE-NET-014](#swe-net-014) | SYS-NET-005/010; SYS-CFG-004 | VNET-14/15 |
+| [SWE-NET-015](#swe-net-015) | SYS-NET-006/010; SYS-OPS-003/006 | VNET-15/21 |
+| [SWE-NET-016](#swe-net-016) | SYS-NET-007/011 | VNET-10/14/17/30 |
+| [SWE-NET-017](#swe-net-017) | SYS-NET-007/010; SYS-OPS-010 | VNET-17/18/31 |
+| [SWE-NET-018](#swe-net-018) | SYS-NET-002/007/008/011 | VNET-19 |
+| [SWE-NET-019](#swe-net-019) | SYS-NET-010; SYS-OPS-001 | VNET-02/20 |
+| [SWE-NET-020](#swe-net-020) | SYS-NET-007; SYS-OPS-010/011 | VNET-17/23/31 |
+| [SWE-NET-021](#swe-net-021) | SYS-OPS-006/008/011; SYS-CFG-003 | VNET-21/23 |
+| [SWE-NET-022](#swe-net-022) | SYS-OPS-004/005; SYS-NET-010 | VNET-11/16/22 |
+| [SWE-NET-023](#swe-net-023) | SYS-NET-010; SYS-CFG-006; SYS-OPS-001 | VNET-02/20 |
+| [SWE-NET-024](#swe-net-024) | SYS-NET-010; SYS-OPS-012 | VNET-16/18 |
+| [SWE-NET-025](#swe-net-025) | SYS-CFG-001..006/007 | VNET-24/25 |
+| [SWE-NET-026](#swe-net-026) | SYS-CFG-002/004/005/007 | VNET-24/25 |
+| [SWE-NET-027](#swe-net-027) | SYS-CFG-001/004/005; SYS-NET-002 | VNET-14/25 |
+| [SWE-NET-028](#swe-net-028) | SYS-NET-009; SYS-OPS-006 | VNET-26 |
+| [SWE-NET-029](#swe-net-029) | SYS-OPS-001/006/011; SYS-CFG-003 | VNET-14/21/23/26 |
+| [SWE-NET-030](#swe-net-030) | SYS-OPS-009..011 | VNET-06/23 |
+| [SWE-NET-031](#swe-net-031) | SYS-NET-006/010; SYS-OPS-004; SYS-CFG-005 | VNET-20/27 |
+| [SWE-NET-032](#swe-net-032) | SYS-OPS-001/002 | VNET-02/20 |
+| [SWE-NET-033](#swe-net-033) | SYS-OPS-003/008 | VNET-21/23 |
+| [SWE-NET-034](#swe-net-034) | SYS-NET-006; SYS-OPS-006 | VNET-09/21 |
+| [SWE-NET-035](#swe-net-035) | SYS-OPS-012; SYS-NET-010 | VNET-18/28 |
+| [SWE-NET-036](#swe-net-036) | SYS-NET-001/005/011; SYS-OPS-009/013 | VNET-01/13/28 |
+
+</details>
+
 
 ## 5. Configuration adoption và policy activation
 
@@ -156,8 +655,8 @@ Ví dụ preference cellular-first đã APPLIED trong khi hai paths down: config
 Nếu policy prepare thất bại trước switch và xác nhận old policy còn active thì actual cũ LIVE; lỗi partial policy switch thì UNKNOWN/PENDING_RECONCILE.
 Nếu chỉ route apply thất bại sau policy đã installed, actual policy vẫn có thể APPLIED; NetworkStatus phải báo route failure/UNKNOWN tách biệt, không rollback config receipt.
 HOT preference re-evaluate current evidence; có path healthy hiện tại thì giữ đến khi candidate eligible; không chọn unusable path chỉ vì mới đổi preference.
-Recovery/preemption 30s cho cellular-first và HOT preference đã đổi là đề xuất NET-DP-001; chưa được dùng để sửa SYS-NET-004 im lặng.
-NET-SIM-1 đề xuất candidate newly preferred phải có 30s evidence trong instance hiện hành trước preempt healthy alternate; startup và unhealthy-current fallback chọn usable candidate ngay.
+Recovery/preemption 30 s cho cellular-first và HOT preference đã đổi là đề xuất NET-DP-001; chưa được dùng để sửa SYS-NET-004 im lặng.
+NET-SIM-1 đề xuất candidate newly preferred phải có 30 s evidence trong instance hiện hành trước preempt healthy alternate; startup và unhealthy-current fallback chọn usable candidate ngay.
 
 ## 6. Finite resource / timing envelope
 
@@ -174,18 +673,18 @@ Chi tiết admission/drop nằm trong [profile](connectivity-network-profile.md#
 | Stop / process budgets | Owner cleanup target≤500ms trong remaining Lifecycle cleanup budget; RSS≤16MiB, CPU≤5% một core/60s proposal, bao gồm owner adapter share |
 
 Limits là aggregate byte ceilings, không chỉ item count; decoder/chunks/Driver queues/helper lifetime phải nằm trong cùng charge, không nhân vô hạn ngoài bảng.
-Tổng TCU RSS≤256MiB, CPU≤60% và log≤32MiB vẫn là SYS-OPS target chưa đo; allocation16MiB không chứng minh các service cộng lại khả thi.
+Tổng TCU RSS≤256 MiB, CPU≤60% và log≤32 MiB vẫn là SYS-OPS target chưa đo; allocation16 MiB không chứng minh các service cộng lại khả thi.
 Runtime adapter/kernel/Driver overhead và canary/capture costs phải đo ở NET-DP-005; quá budget cần review thay đổi có rationale, không gộp business process.
-Route deadline2s bắt đầu decision_at; actual-effect-to-publish500ms riêng và bao gồm thời gian verify. Detection bằng ba rounds, 30s stability và app reconnect không nằm trong2s route budget.
+Route deadline2 s bắt đầu decision_at; actual-effect-to-publish500 ms riêng và bao gồm thời gian verify. Detection bằng ba rounds, 30 s stability và app reconnect không nằm trong2 s route budget.
 Attempt chưa rõ kernel effect không được phát attempt kế tiếp như chưa xảy ra; re-read/reconcile trong remaining deadline hoặc kết thúc UNKNOWN/failure.
 Deadline miss phải ghi miss, không đổi decision_at hoặc gọi late success là đạt timing; late OS observation vẫn cập nhật current state với timestamp riêng.
 
-OS evidence list phải được bounded bởi manifest: đúng 2 external paths, tối đa 4 addresses/path và 32 protected route/rule entries, tổng encoded OS snapshot ≤16KiB.
+OS evidence list phải được bounded bởi manifest: đúng 2 external paths, tối đa 4 addresses/path và 32 protected route/rule entries, tổng encoded OS snapshot ≤16 KiB.
 State vượt supported manifest limit phải báo PROFILE_LIMIT/ROUTE_STATE_UNKNOWN, không truncate rồi tuyên bố protected routes đã được verify đủ.
-Tối đa 8 pending responses ×16KiB =128KiB response bytes riêng với 32KiB request bytes và128KiB observer slots; Driver/transport phải charge cùng limits.
-Observe initial reply dùng existing pending-response allocation≤16KiB; trong lúc delivery, observer có đúng1 latest-successor slot≤16KiB. Hết response/observer capacity phải reject subscription trước registration, không thêm hidden snapshot queue.
-Round slots neo vào monotonic scheduled_start_at mỗi1000ms; cả hai target outcomes phải đóng round chậm nhất scheduled_start_at+500ms; scheduler không catch-up burst.
-Latest on-time completed round chỉ giữ assessment current khi now<evidence_valid_until=scheduled_start_at+1500ms, tức deadline của next slot; origin mốc không đổi vì receipt/processing trễ.
+Tối đa 8 pending responses ×16 KiB =128 KiB response bytes riêng với 32 KiB request bytes và128 KiB observer slots; Driver/transport phải charge cùng limits.
+Observe initial reply dùng existing pending-response allocation≤16 KiB; trong lúc delivery, observer có đúng 1 latest-successor slot≤16 KiB. Hết response/observer capacity phải reject subscription trước registration, không thêm hidden snapshot queue.
+Round slots neo vào monotonic scheduled_start_at mỗi 1000 ms; cả hai target outcomes phải đóng round chậm nhất scheduled_start_at+500 ms; scheduler không catch-up burst.
+Latest on-time completed round chỉ giữ assessment current khi now<evidence_valid_until=scheduled_start_at+1500 ms, tức deadline của next slot; origin mốc không đổi vì receipt/processing trễ.
 Tại missing/unclosed round deadline, path thành UNKNOWN/unusable, reset stable_since và failure streak, tăng missing-round counter; không fabricate all-fail round hoặc giữ HEALTHY qua gap.
 On-time outcomes của slot đóng đúng boundary được xét trước freshness của snapshot tại boundary; nếu không có complete slot hợp lệ thì expiry áp dụng khi now>=evidence_valid_until.
 Fresh completed all-fail rounds vẫn refresh assessment age và dùng threshold3 hiện có; một/hai all-fail không bị đổi thành UNKNOWN chỉ vì last_success cũ, nhưng reset recovery stability ngay.
@@ -193,7 +692,7 @@ Sau gap chỉ fresh current-slot success mở HEALTHY/stable_since mới; late o
 Failure detection_at là lúc owner có đủ evidence, không backdate tới lúc harness inject fault; harness giữ fault_at riêng để đo end-to-end detection.
 effect_not_before_at được lấy ngay trước first potentially effective kernel mutation: lower bound≤actual effect; effect_observed_at là fresh OS observation, verification_completed_at là lúc đủ route+egress proof, published_at là publication riêng.
 route_effective_at chỉ có giá trị khi exact kernel/trace marker đáng tin cậy; nếu không biết exact, giữ null và interval [effect_not_before_at,effect_observed_at], không gán verification time thành actual effect.
-Publication deadline cố định effect_not_before_at+500ms, đủ bảo thủ để giữ parent actual-effect+500ms; apply/verify/retry/publication phải cùng thỏa deadline này và decision+2s, không cộng hai budgets tuần tự.
+Publication deadline cố định effect_not_before_at+500 ms, đủ bảo thủ để giữ parent actual-effect+500 ms; apply/verify/retry/publication phải cùng thỏa deadline này và decision+2 s, không cộng hai budgets tuần tự.
 Conservative-bound miss là profile miss; nếu exact actual-effect time thiếu thì parent timing UNPROVEN, không khẳng định đã đo actual parent miss hoặc Pass chỉ bằng verification timestamp.
 Earliest unresolved mutation lower-bound giữ nguyên qua timeout/partial apply/retry. Chỉ certified no-effect kernel outcome mới loại attempt khỏi effect window; OS lookup muộn không tự chứng minh chưa từng có transient effect.
 Nếu verify chưa xong trước publication deadline: báo UNKNOWN/timing uncertainty nếu có thể, nhưng notification đó không đạt yêu cầu verified-generation của SYS-NET-007; late verified result phải giữ timing miss/unproven, không reset marker.

@@ -12,6 +12,10 @@ Accepted chỉ sau review rõ phạm vi. Baseline ghi commit và artifact list s
 Thay đổi baseline phải ghi lý do/impact và review lại; Git giữ bản cũ. ADR giữ rationale của quyết định kiến trúc, không thay nội dung contract hiện hành.
 Merge PR tài liệu không tự chuyển mọi spec thành Accepted. Không tự tuyên bố ASPICE compliance.
 
+## Cách viết service spec — user chọn 2026-12-06
+
+Theo [quy ước đọc service specs](../swe1/reading-guide.md), đầu tài liệu giải thích vai trò và thuật ngữ. Mỗi requirement có mục đích nghiệp vụ, yêu cầu chính xác và giới hạn/xử lý lỗi cần thiết. User bỏ mục ví dụ và cách kiểm chứng trong mẫu từng requirement; giữ procedure/vector/reference ở phần riêng để bảo toàn truy vết. Dùng ngôn ngữ dễ hiểu, tách nhiều nghĩa vụ thành từng ý; giữ ID, code/API names và các giá trị kỹ thuật ổn định. Nếu chỉnh cách nói có thể thay nghĩa, ghi vấn đề riêng thay vì tự quyết nghiệp vụ.
+
 ## Diagram
 
 User xác nhận mọi diagram dùng PlantUML. Lưu source .puml, link từ spec; xem [quy ước](../architecture/diagrams/README.md).
