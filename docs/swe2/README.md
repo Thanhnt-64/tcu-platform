@@ -6,7 +6,7 @@ Trạng thái: bắt đầu ConfigMgr qua Q&A với user, 2026-12-05, Asia/Saigo
 
 User chọn ConfigMgr là service đầu tiên để thiết kế SWE.2 và muốn học business qua trao đổi. Đầu vào là [SWE.1 ConfigMgr](../swe1/configuration-manager-requirements.md), [CONFIG-OWNER-1](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [ADR-002 IPC reuse](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).
 
-- [ConfigMgr architecture working draft](configuration-manager-architecture.md): scope, architectural concerns, decision agenda và traceability đầu vào.
+- [ConfigMgr architecture working draft](configuration-manager-architecture.md): sáu component, API inventory (§4), ba technical drafts (§5), allocation36requirements (§6), startup/stop (§7), deployment/CFG-I1 proposal và acceptance criteria (§8).
 - [ConfigMgr SWE.2 Q&A record](../proposals/configuration/swe2-discussion.md): tình huống, đề xuất, phản biện, câu trả lời và trạng thái từng kết luận.
 
 ## Cách làm
@@ -16,6 +16,12 @@ Mỗi vòng bắt đầu từ một business scenario, đối chiếu SWE.1, xem
 SWE.2 xác định components/responsibilities, interfaces/data ownership, dynamic behavior, dependency/deployment, concurrency/resource constraints và kiến trúc xử lý lỗi. Business clarification làm thay đổi yêu cầu phải cập nhật SWE.1/parents và trace tương ứng; không giấu requirement mới trong design.
 
 SWE.3 tiếp tục thiết kế detailed units, algorithms, class/method và implementation-level lifetime. Threading hoặc ownership ảnh hưởng toàn component vẫn cần giải quyết ở SWE.2; không dồn mọi concurrency concern sang SWE.3.
+
+Cập nhật theo user ngày 2026-12-06: assistant liệt kê API từ SWE.1; concurrency, subscription và timeout/shutdown được ghi phương án draft trước, refine theo increment khi implement. Chưa cần chốt mọi mutex/class detail hoặc yêu cầu user tự chọn; giữ rõ phần đã thống nhất, proposal, dependency và evidence. Vòng hiện tại đã có API inventory, chưa implementation hoặc SWE.2 baseline.
+
+Ngày 2026-12-07 user đồng ý giữ startup/stop làm working draft để triển khai và sửa theo kết quả thực tế. Assistant bổ sung deployment/CFG-I1 proposal; sau review phạm vi sẽ vào SWE.3 cho package đầu rồi implement increment, không đợi mọi app hoặc chi tiết toàn platform hoàn tất. Numerical profiles/auth/storage/dispatch vẫn cần resolution/evidence theo affected work; tài liệu không tự đóng các gate ấy.
+
+Checkpoint mới: user yêu cầu define toàn bộ khung ConfigMgr trước, business mỗi function để sau, rồi bổ sung/push spec SWE.3 đầy đủ. [SWE.3](../swe3/README.md) hiện có function/data/state contracts, units/ownership/flows, C++17 declaration skeleton và review/traceability. Component/startup/stop/deployment sources đã được lưu sau chat review direction; logical architecture giữ nguyên, root provider thêm trusted server context theo binding refinement. Chưa executable, code business hoặc framework integration.
 
 ## Planned outputs và review criteria
 

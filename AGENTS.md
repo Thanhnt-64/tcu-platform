@@ -18,4 +18,5 @@
 - Service specs theo [quy ước đọc](docs/swe1/reading-guide.md) user chọn2026-12-06: mục đích nghiệp vụ → yêu cầu chính xác → giới hạn/xử lý lỗi; không thêm ví dụ hoặc procedures trong từng requirement. Giữ ID và bảng truy vết/case/vector ở phần riêng; giải thích vai trò và thuật ngữ trước các field kỹ thuật.
 - User cho phép tạo/sửa commit chưa push trong lúc thảo luận; chỉ push khi chốt nội dung và user xác nhận. Không rewrite commit đã chia sẻ.
 - Mỗi đợt push chỉ một commit mới: amend/squash các commit chưa push trước bàn giao. Không amend hoặc force-push lịch sử đã chia sẻ nếu chưa được yêu cầu.
+- ConfigMgr SWE.3: user ngày 2026-12-07 chọn define đầy đủ khung class/function/data types và luồng trước; C++ hiện chỉ declaration skeleton. Business bodies làm sau theo increment, không tự fill toàn bộ logic trong vòng dựng khung.
 - Trước diagnostic design/code đọc docs/proposals/diagnostic/open-points.md; giải quyết hoặc scope-out rõ các DP liên quan, không dùng unaccepted default làm requirement.

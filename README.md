@@ -11,6 +11,7 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 - [SYS.3 — System architecture](docs/sys3/system-architecture.md) và [service catalog](docs/sys3/service-catalog.md): reusable platform, mỗi business service một process; app tách riêng.
 - [Bàn giao hiện tại](docs/project/next-session.md): điểm bắt đầu phiên tiếp theo.
 - [SWE.2 — ConfigMgr](docs/swe2/README.md): kiến trúc phần mềm đang được thảo luận qua Q&A với user.
+- [SWE.3 — ConfigMgr](docs/swe3/README.md): detailed units/function contracts, data/state/ownership, PlantUML flows, trace/evidence và C++17 declaration skeleton; business function bodies triển khai sau.
 
 Đọc [tóm tắt thảo luận thiết kế](docs/project/design-discussion.md) để học các đánh đổi trước khi đi vào từng requirement.
 
@@ -39,5 +40,6 @@ MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs
 5. Cuối phiên cập nhật status, task, [activity log](docs/project/activity-log.md) và bằng chứng kiểm tra theo phiên.
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
-Đây là tài liệu khởi tạo để review; chưa có baseline yêu cầu/kiến trúc hay phần mềm sản phẩm.
+Có ConfigMgr declaration skeleton theo yêu cầu user; kiểm tra bằng `make check-config-declarations` từ repo root. Target chỉ kiểm tra C++17 header/aggregate syntax, chưa link hoặc chạy một service.
+Tài liệu/thiết kế vẫn working drafts; chưa có baseline release hoặc phần mềm sản phẩm chạy được.
 Git lưu lịch sử; origin đã cấu hình tới https://github.com/Thanhnt-64/tcu-platform.git. Tài liệu P0 được chuẩn bị trên nhánh `project-setup` để review vào `master`; chưa phát hành release.

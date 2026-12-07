@@ -32,6 +32,12 @@ User yêu cầu: “note vào là sẽ dùng cái kia là 1 phần của platfor
 
 Các điểm này liên quan CP-003/004/006 của [ConfigMgr](../../swe1/configuration-manager-requirements.md), LP-002/003/004/006 của [LifecycleMgr](../../swe1/lifecycle-manager-requirements.md) và PP-003/004 của [PowerMgr](../../swe1/power-manager-requirements.md); quyết định reuse không đóng chúng.
 
+### Refinement 2026-12-06 — Stub dispatch cho ConfigMgr
+
+Trong [CFG-AQ-004/005](../../proposals/configuration/swe2-discussion.md), user chốt callback IConfigListenMgr/onConfigChanged và hướng RPC gọi implementation trên service executor, không bắt buộc dồn vào MainLooper. User đồng ý cần điều chỉnh dispatch của SocketDesignService. Source d057cda hiện post invocation lên một strand mỗi Stub rồi invoke đồng bộ; nó chưa cung cấp concurrent invocation trên cùng Stub hoặc deferred-reply contract.
+
+Theo IPC-002/003 và TASK-019, cần thiết kế chính sách dispatch cho phép service khai báo concurrency phù hợp, giữ ordering/serialization cần thiết và finite resources/completion/lifetime. Không suy user đã chọn bỏ strand toàn framework hoặc mọi service đều thread-safe. ConfigMgr vẫn tuần tự hóa CAS + durable config/receipt transaction; callback/event và RPC phải có state access contract nhất quán. Exact policy, executor sizing, sync waiting/deadline/drain và evidence thuộc SWE.2/integration tiếp theo. Đây là dependency cần làm, chưa sửa source IPC, import dependency, chạy tests hoặc đóng gate.
+
 ## Alternatives, consequences và review boundary
 
 CommonAPI/Franca, D-Bus hoặc tự viết IPC mới vẫn là kiến thức/tham khảo, không còn là các lựa chọn mặc định ngang nhau cho increment này. [ADR-001](ADR-001-reusable-business-platform.md) vẫn giữ direction business service/process và product layering; ADR-002 chỉ refine lựa chọn IPC còn mở trước đó.
