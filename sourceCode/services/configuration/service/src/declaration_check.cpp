@@ -1,13 +1,13 @@
-#include "tcu/config/Binding.hpp"
-#include "tcu/config/ConfigMgrProxy.hpp"
-#include "tcu/config/service/ConfigMgr.hpp"
-#include "tcu/config/service/ConfigInputMgr.hpp"
-#include "tcu/config/service/ConfigStoreMgr.hpp"
-#include "tcu/config/service/ConfigValidateMgr.hpp"
-#include "tcu/config/service/ConfigSubMgr.hpp"
-#include "tcu/config/service/ConfigApplyStatusMgr.hpp"
-#include "tcu/config/service/StorageWorker.hpp"
-#include "tcu/config/service/SocketBindings.hpp"
+#include "Binding.hpp"
+#include "ConfigMgrProxy.hpp"
+#include "ConfigMgr.hpp"
+#include "ConfigInputMgr.hpp"
+#include "ConfigStoreMgr.hpp"
+#include "ConfigValidateMgr.hpp"
+#include "ConfigSubMgr.hpp"
+#include "ConfigApplyStatusMgr.hpp"
+#include "StorageWorker.hpp"
+#include "SocketBindings.hpp"
 
 // Compile declarations together without constructing/linking unfinished classes.
 #include <type_traits>

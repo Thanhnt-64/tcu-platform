@@ -1,5 +1,5 @@
 #pragma once
-#include "tcu/config/IConfigMgr.hpp"
+#include "IConfigMgr.hpp"
 
 namespace tcu::config {
 class IConfigClientBinding;

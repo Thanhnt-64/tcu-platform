@@ -1,5 +1,5 @@
 #pragma once
-#include "tcu/config/IConfigListenMgr.hpp"
+#include "IConfigListenMgr.hpp"
 
 namespace tcu::config {
 class IConfigMgr {

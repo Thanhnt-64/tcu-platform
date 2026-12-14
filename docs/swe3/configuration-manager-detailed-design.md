@@ -1,6 +1,6 @@
 # ConfigMgr — Detailed design và C++ declaration skeleton
 
-**Document:** SDD-CFG-001. **Version:** 0.3 working draft. **Ngày cập nhật:** 2026-12-14, Asia/Saigon.
+**Document:** SDD-CFG-001. **Version:** 0.4 working draft. **Ngày cập nhật:** 2026-12-14, Asia/Saigon.
 **Authority:** user yêu cầu define toàn bộ khung ConfigMgr và để business function triển khai sau; CFG-AQ-011 trong [Q&A](../proposals/configuration/swe2-discussion.md). Assistant soạn/self-review; chưa independent review hoặc baseline implementation.
 
 ## 1. Mục tiêu và cách đọc
@@ -11,16 +11,16 @@ Phạm vi: sáu component của [SWE.2](../swe2/configuration-manager-architectu
 
 Skeleton chỉ có DTOs, abstract contracts, constructors/destructors/method declarations và compile checks. Không tạo executable service, không trả success/READY/APPLIED giả. Không dùng pImpl rỗng làm business implementation. Khi instantiate/gọi các concrete classes, cần thêm function definitions trước khi link chương trình.
 
-Source layout user chọn ngày 2026-12-14: module ConfigMgr ở `sourceCode/services/configuration`, public API dưới `interface/`, managers/worker/adapters dưới `service/`; namespace/include API không đổi. Source IPC đã checkout nhánh dev tại `sourceCode/binderSocket` theo [layout guide](../../sourceCode/README.md). Đây là relocation/dependency checkout, không là native binding integration hoặc triển khai business bodies. Template chung được refine khi làm service đầu tiên, business/detail design từng service giữ riêng.
+Source layout user làm rõ ngày 2026-12-14: module ConfigMgr ở `sourceCode/services/configuration`, public headers trực tiếp trong `interface/`, private headers trong `service/include/`, `.cpp` trong `service/src/`. Không còn các folder include/tcu/config hoặc tcu/config/service; include directives dùng tên header ngắn, namespace C++ và API signatures giữ nguyên. Source IPC đã checkout nhánh dev tại `sourceCode/binderSocket` theo [layout guide](../../sourceCode/README.md). Đây là relocation/dependency checkout, không là native binding integration hoặc triển khai business bodies. Template chung được refine khi làm service đầu tiên, business/detail design từng service giữ riêng.
 
 Đường đọc ngắn: tài liệu này cho units/data/ownership/flows; [function contracts](configuration-function-contracts.md) cho pre/postconditions/error/execution của từng function group; [review, traceability và evidence](../verification/configuration-swe3-review.md) cho phạm vi kiểm tra và phần chưa chạy. User yêu cầu hoàn thiện và push package SWE.3 ngày 2026-12-07; các diagrams cần thiết được lưu source sau vòng review direction trên chat, không coi chúng là runtime evidence.
 
 ## 2. Public API và server entry points
 
-- [IConfigMgr](../../sourceCode/services/configuration/interface/include/tcu/config/IConfigMgr.hpp) là contract phía caller: 8 methods đã thống nhất. Caller dùng [ConfigMgrProxy](../../sourceCode/services/configuration/interface/include/tcu/config/ConfigMgrProxy.hpp) qua interface này.
-- [IConfigListenMgr](../../sourceCode/services/configuration/interface/include/tcu/config/IConfigListenMgr.hpp) có callback void onConfigChanged(notification), được consumer implement. Public Observe nhận shared listener **cục bộ**; Proxy/binding giữ local registry và chỉ gửi binding ID qua IPC.
-- IConfigProvider trong [Contracts.hpp](../../sourceCode/services/configuration/service/include/tcu/config/service/Contracts.hpp) là server-side shape của cùng 8 operations, mỗi method nhận TrustedCallContext. ConfigMgr implement provider này, không lấy principal/peer authority do public request tự khai.
-- [ConfigMgrStub](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigMgrStub.hpp) verify opaque ingress evidence bằng IServerContextVerifier, decode/dispatch rồi encode kết quả. Observe wire payload chỉ mang binding ID; route peer_session phải lấy từ verified context.
+- [IConfigMgr](../../sourceCode/services/configuration/interface/IConfigMgr.hpp) là contract phía caller: 8 methods đã thống nhất. Caller dùng [ConfigMgrProxy](../../sourceCode/services/configuration/interface/ConfigMgrProxy.hpp) qua interface này.
+- [IConfigListenMgr](../../sourceCode/services/configuration/interface/IConfigListenMgr.hpp) có callback void onConfigChanged(notification), được consumer implement. Public Observe nhận shared listener **cục bộ**; Proxy/binding giữ local registry và chỉ gửi binding ID qua IPC.
+- IConfigProvider trong [Contracts.hpp](../../sourceCode/services/configuration/service/include/Contracts.hpp) là server-side shape của cùng 8 operations, mỗi method nhận TrustedCallContext. ConfigMgr implement provider này, không lấy principal/peer authority do public request tự khai.
+- [ConfigMgrStub](../../sourceCode/services/configuration/service/include/ConfigMgrStub.hpp) verify opaque ingress evidence bằng IServerContextVerifier, decode/dispatch rồi encode kết quả. Observe wire payload chỉ mang binding ID; route peer_session phải lấy từ verified context.
 
 Đây là refinement C++ của logical API SWE.2: Root không bắt buộc inherit cùng interface client vì context server khác caller. Không thêm một remote service hoặc business API mới. Public signatures không có trusted caller context; static cast hoặc field payload không chứng minh authentication.
 
@@ -30,7 +30,7 @@ StopContext giữ accepted stop identity/deadline do Lifecycle cấp. DrainBudge
 
 ## 3. Data types và result contracts
 
-Nguồn declarations: [Types.hpp](../../sourceCode/services/configuration/interface/include/tcu/config/Types.hpp).
+Nguồn declarations: [Types.hpp](../../sourceCode/services/configuration/interface/Types.hpp).
 
 | Nhóm | Types chính | Ý nghĩa / invariant phải implement sau |
 |---|---|---|
@@ -74,17 +74,17 @@ Các result/status có nội dung hợp lệ mới được trả success; null 
 
 | Unit / source | Functions chính | Trách nhiệm |
 |---|---|---|
-| [ConfigMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigMgr.hpp) | Start, ProvisionFreshStore, HandleMainEvent, BeginStop, FinishStop, 8 provider methods, ComposeView/ComposeViewForSnapshot | Composition root, lifecycle handler và API coordination; phân quyền trước gọi manager, không dồn business vào main handler |
-| [ConfigInputMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigInputMgr.hpp) | Start, OnMainEvent, StopAndDrain | Nhận subscribed external callbacks rồi post typed event tới MainLooper; không tiếp nhận RPC của Config |
-| [ConfigValidateMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigValidateMgr.hpp) | LoadCatalog, GetCatalog, ValidateChange, BuildCandidate; type/range/cross-field/owner checks | Trusted static catalog và candidate validation; không persist hoặc tự apply tại owner |
-| [ConfigStoreMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigStoreMgr.hpp) | InstallRecoveredState, ReadCommitted, ProposeChange, GetOperation, AttachObserverAndCapture, BeginDrain | Committed snapshot, operation ledger/reservations, mutation orchestration và publication ordering |
-| [ConfigSubMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigSubMgr.hpp) | Reserve, InstallInitial, CancelReservation, OnCommitted, OnOwnerFactsChanged, Unobserve, peer/drain methods | Subscription lifecycle, pending initial snapshot/latest updates và bounded delivery; notify không là owner apply ACK |
-| [ConfigApplyStatusMgr](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigApplyStatusMgr.hpp) | OpenSession, RetireSession, AcceptReport, ReadOwnerViews, ProjectChange, disconnect/invalidation | Participating owner session/sequence/actual projection và pinned operation summary |
-| [StorageWorker/SqliteConfigStorage](../../sourceCode/services/configuration/service/include/tcu/config/service/StorageWorker.hpp) | OpenAndRecover, Provision, Submit, ExecuteCommit, ReadReceipt, CloseAfterDrain; backend transaction functions | Worker đưa storage jobs lên StorageLooper; backend owns DB connection và atomic config/receipt transaction, chưa SQLite implementation |
+| [ConfigMgr](../../sourceCode/services/configuration/service/include/ConfigMgr.hpp) | Start, ProvisionFreshStore, HandleMainEvent, BeginStop, FinishStop, 8 provider methods, ComposeView/ComposeViewForSnapshot | Composition root, lifecycle handler và API coordination; phân quyền trước gọi manager, không dồn business vào main handler |
+| [ConfigInputMgr](../../sourceCode/services/configuration/service/include/ConfigInputMgr.hpp) | Start, OnMainEvent, StopAndDrain | Nhận subscribed external callbacks rồi post typed event tới MainLooper; không tiếp nhận RPC của Config |
+| [ConfigValidateMgr](../../sourceCode/services/configuration/service/include/ConfigValidateMgr.hpp) | LoadCatalog, GetCatalog, ValidateChange, BuildCandidate; type/range/cross-field/owner checks | Trusted static catalog và candidate validation; không persist hoặc tự apply tại owner |
+| [ConfigStoreMgr](../../sourceCode/services/configuration/service/include/ConfigStoreMgr.hpp) | InstallRecoveredState, ReadCommitted, ProposeChange, GetOperation, AttachObserverAndCapture, BeginDrain | Committed snapshot, operation ledger/reservations, mutation orchestration và publication ordering |
+| [ConfigSubMgr](../../sourceCode/services/configuration/service/include/ConfigSubMgr.hpp) | Reserve, InstallInitial, CancelReservation, OnCommitted, OnOwnerFactsChanged, Unobserve, peer/drain methods | Subscription lifecycle, pending initial snapshot/latest updates và bounded delivery; notify không là owner apply ACK |
+| [ConfigApplyStatusMgr](../../sourceCode/services/configuration/service/include/ConfigApplyStatusMgr.hpp) | OpenSession, RetireSession, AcceptReport, ReadOwnerViews, ProjectChange, disconnect/invalidation | Participating owner session/sequence/actual projection và pinned operation summary |
+| [StorageWorker/SqliteConfigStorage](../../sourceCode/services/configuration/service/include/StorageWorker.hpp) | OpenAndRecover, Provision, Submit, ExecuteCommit, ReadReceipt, CloseAfterDrain; backend transaction functions | Worker đưa storage jobs lên StorageLooper; backend owns DB connection và atomic config/receipt transaction, chưa SQLite implementation |
 | AdmissionGate / Contracts.hpp | Update, Admit, CloseForNewMutations | Helper dùng chung root/writer để đồng bộ admission với observed gate. Không thêm business component/process |
-| [Proxy/Binding contracts](../../sourceCode/services/configuration/interface/include/tcu/config/Binding.hpp) | 8 API wrappers; encode/decode request/reply/notification; local listener registry | Ánh xạ typed API lên framework, không tạo protocol/router/connection engine mới |
-| [ConfigMgrStub](../../sourceCode/services/configuration/service/include/tcu/config/service/ConfigMgrStub.hpp) | Invoke, Dispatch, Verify | Server entry point/metadata verification, decode và typed provider dispatch |
-| [Socket adapters](../../sourceCode/services/configuration/service/include/tcu/config/service/SocketBindings.hpp) | Client Call/listener methods; server Register/CloseAdmissionAndDrain/Unregister; Send/Drain; Subscribe/UnsubscribeAndDrain | Required adapters trên shared framework Endpoint; declarations chưa kế thừa/import generic framework IService hoặc sửa dispatch |
+| [Proxy/Binding contracts](../../sourceCode/services/configuration/interface/Binding.hpp) | 8 API wrappers; encode/decode request/reply/notification; local listener registry | Ánh xạ typed API lên framework, không tạo protocol/router/connection engine mới |
+| [ConfigMgrStub](../../sourceCode/services/configuration/service/include/ConfigMgrStub.hpp) | Invoke, Dispatch, Verify | Server entry point/metadata verification, decode và typed provider dispatch |
+| [Socket adapters](../../sourceCode/services/configuration/service/include/SocketBindings.hpp) | Client Call/listener methods; server Register/CloseAdmissionAndDrain/Unregister; Send/Drain; Subscribe/UnsubscribeAndDrain | Required adapters trên shared framework Endpoint; declarations chưa kế thừa/import generic framework IService hoặc sửa dispatch |
 | SocketLooperExecutor / ConfigTimerBinding | Post, CloseAdmissionAndDrain; Schedule, Cancel, StopAndDrain | Adapter dùng lại Looper/Handler library; post typed work và timer events, không viết thêm queue/thread framework |
 
 Private helper names là intended responsibility, không phải thuật toán đã kiểm chứng. Concrete method bodies để sau theo user yêu cầu. Không Singleton; root được composition host tạo một instance và truyền dependencies.

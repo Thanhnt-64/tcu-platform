@@ -10,7 +10,7 @@ User yêu cầu: “note vào là sẽ dùng cái kia là 1 phần của platfor
 - Nhánh đã review: `codex/reorganize-project-layers`.
 - Mốc source đã review: [`d057cda99ac0face8a1079d4ea95a1c60db43b82`](https://github.com/Thanhnt-64/SocketDesignService/tree/d057cda99ac0face8a1079d4ea95a1c60db43b82). Đây là mốc tham chiếu cố định, không tuyên bố là HEAD mới nhất hoặc một release đã được chứng nhận cho TCU.
 - `master@03fbb26` là prototype cũ đã đối chiếu trong review, không phải mốc tái sử dụng đã đề xuất.
-- Source checkout hiện tại theo user ngày 2026-12-14: [dev@ff7498ae8e0a16435867829db87bae4a4802264d](https://github.com/Thanhnt-64/SocketDesignService/tree/ff7498ae8e0a16435867829db87bae4a4802264d), Git submodule ở `sourceCode/binderSocket`. Mốc d057cda bên trên là historical review reference, không phải commit đang checkout.
+- Source checkout hiện tại theo user ngày 2026-12-14: [dev@085a1526794403d66db5eba5a31c753cc67534bb](https://github.com/Thanhnt-64/SocketDesignService/tree/085a1526794403d66db5eba5a31c753cc67534bb), Git submodule ở `sourceCode/binderSocket`; pin đầu tiên cùng ngày là ff7498a. Mốc d057cda bên trên là historical review reference, không phải commit đang checkout.
 
 ## Decision và ownership
 
@@ -54,3 +54,9 @@ CommonAPI/Franca, D-Bus hoặc tự viết IPC mới vẫn là kiến thức/tha
 Tái sử dụng giảm phần core phải viết lại, đồng thời đưa dependency Driver và chi phí IPC vào startup/stop/failure/resource design. [SYS.3](../../sys3/system-architecture.md) và [catalog](../../sys3/service-catalog.md) ghi nhận decision; diagram/deployment/binding chi tiết cập nhật theo integration slice, không dùng diagram cũ làm bằng chứng đã tích hợp.
 
 Reviewer/authority ở mốc 2026-12-05: User xác nhận hướng reuse; assistant ghi nhận/self-check tài liệu, lúc đó chưa import/vendor source hoặc thêm submodule. Refinement 2026-12-14 bổ sung dev checkout/layout theo user; core IPC source và ConfigMgr business bodies không bị sửa, chưa chạy lại suite upstream hoặc test integration TCU trong task migration.
+
+### Cập nhật dependency và review template cùng ngày
+
+User yêu cầu pull upstream dev mới và push cùng header-layout refinement. Pin nâng từ ff7498a qua 21d1bdf,6810e87 tới 085a152; source upstream giữ nguyên. Cập nhật tiếp phiên sang2026-12-15 Asia/Saigon. [Review template v0](../../verification/bindersocket-service-template-review.md) ghi điểm nên giữ và BTR-01..06: lifecycle/readiness/stop, caller context/timeout, dispatch, callback ownership, errors/resources và reusable build target. Bản mới đã chuyển Looper/Handler/listener ownership về service, callback sau publish nhận Implementation&; các nhận xét chỉ áp dụng6810e87 được cập nhật lại. Đây là đề xuất để thảo luận, chưa là quyết định chuẩn hóa template hoặc thay business contracts của ConfigMgr.
+
+Assistant đã đọc source và chạy existing upstream `make -j2 test` PASS trên Linux x86_64/GCC14.2 với standalone Asio1.30.2 trong /tmp. Evidence này bổ sung cho user-reported tests, không thay ConfigMgr integration/BBB tests hoặc đóng IPC-001..006. Per-Stub strand vẫn còn tại pin mới; nhiều business workers chưa tự cung cấp concurrent invocation trên cùng Stub.

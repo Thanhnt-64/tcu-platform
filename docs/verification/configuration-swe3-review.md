@@ -103,3 +103,13 @@ IPC được clone bằng submodule sourceCode/binderSocket tại ff7498ae8e0a16
 Validation migration: compile15declaration headers và aggregate TU, repo/spec/source links, C++ before/after comparison (16files, chỉ một comment khác) và .gitmodules/gitlink/native checkout identity. Spec checker chỉ scan docs của parent/service modules, không áp quy ước requirement IDs/diagrams của TCU lên independently versioned dependency. Exact kết quả của phiên ghi ở activity log cùng ngày; runtime/BBB/SQL/IPC integration tests vẫn NOT RUN.
 
 Kết quả 2026-12-14: GCC14.2.0 declaration compile PASS, structural checker PASS783local links/559requirement IDs/36PlantUMLenvelopes. Root interfaces/services cũ đã được dọn sau khi rỗng;16C++files giữ nguyên code sau khi bỏ line comments, trong đó15files byte-identical. Gitlink mode160000 và native dev HEAD cùng ff7498a, upstream working tree clean. Không rerun suite upstream hoặc sửa library để làm pass migration checks.
+
+## 7. Header layout refinement theo screenshot — 2026-12-14
+
+Baseline source-root migration a33a3d6 đã publish. User làm rõ cần public headers trực tiếp interface/ và private headers trực tiếp service/include/, không lặp namespace bằng nhiều tầng directory; service/src giữ nguyên. Chuyển15headers, sửa quoted include directives sang filename, Make include roots/wildcards và spec links; namespace/class/method/data declarations không đổi.
+
+Self-check PASS:15headers riêng + aggregate TU bằng C++17/warnings-as-errors;783local links/559requirement IDs/36PlantUMLenvelopes. Normalized comparison với a33a3d6 xác nhận16C++files chỉ khác include paths; tree có đúng5public/10private headers và không còn directory layers bị user gạch bỏ. binderSocket checkout vẫn sạch/pinff7498a. Không business implementation, native IPC integration, runtime hoặc hardware test trong task này.
+
+### Cập nhật dependency sau header refinement — 2026-12-14
+
+Theo yêu cầu tiếp theo của user, pin hiện tại nâng từff7498a lên085a152, source upstream giữ nguyên. [Review service template v0](bindersocket-service-template-review.md) ghi source findings và existing upstream suite PASS trên Linux x86_64; đây là evidence riêng cho dependency, chưa là ConfigMgr integration hoặc chứng minh skeleton đã tương thích native API. Header layout/public signatures/business declarations giữ nguyên sau refinement; publication gom cùng pin/review trong một parent commit theo CFG-AQ-015.

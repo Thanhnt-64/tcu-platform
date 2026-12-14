@@ -1,6 +1,6 @@
 #pragma once
-#include "tcu/config/Binding.hpp"
-#include "tcu/config/service/ConfigMgrStub.hpp"
+#include "Binding.hpp"
+#include "ConfigMgrStub.hpp"
 
 // Forward declarations only; native framework headers/linking await service integration.
 class Looper;

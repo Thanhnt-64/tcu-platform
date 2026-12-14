@@ -10,7 +10,7 @@ User đã chọn bắt đầu SWE.2 từ ConfigMgr và cùng thảo luận để
 
 Đầu vào: [36 SWE-CFG requirements](../swe1/configuration-manager-requirements.md), [CONFIG-OWNER-1](../swe1/configuration-owner-contract.md), [CFG-SIM-1](../swe1/configuration-reference-catalog.md), [Config peer review](../verification/configuration-manager-review.md), [SYS.3 catalog](../sys3/service-catalog.md) và [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).
 
-SWE.1 profile còn Proposed. Accepted IPC direction là reuse SocketDesignService; exact binding/auth/schema/queues/recovery còn IPC-001..006. Historical review source là d057cda99ac0face8a1079d4ea95a1c60db43b82. Theo user ngày 2026-12-14, actual dependency checkout là dev@ff7498a ở sourceCode/binderSocket; ConfigMgr chưa include/link native IPC hoặc chạy integration.
+SWE.1 profile còn Proposed. Accepted IPC direction là reuse SocketDesignService; exact binding/auth/schema/queues/recovery còn IPC-001..006. Historical review source là d057cda99ac0face8a1079d4ea95a1c60db43b82. Theo user ngày 2026-12-14, actual dependency checkout là dev@085a152 ở sourceCode/binderSocket; [template review](../verification/bindersocket-service-template-review.md) đề xuất adaptation points. ConfigMgr chưa include/link native IPC hoặc chạy integration.
 
 Assistant trước đó đề xuất vertical slice CLI → IPC Driver → ConfigMgr → owner fixture; user đã chọn ConfigMgr làm điểm bắt đầu. Exact fixture key, supported API set, bootstrap/deployment và increment acceptance criteria tiếp tục chốt qua Q&A. Fixture chỉ phục vụ kiểm chứng, không tự thành một business service mới hoặc app implementation.
 
@@ -226,7 +226,7 @@ Working proposal: triển khai/test trên một máy Ubuntu trước để kiể
 
 | Executable / runtime | Vai trò trong CFG-I1 | Lifetime và dữ liệu |
 |---|---|---|
-| IPC Driver | Router/registry/session của SocketDesignService thật, pin revision đã tích hợp | Process nền riêng; source checkout dev@ff7498a trong sourceCode/binderSocket, d057cda là historical review reference. Native service integration/template và runtime evidence làm theo increment |
+| IPC Driver | Router/registry/session của SocketDesignService thật, pin revision đã tích hợp | Process nền riêng; source checkout dev@085a152 trong sourceCode/binderSocket, d057cda là historical review reference. Native service integration/template và runtime evidence làm theo increment |
 | Config-service | Root + sáu component, API/Stub, MainLooper, StorageLooper và RPC executor | Process nền riêng; private durable store trong thư mục test riêng, catalog triển khai read-only; state không chia sẻ bằng truy cập DB từ consumer |
 | Owner fixture | Consumer test cho owner fixture.telemetry, implement listener và timer effect; tham gia confirm để kiểm chứng tracker | Process nền riêng; actual runtime trong fixture, current owner/session generation đổi theo restart/reconcile |
 | Lifecycle fixture | Phát current gate và STOPPING/context/deadline cho test; hỗ trợ mô phỏng UNKNOWN/disconnect | Process test riêng, chưa là LifecycleMgr thật hoặc outside enforcer đã verified |

@@ -1,6 +1,6 @@
 #pragma once
-#include "tcu/config/Binding.hpp"
-#include "tcu/config/service/Contracts.hpp"
+#include "Binding.hpp"
+#include "Contracts.hpp"
 
 namespace tcu::config::service {
 // Opaque binding evidence is verified before it becomes TrustedCallContext.

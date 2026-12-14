@@ -164,6 +164,18 @@ Format/template build/bootstrap/IPC/lifecycle chuẩn được refine khi triể
 
 User sau đó yêu cầu push migration. Gộp layout/build/docs/submodule pin thành một commit project-setup; không sửa/push source upstream hoặc merge master. Source pin có thể clone lại từ upstream dev, exact parent commit/push result theo Git history.
 
+### CFG-AQ-014 — Làm phẳng header folders theo screenshot
+
+**Status:** USER_SELECTED_HEADER_LAYOUT, ngày 2026-12-14. User chỉ rõ bằng screenshot: bỏ include/tcu/config dưới interface và bỏ tcu/config/service dưới service/include. Kết quả public header trực tiếp interface/*.hpp, private header trực tiếp service/include/*.hpp; .cpp vẫn service/src/.
+
+Assistant chuyển15headers, rút gọn include directives theo filename, update Make/include paths và các spec links. Namespace C++/class/method signatures và business scope giữ nguyên; binderSocket dev checkout không sửa. Include directories gắn với target/module, không export private headers của tất cả service vào một global search path. Task này không thêm function bodies hoặc tự đổi library/template.
+
+### CFG-AQ-015 — Cập nhật binderSocket và review template v0
+
+**Status:** USER_REQUESTED_DEPENDENCY_UPDATE_AND_PUSH, ngày 2026-12-14. User báo upstream dev mới, yêu cầu pull rồi push phần đang làm; ví dụ service template mới được review để đánh giá, đề xuất cải thiện và thảo luận, chưa phải final.
+
+Assistant pull ff-only từff7498a tới085a1526794403d66db5eba5a31c753cc67534bb, không sửa source upstream. [Review record](../../verification/bindersocket-service-template-review.md) ghi hướng shared interface/Process/Binder nên giữ và BTR-01..06 cần làm rõ khi áp dụng vào TCU. Existing upstream suite PASS trên Linux x86_64, không thay ConfigMgr integration/BBB evidence. Push đúng một parent commit project-setup gồm header refinement, pin mới và review notes; không tự final hóa template, đổi business contracts hoặc implement bodies.
+
 ## 2026-12-06 — User chọn cách trình bày spec
 
 User yêu cầu giải thích ConfigMgr, vai trò owner contract và một số requirements trước khi tiếp tục thiết kế. Sau khi review mẫu SWE-CFG-008 gồm purpose/example/exact rule/error/verification, user chọn bỏ example và verification trong từng requirement, áp dụng cách viết dễ hiểu cho mọi service specs có cùng vấn đề. [Quy ước](../../swe1/reading-guide.md) và [đối chiếu biên tập](../../verification/spec-readability-review.md) ghi thay đổi. Đây là agreement về cách trình bày, chưa phải câu trả lời CFG-AQ-001, CP-001 hoặc quyết định lưu trữ/IPC binding.

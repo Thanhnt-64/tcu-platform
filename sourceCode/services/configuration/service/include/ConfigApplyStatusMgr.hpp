@@ -1,5 +1,5 @@
 #pragma once
-#include "tcu/config/service/Contracts.hpp"
+#include "Contracts.hpp"
 
 namespace tcu::config::service {
 class ConfigApplyStatusMgr {

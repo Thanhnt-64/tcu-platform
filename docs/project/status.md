@@ -1,6 +1,6 @@
 # Project status
 
-Cập nhật:2026-12-14,Asia/Saigon.
+Cập nhật: 2026-12-15, Asia/Saigon (tiếp phiên 2026-12-14).
 
 ## Current working state
 
@@ -25,6 +25,8 @@ Cập nhật:2026-12-14,Asia/Saigon.
 - Checkpoint mới nhất CFG-AQ-011: user yêu cầu define toàn bộ khung ConfigMgr và để business function làm sau. Đã có [SWE.3 design](../swe3/configuration-manager-detailed-design.md), public/internal C++17 declarations cho sáu managers/Proxy/Stub/storage/runtime adapters và `make check-config-declarations`. Đây là declaration-only construction, chưa function bodies nghiệp vụ/executable/framework integration. TASK-025/027 In review, TASK-028 business implementation Todo.
 - Bàn giao CFG-AQ-012: user yêu cầu hoàn thiện spec SWE.3 và push một commit. Package bổ sung [function contracts](../swe3/configuration-function-contracts.md), field/state invariants, SD-CFG-01..08 register, [review/36-ID unit trace](../verification/configuration-swe3-review.md) và7PlantUML sources. Giữ15headers declaration-only; compile/syntax/name checks đã pass, runtime/BBB tests NOT RUN. Target publication project-setup, không merge master hoặc rewrite shared history.
 - Checkpoint2026-12-14 CFG-AQ-013: user chọn [source layout mới](../../sourceCode/README.md), gom ConfigMgr vào sourceCode/services/configuration/{service,interface}. Đã clone Git submodule sourceCode/binderSocket từ branch dev, pin ff7498a; user-reported IPC tests tương đối ổn định. Template chung chuẩn hóa khi implement service/app đầu tiên; từng business/detail design riêng. TASK-029 Done sau self-check compile/links/source-equivalence; user đã yêu cầu publish đúng một commit project-setup, source upstream/business không sửa.
+- Header refinement CFG-AQ-014 sau a33a3d6: user chỉ rõ bằng screenshot bỏ namespace directories trong header tree. Đã đặt5headers trực tiếp interface/,10headers trực tiếp service/include/, giữ service/src/. Make/includes/spec links cập nhật, namespace C++/signatures/business declarations không đổi; TASK-030 self-check PASS, user đã yêu cầu publish cùng cập nhật IPC mới.
+- CFG-AQ-015: đã pull binderSocket/dev từ ff7498a lên085a152, giữ nguyên source upstream. [Review service template v0](../verification/bindersocket-service-template-review.md) có đánh giá và BTR-01..06; lifecycle/context/dispatch/callback/build còn là đề xuất để thảo luận. Existing upstream suite PASS trên Linux x86_64, chưa ConfigMgr integration/BBB evidence. User yêu cầu một commit project-setup gồm header refinement, dependency pin mới và review; không final hóa template hoặc đổi business bodies.
 
 ## Gates and next steps
 
@@ -46,4 +48,4 @@ Source checkout dev đã có, không cần clone lại framework trước khi ch
 
 ## Git agreement
 
-Một commit mới mỗi đợt push; amend/squash chỉ phần local chưa push. Không rewrite lịch sử đã chia sẻ. Các package trước gồm IPC8a9bd7a, core-service8cae10b và readability/kickofff7e75b5. Đợt bàn giao mới gom SWE.2 decisions + SWE.3 spec/skeleton theo authorization CFG-AQ-012; exact commit/remote state theo Git history và kết quả push. Không merge master hoặc tag release/baseline. Xem [activity log](activity-log.md) để đọc lịch sử.
+Một commit mới mỗi đợt push; amend/squash chỉ phần local chưa push. Không rewrite lịch sử đã chia sẻ. Các package trước gồm IPC8a9bd7a, core-service8cae10b, readability/kickofff7e75b5, ConfigMgr spec/skeleton2cb8bb5 và source layouta33a3d6. Đợt bàn giao mới gom header refinement + dependency085a152 + template review theo CFG-AQ-015; exact commit/remote state theo Git history và kết quả push. Không merge master hoặc tag release/baseline. Xem [activity log](activity-log.md) để đọc lịch sử.

@@ -1,9 +1,9 @@
 CXX ?= c++
 CONFIG_ROOT := sourceCode/services/configuration
-CONFIG_CPPFLAGS := -I$(CONFIG_ROOT)/interface/include -I$(CONFIG_ROOT)/service/include
+CONFIG_CPPFLAGS := -I$(CONFIG_ROOT)/interface -I$(CONFIG_ROOT)/service/include
 CONFIG_CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -Werror
-CONFIG_HEADERS := $(wildcard $(CONFIG_ROOT)/interface/include/tcu/config/*.hpp) \
-                  $(wildcard $(CONFIG_ROOT)/service/include/tcu/config/service/*.hpp)
+CONFIG_HEADERS := $(wildcard $(CONFIG_ROOT)/interface/*.hpp) \
+                  $(wildcard $(CONFIG_ROOT)/service/include/*.hpp)
 
 .PHONY: check-config-declarations
 .DEFAULT_GOAL := check-config-declarations
