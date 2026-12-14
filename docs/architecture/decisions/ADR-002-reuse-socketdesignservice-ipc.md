@@ -10,6 +10,7 @@ User yêu cầu: “note vào là sẽ dùng cái kia là 1 phần của platfor
 - Nhánh đã review: `codex/reorganize-project-layers`.
 - Mốc source đã review: [`d057cda99ac0face8a1079d4ea95a1c60db43b82`](https://github.com/Thanhnt-64/SocketDesignService/tree/d057cda99ac0face8a1079d4ea95a1c60db43b82). Đây là mốc tham chiếu cố định, không tuyên bố là HEAD mới nhất hoặc một release đã được chứng nhận cho TCU.
 - `master@03fbb26` là prototype cũ đã đối chiếu trong review, không phải mốc tái sử dụng đã đề xuất.
+- Source checkout hiện tại theo user ngày 2026-12-14: [dev@ff7498ae8e0a16435867829db87bae4a4802264d](https://github.com/Thanhnt-64/SocketDesignService/tree/ff7498ae8e0a16435867829db87bae4a4802264d), Git submodule ở `sourceCode/binderSocket`. Mốc d057cda bên trên là historical review reference, không phải commit đang checkout.
 
 ## Decision và ownership
 
@@ -38,10 +39,18 @@ Trong [CFG-AQ-004/005](../../proposals/configuration/swe2-discussion.md), user c
 
 Theo IPC-002/003 và TASK-019, cần thiết kế chính sách dispatch cho phép service khai báo concurrency phù hợp, giữ ordering/serialization cần thiết và finite resources/completion/lifetime. Không suy user đã chọn bỏ strand toàn framework hoặc mọi service đều thread-safe. ConfigMgr vẫn tuần tự hóa CAS + durable config/receipt transaction; callback/event và RPC phải có state access contract nhất quán. Exact policy, executor sizing, sync waiting/deadline/drain và evidence thuộc SWE.2/integration tiếp theo. Đây là dependency cần làm, chưa sửa source IPC, import dependency, chạy tests hoặc đóng gate.
 
+### Refinement 2026-12-14 — Source layout và dev checkout
+
+User chọn source root `sourceCode`, các service ở `sourceCode/services/<name>/{service,interface}` và chỉ rõ IPC repo branch `dev`. Đã clone đúng nhánh vào `sourceCode/binderSocket`, pin bằng Git submodule để parent repo giữ exact revision, không copy source rồi mất upstream history. Submodule là engineering packaging choice; user requirement là vị trí source/nhánh và reuse nền IPC đã test.
+
+User báo IPC đã test tương đối ổn định; đây là user-reported evidence. Assistant kiểm tra revision/checkout sạch và đọc Stub tại ff7498a: vẫn có per-Stub strand và synchronous invoke. Layout migration không sửa IPC core, không coi checkout là ConfigMgr/native binding integration Pass, không đóng IPC-001..006. Thay đổi policy cần thiết sẽ được xử lý khi làm binding cho service tương ứng.
+
+Template build/bootstrap/IPC/lifecycle chung sẽ được chuẩn hóa khi triển khai service/app cụ thể đầu tiên; các service sau theo format đó. Managers/units và business/detail design vẫn riêng từng service. [Source layout guide](../../../sourceCode/README.md) ghi cách init dependency đã pin; không tự update remote trong build/check.
+
 ## Alternatives, consequences và review boundary
 
 CommonAPI/Franca, D-Bus hoặc tự viết IPC mới vẫn là kiến thức/tham khảo, không còn là các lựa chọn mặc định ngang nhau cho increment này. [ADR-001](ADR-001-reusable-business-platform.md) vẫn giữ direction business service/process và product layering; ADR-002 chỉ refine lựa chọn IPC còn mở trước đó.
 
 Tái sử dụng giảm phần core phải viết lại, đồng thời đưa dependency Driver và chi phí IPC vào startup/stop/failure/resource design. [SYS.3](../../sys3/system-architecture.md) và [catalog](../../sys3/service-catalog.md) ghi nhận decision; diagram/deployment/binding chi tiết cập nhật theo integration slice, không dùng diagram cũ làm bằng chứng đã tích hợp.
 
-Reviewer/authority: User xác nhận hướng reuse trong hội thoại 2026-12-05; assistant ghi nhận và self-check tài liệu. Chưa import/vendor source, thêm dependency/submodule, sửa repo SocketDesignService hoặc chạy tests của framework trong task ghi chú này.
+Reviewer/authority ở mốc 2026-12-05: User xác nhận hướng reuse; assistant ghi nhận/self-check tài liệu, lúc đó chưa import/vendor source hoặc thêm submodule. Refinement 2026-12-14 bổ sung dev checkout/layout theo user; core IPC source và ConfigMgr business bodies không bị sửa, chưa chạy lại suite upstream hoặc test integration TCU trong task migration.

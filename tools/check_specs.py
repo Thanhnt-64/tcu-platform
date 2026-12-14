@@ -6,7 +6,14 @@ import sys
 root = Path(__file__).resolve().parents[1]
 errors = []
 links = 0
-for path in [root / 'README.md', root / 'AGENTS.md', *sorted((root / 'docs').rglob('*.md'))]:
+documents = [root / 'README.md', root / 'AGENTS.md', *sorted((root / 'docs').rglob('*.md'))]
+source_readme = root / 'sourceCode/README.md'
+if source_readme.exists():
+    documents.append(source_readme)
+# Check our service documentation, keeping the independently versioned dependency
+# sourceCode/binderSocket outside this repository's spec conventions.
+documents.extend(sorted((root / 'sourceCode/services').rglob('*.md')))
+for path in documents:
     content = path.read_text(encoding='utf-8')
     if '```mermaid' in content:
         errors.append(f'{path.relative_to(root)}: Mermaid forbidden')

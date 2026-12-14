@@ -9,7 +9,7 @@
 - [SDD-CFG-001](../swe3/configuration-manager-detailed-design.md): units, field invariants, ownership, execution, flows, private state transitions và SD-CFG-01..08 deferred register.
 - [Function contracts](../swe3/configuration-function-contracts.md): pre/postconditions/effect/errors/execution của toàn bộ function groups, constructors/destructors/copy policy riêng.
 - [SWE.2](../swe2/configuration-manager-architecture.md): component allocation36IDs, lifecycle/deployment working draft và CFG-I1 proposed scope/AC.
-- [Declaration skeleton](../../services/configuration/README.md): APIs/DTOs/Proxy/provider/Stub/sáu managers/storage/runtime adapters; nontrivial function bodies chưa viết.
+- [Declaration skeleton](../../sourceCode/services/configuration/service/README.md): APIs/DTOs/Proxy/provider/Stub/sáu managers/storage/runtime adapters; nontrivial function bodies chưa viết.
 - Diagram sources linked từ SWE.2/SWE.3: unit ownership, mutation, observe/report, startup, stop và deployment. Diagrams mô tả design direction, không runtime traces.
 
 ## 2. Requirement-to-unit trace
@@ -93,3 +93,13 @@ Runtime SWE.4/SWE.5/SWE.6, authentication, disk/power-loss durability, thread sa
 ## 5. Bước triển khai tiếp theo
 
 Giữ scope skeleton-first của user. Review từng unit/function rồi implement theo CFG-I1 package; resolution SD-CFG-01..08 theo phần sắp code. Mỗi behavior mới có unit/integration inputs phù hợp, không đợi toàn bộ platform. Lỗi implementation sửa code; thay design thì sửa SDD/headers/tests liên quan; đổi observable requirement thì đối chiếu SWE.1 và rationale.
+
+## 6. Source layout migration — 2026-12-14
+
+User chọn sourceCode/services/<name>/{service,interface} và chỉ rõ IPC repo branch dev. ConfigMgr chuyển nguyên từ hai source roots cũ sang module mới; các link source trong spec và Make include/source paths được cập nhật. Một comment ở SocketBindings.hpp làm rõ native header/link integration còn để sau; method signatures/body không đổi. Namespace tcu/config giữ nguyên.
+
+IPC được clone bằng submodule sourceCode/binderSocket tại ff7498ae8e0a16435867829db87bae4a4802264d. D057cda là historical source review, không phải checkout hiện tại. User báo đã test tương đối ổn định; task migration kiểm tra pin/checkout sạch và cấu trúc source, không chạy lại suite upstream hoặc claim ConfigMgr đã integrate native code. Source upstream không sửa.
+
+Validation migration: compile15declaration headers và aggregate TU, repo/spec/source links, C++ before/after comparison (16files, chỉ một comment khác) và .gitmodules/gitlink/native checkout identity. Spec checker chỉ scan docs của parent/service modules, không áp quy ước requirement IDs/diagrams của TCU lên independently versioned dependency. Exact kết quả của phiên ghi ở activity log cùng ngày; runtime/BBB/SQL/IPC integration tests vẫn NOT RUN.
+
+Kết quả 2026-12-14: GCC14.2.0 declaration compile PASS, structural checker PASS783local links/559requirement IDs/36PlantUMLenvelopes. Root interfaces/services cũ đã được dọn sau khi rỗng;16C++files giữ nguyên code sau khi bỏ line comments, trong đó15files byte-identical. Gitlink mode160000 và native dev HEAD cùng ff7498a, upstream working tree clean. Không rerun suite upstream hoặc sửa library để làm pass migration checks.

@@ -19,4 +19,5 @@
 - User cho phép tạo/sửa commit chưa push trong lúc thảo luận; chỉ push khi chốt nội dung và user xác nhận. Không rewrite commit đã chia sẻ.
 - Mỗi đợt push chỉ một commit mới: amend/squash các commit chưa push trước bàn giao. Không amend hoặc force-push lịch sử đã chia sẻ nếu chưa được yêu cầu.
 - ConfigMgr SWE.3: user ngày 2026-12-07 chọn define đầy đủ khung class/function/data types và luồng trước; C++ hiện chỉ declaration skeleton. Business bodies làm sau theo increment, không tự fill toàn bộ logic trong vòng dựng khung.
+- Source layout user chọn ngày 2026-12-14: sourceCode/services/<service-name>/{service,interface}; IPC dependency ở sourceCode/binderSocket (SocketDesignService, branch dev, Git submodule pinned theo parent commit). Template triển khai chuẩn sẽ được refine khi làm service/app cụ thể đầu tiên; business/detail design theo từng service, không tự dựng framework/template mới trong task đổi layout.
 - Trước diagnostic design/code đọc docs/proposals/diagnostic/open-points.md; giải quyết hoặc scope-out rõ các DP liên quan, không dùng unaccepted default làm requirement.

@@ -4,6 +4,12 @@ Dự án tự học C++ embedded Linux / automotive telematics trên BeagleBone 
 
 IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://github.com/Thanhnt-64/SocketDesignService) để giao tiếp giữa các service; [ADR-002](docs/architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md) lưu mốc source đã review, ownership và các integration points còn mở.
 
+## Source code
+
+Code của dự án nằm dưới [sourceCode](sourceCode/README.md). Mỗi service ở `sourceCode/services/<name>/`, gồm `service/` và `interface/`; [ConfigMgr](sourceCode/services/configuration/README.md) đang là declaration skeleton. IPC code được clone từ [nhánh dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev) vào Git submodule `sourceCode/binderSocket`.
+
+Sau khi clone repo, chạy `git submodule update --init --recursive` để lấy đúng IPC commit mà repo TCU pin. Lệnh này không tự nâng dependency lên HEAD mới của `dev`. Format/template triển khai chung sẽ được chuẩn hóa khi thực hiện service đầu tiên; business/detail design vẫn theo từng service.
+
 ## Tài liệu theo process
 
 - [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.

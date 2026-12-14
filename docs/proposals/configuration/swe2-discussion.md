@@ -154,6 +154,16 @@ Assistant bổ sung SDD-CFG-001v0.2, function contracts cho tất cả function 
 
 Giữ branch project-setup, gom các thay đổi local từ f7e75b5 thành đúng một commit mới cho đợt publish; không amend lịch sử đã chia sẻ, force-push hoặc merge master. Final push result/remote SHA được kiểm tra sau khi concrete package và checks hoàn tất.
 
+### CFG-AQ-013 — Source layout, binderSocket/dev và template chung sau
+
+**Status:** USER_SELECTED_LAYOUT_AND_SOURCE, ngày 2026-12-14. User thay hai source roots interfaces/services bằng sourceCode/services/configuration/{service,interface}, các service tiếp theo theo cùng module shape. IPC nằm ở sourceCode/binderSocket; user chỉ rõ [SocketDesignService/tree/dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev), báo đã test tương đối ổn định.
+
+Assistant chuyển nguyên ConfigMgr skeleton, giữ include namespace/API và method declarations. Clone IPC bằng Git submodule, pin actual dev checkout ff7498ae8e0a16435867829db87bae4a4802264d; đây là engineering packaging choice cho yêu cầu clone/source location, không coi user đã chỉ định cơ chế submodule. Parent pin giữ reproducibility, branch dev dùng cho update có chủ đích, không auto-update trong build/check.
+
+Format/template build/bootstrap/IPC/lifecycle chuẩn được refine khi triển khai service/app cụ thể đầu tiên, rồi dùng cho các service sau. Managers/units/detail design theo business mỗi service; không tự tạo thêm template engine, framework hoặc business implementation trong task đổi layout. Core IPC giữ nguyên; đọc Stub ở ff7498a vẫn thấy strand/sync invoke, nên dispatch/adaptation được đánh giá khi làm binding tương ứng. Clone/source smoke checks không thay native runtime/TCU evidence hoặc đóng CP/IPC gates.
+
+User sau đó yêu cầu push migration. Gộp layout/build/docs/submodule pin thành một commit project-setup; không sửa/push source upstream hoặc merge master. Source pin có thể clone lại từ upstream dev, exact parent commit/push result theo Git history.
+
 ## 2026-12-06 — User chọn cách trình bày spec
 
 User yêu cầu giải thích ConfigMgr, vai trò owner contract và một số requirements trước khi tiếp tục thiết kế. Sau khi review mẫu SWE-CFG-008 gồm purpose/example/exact rule/error/verification, user chọn bỏ example và verification trong từng requirement, áp dụng cách viết dễ hiểu cho mọi service specs có cùng vấn đề. [Quy ước](../../swe1/reading-guide.md) và [đối chiếu biên tập](../../verification/spec-readability-review.md) ghi thay đổi. Đây là agreement về cách trình bày, chưa phải câu trả lời CFG-AQ-001, CP-001 hoặc quyết định lưu trữ/IPC binding.

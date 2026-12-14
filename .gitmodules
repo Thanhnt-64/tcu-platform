@@ -1,0 +1,4 @@
+[submodule "sourceCode/binderSocket"]
+	path = sourceCode/binderSocket
+	url = https://github.com/Thanhnt-64/SocketDesignService.git
+	branch = dev

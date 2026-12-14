@@ -1,6 +1,6 @@
 # Project status
 
-Cập nhật:2026-12-07,Asia/Saigon.
+Cập nhật:2026-12-14,Asia/Saigon.
 
 ## Current working state
 
@@ -24,12 +24,15 @@ Cập nhật:2026-12-07,Asia/Saigon.
 - Checkpoint2026-12-07 CFG-AQ-009/010: user nhận startup/stop làm working draft và cho phép refine theo implementation. Assistant đề xuất deployment một Ubuntu host,4process nền và CLI/runner, owner timer fixture,4work packages/10planned CFG-I1 AC ở architecture §8. Increment/backend/deployment scope mới đang chờ review; chưa code hoặc product tests. Bước tiếp theo SWE.3 package đầu sau review scope, rồi implement theo increment.
 - Checkpoint mới nhất CFG-AQ-011: user yêu cầu define toàn bộ khung ConfigMgr và để business function làm sau. Đã có [SWE.3 design](../swe3/configuration-manager-detailed-design.md), public/internal C++17 declarations cho sáu managers/Proxy/Stub/storage/runtime adapters và `make check-config-declarations`. Đây là declaration-only construction, chưa function bodies nghiệp vụ/executable/framework integration. TASK-025/027 In review, TASK-028 business implementation Todo.
 - Bàn giao CFG-AQ-012: user yêu cầu hoàn thiện spec SWE.3 và push một commit. Package bổ sung [function contracts](../swe3/configuration-function-contracts.md), field/state invariants, SD-CFG-01..08 register, [review/36-ID unit trace](../verification/configuration-swe3-review.md) và7PlantUML sources. Giữ15headers declaration-only; compile/syntax/name checks đã pass, runtime/BBB tests NOT RUN. Target publication project-setup, không merge master hoặc rewrite shared history.
+- Checkpoint2026-12-14 CFG-AQ-013: user chọn [source layout mới](../../sourceCode/README.md), gom ConfigMgr vào sourceCode/services/configuration/{service,interface}. Đã clone Git submodule sourceCode/binderSocket từ branch dev, pin ff7498a; user-reported IPC tests tương đối ổn định. Template chung chuẩn hóa khi implement service/app đầu tiên; từng business/detail design riêng. TASK-029 Done sau self-check compile/links/source-equivalence; user đã yêu cầu publish đúng một commit project-setup, source upstream/business không sửa.
 
 ## Gates and next steps
 
 User yêu cầu biên tập toàn bộ service specs dễ đọc theo mẫu đã review, bỏ mục ví dụ và cách kiểm chứng trong từng yêu cầu. Đã hoàn tất395SWE definitions/22artifacts theo [quy ước](../swe1/reading-guide.md), với [hồ sơ tự đối chiếu](../verification/spec-readability-review.md). Checker của đợt biên tập PASS618links/559IDs/29PlantUMLenvelopes; đây là editorial self-review, chưa tự chốt business profile hoặc independent peer review mới. Hiện ConfigMgr đã có SWE.2 working draft và SWE.3 declaration skeleton theo CFG-AQ-011; tiếp theo review units/signatures rồi chọn business functions để triển khai, giữ instructions skeleton-first của user.
 
 IPC integration points IPC-001..006 trong ADR-002: principal/quyền, deadline mapping, byte quotas/lifetime/read timeout, recovery/resync, Driver deployment và supervisor independence, dependency pin/package/BBB evidence. Lựa chọn framework không tự đóng các CP/LP/PP gates bên dưới. Bốn core-service drafts được hoàn thiện trước application work; trạng thái review cuối cùng theo batch review.
+
+Source checkout dev đã có, không cần clone lại framework trước khi chuẩn bị service template. Clone không là native include/link hoặc runtime proof; việc refine SD-CFG/IPC points làm theo service đang triển khai. Namespace/API/declaration-only scope giữ nguyên sau layout migration.
 
 1. Review Config CP gates: real durable commit/provisioning/history, owner-session/fencing/binding, finite resource/latency evidence và per-service adoption trước affected code. [Peer review](../verification/configuration-manager-review.md) chỉ áp dụng tài liệu. Static fixture catalog không phải actual app deployment.
 2. Review Lifecycle LP gates: timing1s admission +5s sau acceptance không phải5s end-to-end; supervisor latch/enforcer survival, manifest/DAG, identity/binding và finite budgets phải có evidence trước affected code. [Peer review](../verification/lifecycle-manager-review.md) không thay product verification. Shared contract làm rõ Power PP-002 về semantics, chưa đóng binding/runtime gates.

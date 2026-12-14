@@ -196,7 +196,7 @@ Post rejection phải tạo terminal completion phù hợp trước effect; khô
 | UnsubscribeAndDrain | Ngừng new callbacks và drain retained sink tasks trong budget; current root/input còn sống tới boundary này |
 | IAuthorizationPolicy.Authorize | Operation/action/scope kiểm tra trên verified principal/session, distinct READ/WRITE/REPORT rights; failure trước effect |
 
-Những adapters này chưa import hoặc sửa framework. Required native Handler bridge, endpoint registry authentication, concurrent dispatch và quotas/drain còn cần implementation/evidence theo deferred register trong SDD chính.
+Source framework đã checkout ở sourceCode/binderSocket theo user ngày 2026-12-14; các adapters này chưa include/link native framework hoặc sửa core source. Required native Handler bridge, endpoint registry authentication, dispatch policy và quotas/drain tiếp tục cần implementation/evidence khi làm template/binding của service cụ thể theo deferred register trong SDD chính.
 
 ## 11. Phạm vi hoàn thiện spec và phần triển khai sau
 

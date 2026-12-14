@@ -2,7 +2,7 @@
 #include "tcu/config/Binding.hpp"
 #include "tcu/config/service/ConfigMgrStub.hpp"
 
-// Forward declarations only; the selected framework is not vendored/imported yet.
+// Forward declarations only; native framework headers/linking await service integration.
 class Looper;
 namespace ipc::rpc { class Endpoint; }
 

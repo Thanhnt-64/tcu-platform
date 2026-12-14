@@ -2,6 +2,18 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-14 — Gom source theo service module và checkout binderSocket/dev
+
+User thay source roots interfaces/services bằng sourceCode/services/configuration/{service,interface}; các service sau dùng cùng module shape. IPC ở sourceCode/binderSocket, user chỉ rõ SocketDesignService/tree/dev và báo test tương đối ổn định. Ghi CFG-AQ-013, conventions trong AGENTS/source guide; template triển khai chung làm khi bắt đầu service/app cụ thể đầu tiên, business/detail design theo từng service.
+
+Workspace mới không còn checkout cũ; restore project-setup từ GitHub ở2cb8bb5 trước thay đổi, initial tree clean. Chuyển nguyên ConfigMgr, update Make include/source paths và tất cả relative code links; include namespace tcu/config giữ nguyên. Add Git submodule branch dev tại ff7498ae8e0a16435867829db87bae4a4802264d để parent pin exact revision; source upstream không sửa. Đọc Stub source xác nhận per-Stub strand/sync invoke vẫn có, giữ binding/dispatch work theo service; clone không là TCU integration proof. Chỉ một comment ở SocketBindings.hpp được làm rõ, không business/header signature change.
+
+SWE.3/ADR/status/handoff cập nhật source location và phân biệt current checkout với historical review d057cda. Spec checker mở rộng cho README/module docs dưới sourceCode/services, không scan independently versioned binderSocket docs theo rules của TCU. ConfigMgr business bodies/native integration, library test suite và runtime/hardware actions không nằm trong task này.
+
+Validation: `make check-config-declarations` PASS15headers + aggregate TU với GCC14.2.0; `python3 tools/check_specs.py` PASS783local links/559requirement IDs/36PlantUMLenvelopes; diff whitespace exit0. Audit16C++files:15byte-identical, chỉ SocketBindings comment được làm rõ, code sau loại line comments giữ nguyên. Old source roots đã rỗng và dọn; dev/gitlink pin ff7498a và upstream tree clean verified. TASK-029 Done cho relocation/checkout/self-check, không là runtime/TCU integration acceptance.
+
+User tiếp tục yêu cầu push. Đợt bàn giao layout/submodule được gom đúng một commit mới trên project-setup; kiểm tra remote parent không diverge và dependency ff7498a tồn tại trên upstream dev trước publish. Không push/sửa upstream repo, force-push hoặc merge master. Exact parent commit và remote push result được xác nhận từ Git; native runtime/TCU evidence vẫn giữ phạm vi chưa chạy như trên.
+
 ## 2026-12-07 — ConfigMgr working draft và deployment/increment proposal
 
 User nhận startup/stop làm draft để triển khai thử, fix bug và cập nhật spec khi cần. Ghi CFG-AQ-009 đúng phạm vi working-draft acceptance, không baseline exact runtime/durability details. Phân biệt sửa implementation khi sai behavior với thay thiết kế/SWE.1 khi behavior cần đổi; không thêm permission gate cho fix thông thường.
