@@ -1,10 +1,11 @@
 # Project status
 
-Cập nhật: 2026-12-15, Asia/Saigon (tiếp phiên 2026-12-14).
+Cập nhật: 2026-12-15, Asia/Saigon.
 
 ## Current working state
 
 - Repo Thanhnt-64/tcu-platform, branch project-setup, PR#1; master chưa merge.
+- **Ưu tiên hiện tại:** user tạm chuyển sang [RemoteDiag draft](../../sourceCode/services/remotediag/README.md), sau skeleton TASK-032 yêu cầu implement để review binderSocket (TASK-033). Giữ sáu file production C++: shared interface/Proxy/Stub/Api và codec, runService bootstrap, root-owned MainLooper/InputMgr. Ba API đồng bộ Execute/ContinueReceive/Cancel đã có bodies, trả domain NotImplemented/InvalidArgument, chưa dispatch Diagnostic/MCU. Host integration ba process Driver/service/client PASS; callbacks đi InputMgr/MainLooper, RPC trên Asio executor. Chưa full SWE.2/3 hoặc product diagnostic implementation; ConfigMgr tạm dừng.
 - Đã push bộ SYS.1/2/3 draft và revised reusable business platform: một business service/process, app tách riêng, adapter giả lập. User đồng ý hướng SYS.3, không suy diễn mọi implementation đã verified.
 - SWE.1 có [ADA](../swe1/ada-requirements.md), [RemoteDiag](../swe1/remote-diagnostic-requirements.md), [Diagnostic local](../swe1/diagnostic-requirements.md) và [MCU](../swe1/mcu-requirements.md); [reading index](../swe1/README.md).
 - RemoteDiag standalone artifact được bổ sung sau khi user chỉ ra missing file; trước đó nó chỉ có agreement/proposal, không được tiếp tục gọi là đã có SRS riêng.
@@ -30,7 +31,7 @@ Cập nhật: 2026-12-15, Asia/Saigon (tiếp phiên 2026-12-14).
 
 ## Gates and next steps
 
-User yêu cầu biên tập toàn bộ service specs dễ đọc theo mẫu đã review, bỏ mục ví dụ và cách kiểm chứng trong từng yêu cầu. Đã hoàn tất395SWE definitions/22artifacts theo [quy ước](../swe1/reading-guide.md), với [hồ sơ tự đối chiếu](../verification/spec-readability-review.md). Checker của đợt biên tập PASS618links/559IDs/29PlantUMLenvelopes; đây là editorial self-review, chưa tự chốt business profile hoặc independent peer review mới. Hiện ConfigMgr đã có SWE.2 working draft và SWE.3 declaration skeleton theo CFG-AQ-011; tiếp theo review units/signatures rồi chọn business functions để triển khai, giữ instructions skeleton-first của user.
+User yêu cầu biên tập toàn bộ service specs dễ đọc theo mẫu đã review, bỏ mục ví dụ và cách kiểm chứng trong từng yêu cầu. Đã hoàn tất395SWE definitions/22artifacts theo [quy ước](../swe1/reading-guide.md), với [hồ sơ tự đối chiếu](../verification/spec-readability-review.md). Checker của đợt biên tập PASS618links/559IDs/29PlantUMLenvelopes; đây là editorial self-review, chưa tự chốt business profile hoặc independent peer review mới. ConfigMgr đã có SWE.2 working draft và SWE.3 skeleton; user hiện tạm chuyển sang RemoteDiag. Tiếp theo review cách dùng Binder/Proxy/Stub và lifecycle trong draft RemoteDiag; chốt full request/result/identity/deadline contract cùng affected DP gates trước backend business increment. Review profile chưa thay final ADA/MCU ICD.
 
 IPC integration points IPC-001..006 trong ADR-002: principal/quyền, deadline mapping, byte quotas/lifetime/read timeout, recovery/resync, Driver deployment và supervisor independence, dependency pin/package/BBB evidence. Lựa chọn framework không tự đóng các CP/LP/PP gates bên dưới. Bốn core-service drafts được hoàn thiện trước application work; trạng thái review cuối cùng theo batch review.
 

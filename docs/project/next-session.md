@@ -1,4 +1,12 @@
-# Handoff — ConfigMgr SWE.3 spec và declaration skeleton
+# Handoff — Khung RemoteDiag; ConfigMgr tạm dừng
+
+Ưu tiên user ngày2026-12-15: sau skeleton sáu file, user yêu cầu implement draft để xem dùng binderSocket đúng chưa. [Module README](../../sourceCode/services/remotediag/README.md) chỉ thứ tự đọc code, build/run và giới hạn. TASK-033 có shared interface, typed Proxy/Stub/Api, codec v1, runService bootstrap, MainLooper/InputMgr và ba API đồng bộ trả NotImplemented/InvalidArgument. Đã link/chạy ba process Driver/RemoteDiag/client thật; integration PASS. Chưa backend Diagnostic/MCU, ISO-TP hoặc timer policy.
+
+Giữ đúng sáu production C++ files: service main nằm dưới macro trong RemoteDiagMgr.cpp; client fixture từ tools/check_remotediag_ipc.py generate vào ignored build directory. `make build-remotediag` và `make test-remotediag` dùng ASIO_INCLUDE khi standalone Asio không ở /usr/include. `make check-remotediag-declarations` vẫn là syntax-only, hiện cần native include paths; không dùng nó thay integration result.
+
+Bước tiếp theo review library usage và draft lifecycle, rồi chốt contract cho backend increment. InputMgr chỉ external notifications, RPC/MCU responses giữ sync semantics. Core per-Stub strand giữ nguyên; MainLooper chỉ cho external events, không generic multi-caller business. Request/result review profile đã có fields nhưng chưa full ADA–Remote ICD; auth, actual diagnostic result/chunks, timers/deadlines, late-data cleanup và các DP liên quan vẫn mở. ConfigMgr giữ checkpoint bên dưới.
+
+## Checkpoint ConfigMgr trước khi đổi ưu tiên
 
 Cập nhật 2026-12-15, Asia/Saigon (tiếp phiên 2026-12-14). Package ConfigMgr SWE.2/SWE.3 spec/skeleton trước là2cb8bb5; source-root migration CFG-AQ-013 đã publish ởa33a3d6. [Layout hiện tại](../../sourceCode/README.md): ConfigMgr ở sourceCode/services/configuration/{service,interface}, IPC tại sourceCode/binderSocket, pin dev@085a152 sau yêu cầu cập nhật mới. Common implementation template làm khi bắt đầu service/app cụ thể đầu tiên; business/detail design theo từng service, native integration/business bodies vẫn để sau.
 
@@ -10,10 +18,11 @@ Header refinement CFG-AQ-014: public *.hpp nằm trực tiếp interface/, priva
 
 User đã chọn cách viết dễ hiểu ngày2026-12-06. Đọc [quy ước spec](../swe1/reading-guide.md), [review biên tập](../verification/spec-readability-review.md), rồi đọc các requirement bằng heading/anchor thay cho bảng nén cũ. CFG-AQ-001 agreement chỉ có phạm vi notification/owner responsibility; không accept toàn bộ profile hoặc tự đóng CP/IPC gates.
 
-1. [Status](status.md), [SWE.3 design](../swe3/configuration-manager-detailed-design.md), [SWE.2](../swe2/configuration-manager-architecture.md) và [Q&A](../proposals/configuration/swe2-discussion.md); current scope theo CFG-AQ-011 là declarations/flows, business để sau.
-2. [ConfigMgr SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [review](../verification/configuration-manager-review.md).
-3. [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), [SYS.3/catalog](../sys3/service-catalog.md) và [SYS.2](../sys2/README.md) cho dependency/ownership/parent requirements.
-4. [SWE.1 reading index](../swe1/README.md) và [core-service batch review](../verification/core-service-drafts.md) khi cần các service khác. Peer-agent reviews là document evidence; product procedures vẫn NOT RUN.
+1. [Status](status.md), [RemoteDiag module](../../sourceCode/services/remotediag/README.md), [RemoteDiag SWE.1](../swe1/remote-diagnostic-requirements.md) và [diagnostic open points](../proposals/diagnostic/open-points.md) cho task hiện tại.
+2. Khi quay lại ConfigMgr: [SWE.3 design](../swe3/configuration-manager-detailed-design.md), [SWE.2](../swe2/configuration-manager-architecture.md) và [Q&A](../proposals/configuration/swe2-discussion.md); scope CFG-AQ-011 là declarations/flows, business để sau.
+3. [ConfigMgr SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [review](../verification/configuration-manager-review.md).
+4. [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), [SYS.3/catalog](../sys3/service-catalog.md) và [SYS.2](../sys2/README.md) cho dependency/ownership/parent requirements.
+5. [SWE.1 reading index](../swe1/README.md) và [core-service batch review](../verification/core-service-drafts.md) khi cần các service khác. Peer-agent reviews là document evidence; product procedures vẫn NOT RUN.
 
 ## Trạng thái và giới hạn
 

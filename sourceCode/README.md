@@ -23,6 +23,8 @@ Template build/bootstrap/IPC/lifecycle chuẩn sẽ được thống nhất khi 
 
 Đọc [ConfigMgr module](services/configuration/README.md) và [SWE.3](../docs/swe3/README.md). Spec vẫn ở `docs/`; không đặt một bản spec trùng trong source tree.
 
+User tạm chuyển sang [RemoteDiag](services/remotediag/README.md) ngày2026-12-15, sau đó yêu cầu implement draft binderSocket: module `services/remotediag/` có đúng ba cặp `.h/.cpp` cho IRemoteDiagMgr, RemoteDiagMgr và RemoteDiagInputMgr. Theo tên file user chọn, public `.h` và `.cpp` ở `interface/`, private `.h` trực tiếp `service/include/`, implementation `.cpp` ở `service/src/`. Giữ header tree phẳng và include ngắn; quy ước `.hpp` trong tree ConfigMgr không buộc RemoteDiag đổi tên `.h`. Bản draft đã có shared interface/Proxy/Stub/Api, codec, runService bootstrap và MainLooper/InputMgr. Ba API trả NotImplemented khi chưa có Diagnostic/MCU backend. Service main dưới macro ở file root .cpp; client fixture sinh trong ignored build directory, không thêm production C++ files.
+
 ## binderSocket dependency
 
 - Upstream: [Thanhnt-64/SocketDesignService, branch dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev).
@@ -42,4 +44,4 @@ Khi clone từ đầu có thể dùng `git clone --recurse-submodules --branch p
 
 ## Kiểm tra hiện tại
 
-Chạy `make check-config-declarations` và `python3 tools/check_specs.py` ở repo root. Hai lệnh kiểm tra ConfigMgr declarations và tài liệu của dự án, không thay suite upstream hoặc functional tests. Hướng dẫn build/test IPC ở [binderSocket README tại pin hiện tại](https://github.com/Thanhnt-64/SocketDesignService/blob/085a1526794403d66db5eba5a31c753cc67534bb/README.md). Suite upstream đã chạy PASS trên Linux x86_64 khi review pin mới; phạm vi, môi trường và giới hạn ở review record. Chưa chạy integration ConfigMgr/native IPC hoặc trên BBB; source upstream không sửa.
+Chạy `make check-config-declarations`, `make check-remotediag-declarations` và `python3 tools/check_specs.py` ở repo root. Các lệnh kiểm tra skeleton C++/tài liệu, không thay suite upstream hoặc functional tests. Hướng dẫn build/test IPC ở [binderSocket README tại pin hiện tại](https://github.com/Thanhnt-64/SocketDesignService/blob/085a1526794403d66db5eba5a31c753cc67534bb/README.md). Suite upstream đã chạy PASS trên Linux x86_64 khi review pin mới; phạm vi, môi trường và giới hạn ở review record. RemoteDiag đã có host IPC integration smoke qua Driver thật bằng `make test-remotediag`; chưa backend diagnostic/BBB tests. Source upstream không sửa. `make build-remotediag` build review service/client, ASIO_INCLUDE chọn đường dẫn standalone Asio nếu không nằm ở /usr/include; chi tiết ở module README.
