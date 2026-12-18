@@ -1,5 +1,6 @@
 #include "MCUMgr.h"
 #include "CanTransport.h"
+#include "KernelCanTransport.h"
 #include "Log.h"
 #include <openssl/sha.h>
 #include <algorithm>
@@ -36,19 +37,19 @@ std::string Key(const std::string& owner,const std::string& id){return owner+":"
 struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
  struct Net {unsigned bus=0,epoch=0;std::string state="OFF";std::uint64_t readyAt=0,startEnd=0,stopAt=0;bool fail=false,guardFault=false;unsigned pins=0;};
  struct Acquisition {std::string owner,id,network,fingerprint,state="PENDING",token;unsigned attempt=1,code=0;bool retryable=false;std::uint64_t terminalAt=0,lastFailure=0;};
- struct Lease {std::string owner,network,acquire,token,state="ACTIVE";unsigned epoch=0;std::uint64_t expires=0;};
+ struct Lease {std::string owner,network,acquire,token,state="ACTIVE";unsigned epoch=0;std::uint64_t expires=0;unsigned pins=0;};
  struct Renewal {std::string fingerprint;std::uint64_t expires=0,retainUntil=0;};
  struct Credit {std::size_t bytes=0;std::uint64_t end=0;};
  struct Transfer {
   std::string owner,operation,fingerprint,state="ADMITTED";std::uint64_t id=0,expiry=0,terminalAt=0,closedAt=0,guardStart=0,guardQuiet=0,readDelayUntil=0;
-  unsigned terminalCode=0,response=0,errorEvents=0;std::atomic<bool> cancel{false};bool guarded=false,pinsReleased=false;
-  std::vector<CanSource> sources;std::set<std::string> networks;Json tx=Json::array();
+  unsigned terminalCode=0,response=0,errorEvents=0,terminalRecords=0;std::atomic<bool> cancel{false};bool guarded=false,pinsReleased=false;
+  std::vector<CanSource> sources;std::set<std::string> networks,leaseTokens;Json tx=Json::array();
   std::map<std::uint64_t,ipc::Bytes> records;std::map<unsigned,Credit> credits;std::uint64_t next=0,nextUnread=0;std::optional<std::uint64_t> acked;
   std::size_t dataBytes=0,dataRecords=0,uniqueReadData=0;
  };
  v1::Runtime& runtime;const std::string boot=v1::Uuid();ipc::Bytes bootBytes;
  std::mutex mutex;std::condition_variable changed;std::atomic<bool> stopping{false};std::thread timer;
- std::unique_ptr<CanTransport> transport;bool ready=false;std::string transportMode;
+ std::unique_ptr<ICanTransport> transport;bool ready=false;std::string transportMode;
  std::map<std::string,Net> nets{{"PN_CAN_1",Net{1}},{"PN_CAN_2",Net{2}}};
  std::map<std::string,std::shared_ptr<Acquisition>> acquisitions;std::map<std::string,Lease> leases;std::map<std::string,Renewal> renewals;
  std::map<std::string,std::shared_ptr<Transfer>> transfers;std::shared_ptr<Transfer> active;std::uint64_t nextTransfer=1;
@@ -61,10 +62,12 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
   if(transportMode=="simcan"){
    const char* port=std::getenv("TCU_SIMCAN_PORT");const auto number=port?std::stoul(port):19001;
    transport=std::make_unique<CanTransport>(static_cast<unsigned>(number),[this](CanSource source,Payload bytes,unsigned code,std::uint64_t received){Receive(source,std::move(bytes),code,received);});
-   ready=transport->Ready();
+  }else if(transportMode=="socketcan"){
+   transport=std::make_unique<KernelCanTransport>([this](CanSource source,Payload bytes,unsigned code,std::uint64_t received){Receive(source,std::move(bytes),code,received);});
   }
-  // Normal MCU-SIM-1 remains capability-gated: this userspace adapter never
-  // claims unavailable Linux CAN_ISOTP or kernel TX confirmation support.
+  ready=transport&&transport->Ready();
+  // Kernel transport fails closed on unsupported interfaces/options/bounds.
+  // Userspace SIMCAN remains an explicitly separate engineering profile.
   timer=std::thread([this]{while(!stopping){std::unique_lock<std::mutex> lock(mutex);Tick();changed.wait_for(lock,std::chrono::milliseconds(5));}});
  }
  ~Impl(){
@@ -76,14 +79,14 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
  }
  void Stop(){if(stopping.exchange(true))return;{std::lock_guard<std::mutex> lock(mutex);if(active)Terminal(active,31);changed.notify_all();}if(timer.joinable())timer.join();if(transport)transport->Disarm();}
  void Disconnect(ipc::EndpointId endpoint){std::lock_guard<std::mutex> lock(mutex);for(auto& item:peers)if(item.second.first==endpoint)item.second.second=MonoNs()+5000*ms;changed.notify_all();}
- std::size_t LiveLeaseCount()const{std::size_t count=0;for(const auto& item:leases)if(item.second.state=="ACTIVE")++count;return count;}
+ std::size_t LiveLeaseCount()const{std::size_t count=0;for(const auto& item:leases)if(item.second.state=="ACTIVE"||item.second.pins)++count;return count;}
  std::size_t PendingCount(const std::string& network)const{std::size_t count=0;for(const auto& item:acquisitions)if(item.second->network==network&&item.second->state=="PENDING")++count;return count;}
  bool Demand(const std::string& network)const{if(nets.at(network).pins||PendingCount(network))return true;for(const auto& item:leases)if(item.second.network==network&&item.second.state=="ACTIVE")return true;return false;}
  void Guard(const std::shared_ptr<Transfer>& t){if(t->guarded)return;t->guarded=true;t->guardStart=MonoNs();t->guardQuiet=t->guardStart;}
  void Terminal(const std::shared_ptr<Transfer>& t,unsigned code){
   if(t->state=="CLOSED"||t->state=="TERMINAL_RETAINED")return;
   t->cancel=true;t->state="TERMINAL_RETAINED";t->terminalAt=MonoNs();t->terminalCode=code;
-  AddRecord(t,3,0,0,0,0,0,{},code,t->terminalAt);Guard(t);if(transport)transport->Disarm();changed.notify_all();
+  AddRecord(t,3,0,0,0,0,0,{},code,t->terminalAt);++t->terminalRecords;Guard(t);if(transport)transport->Disarm();changed.notify_all();
  }
  void Close(std::shared_ptr<Transfer> t){
   if(t->state=="CLOSED")return;
@@ -92,24 +95,28 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
   if(active==t){active.reset();}
   Guard(t);if(transport)transport->Disarm();changed.notify_all();
  }
+ void Revoke(Lease& lease,const std::string& state,std::uint64_t now){
+  lease.state=state;auto acquisition=acquisitions.find(Key(lease.owner,lease.acquire));if(acquisition!=acquisitions.end())acquisition->second->terminalAt=now;
+ }
  void Tick(){
   const auto now=MonoNs();
   for(auto& item:peers)if(item.second.second&&now>=item.second.second){
-   for(auto& lease:leases)if(lease.second.owner==item.first&&lease.second.state=="ACTIVE")lease.second.state="REVOKED";
+   for(auto& lease:leases)if(lease.second.owner==item.first&&lease.second.state=="ACTIVE")Revoke(lease.second,"REVOKED",now);
    if(active&&active->owner==item.first){Terminal(active,31);}
    item.second.second=0;
   }
-  for(auto& item:leases)if(item.second.state=="ACTIVE"&&now>=item.second.expires){item.second.state="EXPIRED";auto a=acquisitions.find(Key(item.second.owner,item.second.acquire));if(a!=acquisitions.end())a->second->terminalAt=now;}
+  for(auto& item:leases)if(item.second.state=="ACTIVE"&&now>=item.second.expires)Revoke(item.second,"EXPIRED",now);
   if(active&&active->state!="TERMINAL_RETAINED"&&now>=active->expiry)Terminal(active,30);
   if(active&&active->state=="TERMINAL_RETAINED"&&now>=active->terminalAt+retention)Close(active);
   for(auto& item:transfers){auto& t=item.second;if(t->guarded&&!t->pinsReleased){
    const auto last=transport?transport->LastActivityNs():0;const auto quiet=std::max(t->guardStart,last);
-   if(now>=quiet+200*ms||now>=t->guardStart+2000*ms){
-    bool fault=now<quiet+200*ms;
-    for(const auto& name:t->networks){auto& net=nets.at(name);if(net.pins)--net.pins;if(fault){net.guardFault=true;net.state="FAULT";++net.epoch;for(auto& lease:leases)if(lease.second.network==name&&lease.second.state=="ACTIVE")lease.second.state="REVOKED";}}
+   const bool drained=!transport||transport->Quiescent();
+   if((drained&&now>=quiet+200*ms)||now>=t->guardStart+2000*ms){
+    bool fault=!drained||now<quiet+200*ms;
+    for(const auto& name:t->networks){auto& net=nets.at(name);if(net.pins)--net.pins;if(fault){net.guardFault=true;net.state="FAULT";++net.epoch;for(auto& lease:leases)if(lease.second.network==name&&lease.second.state=="ACTIVE")Revoke(lease.second,"REVOKED",now);}}
+    for(const auto& token:t->leaseTokens){auto found=leases.find(token);if(found!=leases.end()){auto& lease=found->second;if(lease.pins)--lease.pins;if(!lease.pins&&lease.state!="ACTIVE"){auto acquisition=acquisitions.find(Key(lease.owner,lease.acquire));if(acquisition!=acquisitions.end())acquisition->second->terminalAt=now;}}}
     t->pinsReleased=true;
     if(t->state=="CLOSED")t->closedAt=now;
-    for(auto& a:acquisitions)if(t->networks.count(a.second->network)&&a.second->state!="PENDING"&&a.second->state!="GRANTED")a.second->terminalAt=now;
    }
   }}
   for(auto& item:nets){auto& net=item.second;
@@ -122,7 +129,7 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
    }else if(net.state=="STOPPING"&&Demand(item.first))net.state="READY";
   }
   for(auto it=renewals.begin();it!=renewals.end();)if(now>=it->second.retainUntil)it=renewals.erase(it);else++it;
-  for(auto it=acquisitions.begin();it!=acquisitions.end();){auto& a=*it->second;bool live=!a.token.empty()&&leases.count(a.token)&&leases.at(a.token).state=="ACTIVE";bool held=nets.count(a.network)&&nets.at(a.network).pins;if(a.state!="PENDING"&&!live&&!held&&a.terminalAt&&now>=a.terminalAt+tombstone){if(!a.token.empty())leases.erase(a.token);it=acquisitions.erase(it);}else++it;}
+  for(auto it=acquisitions.begin();it!=acquisitions.end();){auto& a=*it->second;bool live=!a.token.empty()&&leases.count(a.token)&&leases.at(a.token).state=="ACTIVE";bool held=!a.token.empty()&&leases.count(a.token)&&leases.at(a.token).pins;if(a.state!="PENDING"&&!live&&!held&&a.terminalAt&&now>=a.terminalAt+tombstone){if(!a.token.empty())leases.erase(a.token);it=acquisitions.erase(it);}else++it;}
   for(auto it=transfers.begin();it!=transfers.end();)if(it->second->state=="CLOSED"&&it->second->pinsReleased&&now>=it->second->closedAt+tombstone)it=transfers.erase(it);else++it;
   changed.notify_all();
  }
@@ -135,7 +142,13 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
  void Receive(CanSource source,Payload bytes,unsigned code,std::uint64_t received){
   std::lock_guard<std::mutex> lock(mutex);auto t=active;
   if(!t||source.generation!=t->id||t->state=="CLOSED"||t->state=="TERMINAL_RETAINED"||MonoNs()>=t->expiry){++discarded;return;}
-  if(code){if(t->errorEvents<32){AddRecord(t,2,source.bus,source.responder,0,0,0,{},code,received);++t->errorEvents;}Terminal(t,code);return;}
+  if(code){
+   if(code==20){
+    auto& net=nets.at(Network(source.bus));net.state="FAULT";net.guardFault=true;++net.epoch;
+    for(auto& lease:leases)if(lease.second.network==Network(source.bus)&&lease.second.state=="ACTIVE")Revoke(lease.second,"REVOKED",MonoNs());
+   }
+   if(t->errorEvents<32){AddRecord(t,2,source.bus,source.responder,0,0,0,{},code,received);++t->errorEvents;}Terminal(t,code);return;
+  }
   if(bytes.empty()||bytes.size()>4095){Terminal(t,25);return;}
   const auto chunks=(bytes.size()+255)/256;
   if(t->dataBytes+bytes.size()>65536||t->credits.size()>=32||t->dataRecords+chunks>512){if(t->errorEvents<32){AddRecord(t,2,source.bus,source.responder,0,0,0,{},26,received);++t->errorEvents;}Terminal(t,26);return;}
@@ -144,7 +157,7 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
   t->credits.emplace(response,Credit{bytes.size(),t->next-1});t->dataBytes+=bytes.size();t->dataRecords+=chunks;changed.notify_all();
  }
  Json Handle(const std::shared_ptr<Transfer>& t)const{return {{"mcu_boot_id",boot},{"transfer_id",std::to_string(t->id)}};}
- Json TransferView(const std::shared_ptr<Transfer>& t)const{return {{"transfer_handle",Handle(t)},{"operation_id",t->operation},{"state",t->state},{"profile_revision",1},{"tx_outcomes",t->tx},{"terminal_reason",Name(t->terminalCode)},{"terminal_code",t->terminalCode},{"next_sequence",std::to_string(t->next)},{"next_unread_cursor",std::to_string(t->nextUnread)},{"buffered_bytes",t->dataBytes},{"pdu_count",t->credits.size()},{"remaining_lifetime_ms",MonoNs()<t->expiry?(t->expiry-MonoNs())/ms:0}};}
+ Json TransferView(const std::shared_ptr<Transfer>& t)const{return {{"transfer_handle",Handle(t)},{"operation_id",t->operation},{"state",t->state},{"profile_revision",1},{"tx_outcomes",t->tx},{"terminal_reason",Name(t->terminalCode)},{"terminal_code",t->terminalCode},{"next_sequence",std::to_string(t->next)},{"next_unread_cursor",std::to_string(t->nextUnread)},{"buffered_bytes",t->dataBytes},{"pdu_count",t->credits.size()},{"data_records",t->dataRecords},{"error_events",t->errorEvents},{"terminal_records_emitted",t->terminalRecords},{"terminal_mono_ns",std::to_string(t->terminalAt)},{"guard_started_mono_ns",std::to_string(t->guardStart)},{"pins_released",t->pinsReleased},{"remaining_lifetime_ms",MonoNs()<t->expiry?(t->expiry-MonoNs())/ms:0}};}
  Json LeaseView(const Lease& lease)const{return {{"lease_token",lease.token},{"network_id",lease.network},{"bus_id",nets.at(lease.network).bus},{"state","READY"},{"server_generation",boot},{"mcu_boot_id",boot},{"profile_generation",1},{"profile_revision",1},{"network_epoch",lease.epoch},{"remaining_lease_ms",MonoNs()<lease.expires?(lease.expires-MonoNs())/ms:0}};}
  std::shared_ptr<Transfer> Find(const Json& args,const v1::Peer& peer){
   std::shared_ptr<Transfer> t;
@@ -160,7 +173,7 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
  Json Capabilities(){
   Json responders=Json::array();for(auto s:configured)responders.push_back({{"responder_id",s.responder},{"name",s.responder==1?"ECU_A":s.responder==2?"ECU_B":"ECU_C"},{"bus_id",s.bus},{"request_can_id",s.tx},{"response_can_id",s.rx}});
   Json dictionary=Json::object();for(unsigned i=0;i<36;++i)dictionary[Name(i)]=i;
-  return {{"profile_id",transportMode=="simcan"?"SIMCAN-USERSPACE-V1":"MCU-SIM-1"},{"profile_revision",1},{"ready",ready},{"kernel_isotp",false},{"transport",{{"backend",transportMode},{"kernel_isotp",false},{"tx_confirmation",transportMode=="simcan"?"SIMULATOR_RECEIPT":"UNAVAILABLE"}}},{"networks",Json::array({{{"network_id","PN_CAN_1"},{"bus_id",1},{"interface","vcan0"}},{{"network_id","PN_CAN_2"},{"bus_id",2},{"interface","vcan1"}}})},{"responders",responders},{"functional_groups",Json::array({{{"bus_id",1},{"group_id",1},{"request_can_id",0x7df},{"responders",Json::array({1,2})}},{{"bus_id",2},{"group_id",1},{"request_can_id",0x7df},{"responders",Json::array({257})}}})},{"limits",{{"pdu_bytes",4095},{"chunk_bytes",256},{"main_transfers",1},{"retained_pdu_bytes",65536},{"retained_pdu_count",32},{"lease_tokens",64},{"max_read_wait_ms",1000},{"max_lifetime_ms",30000}}},{"errors",dictionary}};
+  return {{"profile_id",transportMode=="simcan"?"SIMCAN-USERSPACE-V1":"MCU-SIM-1"},{"profile_revision",1},{"ready",ready},{"kernel_isotp",ready&&transportMode=="socketcan"},{"transport",{{"backend",transportMode},{"kernel_isotp",ready&&transportMode=="socketcan"},{"tx_confirmation",transportMode=="simcan"?"SIMULATOR_RECEIPT":ready?"KERNEL_LOCAL_ECHO":"UNAVAILABLE"},{"capability_detail",transport?transport->CapabilityDetail():"Unknown configured backend"}}},{"networks",Json::array({{{"network_id","PN_CAN_1"},{"bus_id",1},{"interface","vcan0"}},{{"network_id","PN_CAN_2"},{"bus_id",2},{"interface","vcan1"}}})},{"responders",responders},{"functional_groups",Json::array({{{"bus_id",1},{"group_id",1},{"request_can_id",0x7df},{"responders",Json::array({1,2})}},{{"bus_id",2},{"group_id",1},{"request_can_id",0x7df},{"responders",Json::array({257})}}})},{"limits",{{"pdu_bytes",4095},{"chunk_bytes",256},{"main_transfers",1},{"retained_pdu_bytes",65536},{"retained_pdu_count",32},{"lease_tokens",64},{"max_read_wait_ms",1000},{"max_lifetime_ms",30000}}},{"errors",dictionary}};
  }
  Json Invoke(const Json& request){
   std::string rpc;unsigned code=0;Json result=nullptr;const auto peer=v1::CurrentCaller();
@@ -169,7 +182,7 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
    const auto op=Identifier(request.at("operation"));const auto deadline=Decimal(request.at("call_deadline_mono_ns"));Need(deadline>MonoNs()+20*ms,7,"call deadline has insufficient reply reserve");
    if(op!="GetCapabilities"||request.contains("expected_mcu_boot_id"))Need(request.at("expected_mcu_boot_id")==boot,15,"stale expected MCU boot");
    const Json args=request.value("arguments",Json::object());Need(args.is_object(),1,"arguments object required");
-   std::unique_lock<std::mutex> lock(mutex);Need(!stopping,4,"service stopping");peers[peer.instance]={peer.endpoint,0};Tick();
+   std::unique_lock<std::mutex> lock(mutex);Need(!stopping,4,"service stopping");if(transportMode=="socketcan")ready=transport&&transport->Ready();peers[peer.instance]={peer.endpoint,0};Tick();
    const bool manager=peer.role=="NETWORK_MANAGER",bridge=peer.role=="DIAG_BRIDGE",admin=peer.role=="TEST_ADMIN";
    if(op=="GetCapabilities"){Need(manager||bridge||admin,2,"role cannot read capabilities");result=Capabilities();}
    else if(op=="GetStats"){
@@ -207,7 +220,7 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
      }else if(net.state=="STOPPING")net.state="READY";
      const auto until=std::min(deadline-20*ms,MonoNs()+1980*ms);
      while(a->state=="PENDING"){
-      Tick();if(net.state=="READY"){
+      Tick();if(MonoNs()>=until||stopping){a->state="FAILED";a->code=7;a->retryable=false;a->terminalAt=a->lastFailure=MonoNs();code=7;result={{"retryable",false},{"activation_committed",false}};break;}if(net.state=="READY"){
        auto token=v1::Uuid();Lease l{peer.instance,name,acquire,token,"ACTIVE",net.epoch,MonoNs()+leaseTime};leases.emplace(token,l);a->token=token;a->state="GRANTED";a->terminalAt=MonoNs();result=LeaseView(l);break;
       }
       if(net.state=="FAULT"||MonoNs()>=until||stopping){a->state="FAILED";a->code=net.state=="FAULT"?9:7;a->retryable=a->code==9;a->terminalAt=a->lastFailure=MonoNs();code=a->code;result={{"retryable",a->retryable},{"activation_committed",false}};break;}
@@ -224,8 +237,11 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
     Need(manager,2,"network manager required");std::shared_ptr<Acquisition> a;Lease* l=nullptr;
     if(args.contains("lease_token")){auto found=leases.find(Identifier(args.at("lease_token"),128));Need(found!=leases.end(),14,"unknown or revoked token");Need(found->second.owner==peer.instance,2,"token belongs to another owner");l=&found->second;CheckGenerations(args,nets.at(l->network));a=acquisitions.at(Key(peer.instance,l->acquire));}
     else{auto id=Identifier(args.at("acquire_id"));auto key=Key(peer.instance,id);auto found=acquisitions.find(key);if(found==acquisitions.end()){Need(acquisitions.size()+renewals.size()<1024,6,"network idempotency capacity exhausted");a=std::make_shared<Acquisition>();a->owner=peer.instance;a->id=id;a->state="CANCELLED";a->terminalAt=MonoNs();acquisitions.emplace(key,a);}else{a=found->second;if(!a->token.empty()&&leases.count(a->token))l=&leases.at(a->token);}}
-    if(l){l->state="REVOKED";}
-    a->state="CANCELLED";a->retryable=false;a->terminalAt=MonoNs();result={{"released",true},{"state","RELEASED"},{"transfer_holds_remaining",!a->network.empty()?nets.at(a->network).pins:0}};changed.notify_all();
+    // Final-demand time belongs to this acquisition, not later calls/traffic
+    // on its shared PN. Related transfer-pin release may advance it in Tick.
+    const bool endedDemand=a->state=="PENDING"||(l&&l->state=="ACTIVE");
+    if(l&&l->state=="ACTIVE"){l->state="REVOKED";}
+    a->state="CANCELLED";a->retryable=false;if(endedDemand||!a->terminalAt)a->terminalAt=MonoNs();result={{"released",true},{"state","RELEASED"},{"transfer_holds_remaining",!a->network.empty()?nets.at(a->network).pins:0}};changed.notify_all();
    }else if(op=="BeginTransfer"){
     Need(bridge,2,"diagnostic bridge required");Need(ready&&transport,4,"CAN transport not ready");Need(deadline<=MonoNs()+5000*ms,1,"Begin call deadline exceeds5s");const auto operation=Identifier(args.at("operation_id"));Need(Number(args.at("expected_profile_revision"))==1,16,"profile revision mismatch");const auto addressing=Identifier(args.at("addressing"));Need(addressing=="PHYSICAL"||addressing=="FUNCTIONAL",1,"unsupported addressing");const auto uds=v1::ParseHex(args.at("uds_hex").get<std::string>());Need(!uds.empty()&&uds.size()<=4095,1,"invalid UDS PDU length");Need(addressing!="FUNCTIONAL"||uds.size()<=7,1,"functional PDU exceeds selected single-frame profile");const auto txBudget=Number(args.at("tx_budget_ms")),lifetime=Number(args.at("lifetime_ms"));Need(txBudget>=1&&txBudget<=5000&&lifetime>=1&&lifetime<=30000,1,"invalid transfer budget");
     auto branches=args.at("branches");Need(branches.is_array()&&!branches.empty()&&branches.size()<=2&&(addressing!="PHYSICAL"||branches.size()==1),1,"invalid branches");
@@ -238,13 +254,17 @@ struct MCUMgr::Impl:std::enable_shared_from_this<Impl> {
      for(const auto& branch:branches){auto bus=Number(branch.at("bus_id"));Need(bus==1||bus==2,1,"unknown bus");Need(bus!=previousBus,1,"duplicate bus branch");previousBus=static_cast<unsigned>(bus);auto name=Identifier(branch.at("network_id"));Need(name==Network(bus),1,"bus/network mismatch");auto& net=nets.at(name);Need(!net.guardFault,33,"channel quarantined until restart");Need(net.pins==0,33,"channel quiet guard active");Need(net.state=="READY",10,"network not ready");auto token=Identifier(branch.at("lease_token"),128);auto lease=leases.find(token);Need(lease!=leases.end(),14,"unknown token");Need(lease->second.network==name&&lease->second.epoch==net.epoch,15,"token network generation mismatch");Need(lease->second.state=="ACTIVE",lease->second.state=="EXPIRED"?13:14,"token not active");CheckGenerations(branch,net);
       if(addressing=="PHYSICAL"){const auto target=Number(branch.at("target_id"));auto source=std::find_if(configured.begin(),configured.end(),[&](CanSource s){return s.bus==bus&&s.responder==target;});Need(source!=configured.end(),1,"unknown configured physical target");t->sources.push_back(*source);sends.push_back({static_cast<unsigned>(bus),source->tx,source->rx});}
       else{Need(Number(branch.at("group_id"))==1,1,"unknown functional group");for(auto source:configured)if(source.bus==bus)t->sources.push_back(source);sends.push_back({static_cast<unsigned>(bus),0x7df,0});}
-      t->networks.insert(name);
+      t->networks.insert(name);t->leaseTokens.insert(token);
      }
      Need(t->sources.size()<=8,6,"responder capacity exceeded");for(auto& source:t->sources)source.generation=t->id;
+     const auto armed=transport->Arm(t->sources);Need(armed.code==0,armed.code,"receiver arm failed before wire dispatch");
+     struct ArmRollback{ICanTransport* value;bool committed=false;~ArmRollback(){if(!committed)value->Disarm();}} rollback{transport.get()};
+     transfers.emplace(key,t);active=t;
      for(const auto& name:t->networks){++nets.at(name).pins;}
-     transfers.emplace(key,t);active=t;transport->Arm(t->sources);t->state="TRANSMITTING";
+     for(const auto& token:t->leaseTokens){++leases.at(token).pins;}
+     rollback.committed=true;t->state="TRANSMITTING";
      const auto txDeadline=std::min({deadline-20*ms,t->expiry,MonoNs()+txBudget*ms});++txMain;
-     lock.unlock();unsigned failure=0;for(const auto& send:sends){if(failure){std::lock_guard<std::mutex> state(mutex);t->tx.push_back({{"bus_id",send.bus},{"code",failure},{"error",Name(failure)},{"status","NOT_SENT"},{"tx_monotonic_ns","0"}});continue;}auto sent=transport->Transmit(send.bus,send.tx,send.rx,uds,txDeadline,t->cancel);std::lock_guard<std::mutex> state(mutex);t->tx.push_back({{"bus_id",send.bus},{"code",sent.code},{"error",Name(sent.code)},{"status",sent.code?"FAILED":"CONFIRMED"},{"tx_monotonic_ns",std::to_string(sent.completed_ns)}});if(sent.code)failure=sent.code;}
+     lock.unlock();unsigned failure=0;for(const auto& send:sends){if(failure){std::lock_guard<std::mutex> state(mutex);t->tx.push_back({{"bus_id",send.bus},{"code",failure},{"error",Name(failure)},{"status","NOT_SENT"},{"tx_monotonic_ns","0"}});continue;}auto sent=transport->Transmit(send.bus,send.tx,send.rx,uds,txDeadline,t->cancel);std::lock_guard<std::mutex> state(mutex);t->tx.push_back({{"bus_id",send.bus},{"code",sent.code},{"error",Name(sent.code)},{"detail",sent.detail.substr(0,256)},{"status",sent.code?"FAILED":"CONFIRMED"},{"tx_monotonic_ns",std::to_string(sent.completed_ns)}});if(sent.code)failure=sent.code;}
      lock.lock();if(failure){Terminal(t,failure);code=failure;}else if(t->state=="TRANSMITTING")t->state="RECEIVING";result=TransferView(t);result["partial_dispatch"]=failure&&sends.size()>1;changed.notify_all();
     }
    }else if(op=="ReadChunk"){

@@ -1,4 +1,7 @@
-# Handoff — Diagnostic V1
+# Handoff — Diagnostic V2
+
+**Task đang chạy: user yêu cầu V2 hoàn thiện sau V1.** Đọc [checkpoint V2](diagnostic-v2-progress.md) trước; V1 f22c1ca đã publish, không gộp/reset về d8f17b2 theo hướng dẫn lịch sử phía dưới. V2 implementation/test đã hoàn tất:17fast+1longPASS, kernelhostruntimeBLOCKED; xem verification/currentcheckpoint trước mọi hànhđộng. Agents đã kếtthúc, khôngrerunhoặcrewritepublishedhistory khi sourcekhôngđổi.
+
 
 Ưu tiên mới nhất: **Diagnostic V1 đã code, chạy thông luồng và hoàn thiện bàn giao trong SIMCAN-USERSPACE-V1**. Đọc [checkpoint V1](diagnostic-v1-progress.md) trước mọi công việc; file giữ mục tiêu/authorization, latest state, exact commands, gaps và bước tiếp tục khi credit reset. [Run guide](../../sourceCode/diagnostic-v1.md), [design](../swe3/diagnostic-v1-design.md), [independent evidence](../verification/diagnostic-v1-verification.md). Full suite18PASSgroups/19IDs,5PARTIAL, kernel BLOCKED; local Diagnostic và kernel backend chưa implement. Check Git remote trước publish/resume. Các checkpoint draft dưới đây là lịch sử.
 

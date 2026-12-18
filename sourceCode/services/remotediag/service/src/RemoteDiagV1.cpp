@@ -123,6 +123,7 @@ struct RemoteDiagV1::Impl : public std::enable_shared_from_this<RemoteDiagV1::Im
     std::mutex mutex;
     std::map<std::string, std::shared_ptr<Context>> contexts;
     std::shared_ptr<Context> active;
+    bool localActive = false; // protected by mutex; shares main admission slot
     std::atomic<bool> stopped{false};
     std::mutex sweepMutex;
     std::condition_variable sweepWake;
@@ -184,12 +185,19 @@ struct RemoteDiagV1::Impl : public std::enable_shared_from_this<RemoteDiagV1::Im
         return uncertainty;
     }
     std::shared_ptr<Context> Find(const Json& input, const v1::Peer& owner) {
-        const auto id = Identifier(input.at("context_id"));
         const auto request = Identifier(input.at("request_id"));
         std::lock_guard<std::mutex> lock(mutex);
-        const auto found = contexts.find(id);
-        if (found == contexts.end()) return {};
-        const auto context = found->second;
+        std::shared_ptr<Context> context;
+        if (!input.contains("context_id") && input.at("operation") == "Cancel") {
+            // The owner can interrupt a still-blocking first Execute call using
+            // its known request ID before a context handle has been returned.
+            if (!active || active->request != request) return {};
+            context = active;
+        } else {
+            const auto found = contexts.find(Identifier(input.at("context_id")));
+            if (found == contexts.end()) return {};
+            context = found->second;
+        }
         if (context->request != request || context->owner.instance != owner.instance || context->owner.role != owner.role)
             throw std::runtime_error("ACCESS_DENIED");
         context->owner.endpoint = owner.endpoint;
@@ -286,7 +294,7 @@ struct RemoteDiagV1::Impl : public std::enable_shared_from_this<RemoteDiagV1::Im
                 it = contexts.erase(it);
             else ++it;
         }
-        if (stopped || active) throw std::runtime_error("BUSY");
+        if (stopped || active || localActive) throw std::runtime_error("BUSY");
         if (contexts.size() >= 64) throw std::runtime_error("RESOURCE_EXHAUSTED");
         contexts.emplace(context->id, context);
         active = context;
@@ -306,12 +314,81 @@ struct RemoteDiagV1::Impl : public std::enable_shared_from_this<RemoteDiagV1::Im
             context.tx = result.at("tx_outcomes");
         }
     }
+    Json ExecuteLocal(const Json& input) {
+        const auto request = Identifier(input.at("request_id"));
+        const auto callerEnd = Deadline(input.at("caller_deadline_mono_ns"));
+        auto receiveEnd = Deadline(input.at("receive_deadline_mono_ns"));
+        if (input.contains("receive_window_ms"))
+            receiveEnd = std::min(receiveEnd,v1::NowNs()+static_cast<std::int64_t>(Integer(input.at("receive_window_ms"),1,10000))*ms);
+        const auto addressing = input.at("addressing").get<std::string>();
+        const auto bytes = v1::ParseHex(input.at("uds_hex").get<std::string>());
+        if (input.contains("timer_start") && input.at("timer_start") != "LOCAL_DISPATCH")
+            return Result(request,"INVALID_ARGUMENT","Local receive window starts at local dispatch");
+        if ((addressing != "PHYSICAL" && addressing != "FUNCTIONAL") || bytes.empty() || bytes.size() > 4095 ||
+            receiveEnd > callerEnd || std::min(callerEnd, receiveEnd) <= v1::NowNs() + replyReserve)
+            return Result(request, "INVALID_ARGUMENT", "Invalid local request or expired deadline");
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (stopped || active || localActive) return Result(request, "BUSY", "Main admission slot occupied");
+            localActive = true;
+        }
+        struct Release {
+            Impl& self;
+            ~Release() { std::lock_guard<std::mutex> lock(self.mutex); self.localActive = false; }
+        } release{*this};
+        const auto end = std::min(callerEnd, receiveEnd) - replyReserve;
+        auto result = Result(request);
+        try {
+            Json local{{"api_major",1},{"operation","Execute"},{"request_id",request},
+                       {"target","CURRENT_TCU"},{"addressing",addressing},{"uds_hex",input.at("uds_hex")},
+                       {"call_deadline_mono_ns",std::to_string(end)}};
+            const auto timeout = std::chrono::milliseconds(std::max<std::int64_t>(1,(end-v1::NowNs())/ms));
+            const auto reply = runtime.Call("tcu.diagnostic",0x1301,local,timeout);
+            if (reply.at("api_major") != 1 || reply.at("request_id") != request ||
+                reply.at("source") != "CURRENT_TCU" || !reply.at("error").is_string() ||
+                !reply.at("suppressed").is_boolean())
+                throw std::invalid_argument("Local Diagnostic reply identity/type mismatch");
+            if (reply.at("error") != "OK") {
+                const auto error = reply.at("error").get<std::string>();
+                result["error"] = error == "BACKEND_UNAVAILABLE" || error == "NOT_READY" ? "BACKEND_UNAVAILABLE" :
+                    error == "API_DEADLINE_EXCEEDED" ? "RESPONSE_TIMEOUT" :
+                    error == "RESOURCE_EXHAUSTED" ? "RESOURCE_EXHAUSTED" : "DIAGNOSTIC_ERROR";
+                result["detail"] = "Local Diagnostic returned a platform error";
+                return result;
+            }
+            const bool suppressed = reply.at("suppressed").get<bool>();
+            result["suppressed"] = suppressed;
+            if (suppressed) {
+                if (!reply.at("uds_hex").is_null()) throw std::invalid_argument("Suppressed reply contains PDU");
+            } else {
+                const auto pdu = v1::ParseHex(reply.at("uds_hex").get<std::string>());
+                if (pdu.empty() || pdu.size() > 128) throw std::invalid_argument("Invalid local PDU size");
+                result["responses"].push_back({{"bus_id",0},{"responder_id",0},{"response_id",1},
+                    {"uds_hex",v1::UpperHex(pdu)},{"rx_monotonic_ns",std::to_string(v1::NowNs())}});
+            }
+            if (reply.contains("did_lengths")) {
+                const auto& lengths = reply.at("did_lengths");
+                if (!lengths.is_object() || lengths.size() > 8) throw std::invalid_argument("Invalid local DID catalog");
+                for (const auto& entry : lengths.items()) {
+                    const auto did = v1::ParseHex(entry.key());
+                    if (did.size() != 2) throw std::invalid_argument("Invalid local DID key");
+                    Integer(entry.value(),1,32);
+                }
+                result["did_lengths"] = lengths;
+            }
+            return result;
+        } catch (const ipc::rpc::Error& error) {
+            return Result(request,error.code() == ipc::rpc::ErrorCode::Timeout ? "RESPONSE_TIMEOUT" : "BACKEND_UNAVAILABLE",
+                          "Local Diagnostic RPC failed; operation not replayed");
+        } catch (const std::exception&) {
+            return Result(request,"INTEGRITY_ERROR","Invalid local Diagnostic reply");
+        }
+    }
     Json Execute(const Json& input, const v1::Peer& owner) {
         const auto request = Identifier(input.at("request_id"));
         const auto route = input.at("route").get<std::string>();
         if (route == "LOCAL") {
-            // Dedicated local server only. No fake local-over-CAN forwarding.
-            return Result(request, "BACKEND_UNAVAILABLE", "Local Diagnostic service is not connected in this increment");
+            return ExecuteLocal(input);
         }
         if (route != "EXTERNAL") return Result(request, "INVALID_ARGUMENT", "Unknown supplied route");
         auto context = Admit(input, owner);
@@ -338,6 +415,15 @@ struct RemoteDiagV1::Impl : public std::enable_shared_from_this<RemoteDiagV1::Im
             }
             if (begin.at("result").is_object() && begin.at("result").contains("transfer_handle"))
                 SetHandle(*context, begin.at("result"));
+            if (context->closed.load()) {
+                // Cancel may race a queued Begin before MCU admission exists.
+                // Reconcile the returned handle instead of abandoning an
+                // operation that could have been admitted after early cleanup.
+                auto result=ContextResult(*context,"CANCELLED","Cancelled while transport admission was pending");
+                result["cleanup_error"]=Cleanup(*context,true,std::min(context->outerEnd-replyReserve,v1::NowNs()+100*ms));
+                result["terminal"]=true;
+                return CompleteResult(*context,std::move(result));
+            }
             if (begin.at("code") != 0) {
                 auto result = ContextResult(*context, "MCU_ERROR", begin.at("error").get<std::string>());
                 result["mcu_error"] = begin.at("error");

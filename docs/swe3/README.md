@@ -16,3 +16,5 @@ Source layout cập nhật theo user 2026-12-14: ConfigMgr gom dưới sourceCod
 Refinement theo screenshot: public headers trực tiếp `interface/*.hpp`, private headers `service/include/*.hpp`, implementation `service/src/*.cpp`. Include directives được rút gọn theo tên file, không lặp namespace bằng nhiều tầng folder; Make include paths và source/spec links dùng layout này.
 
 - [Diagnostic V1 increment](diagnostic-v1-design.md): implementation allocation, selected policies/timers, native binder adaptation, sequence và explicit gaps. Engineering working design, chưa baseline hoặc whole-spec verification.
+
+- [Diagnostic V2](diagnostic-v2-design.md): local server/SQLite, kernel adapter, Stop cancellation và remaining verification.

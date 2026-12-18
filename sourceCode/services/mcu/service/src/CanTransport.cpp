@@ -25,16 +25,19 @@ CanTransport::CanTransport(unsigned ecu_port, Receive receive) : ecu_port_(ecu_p
 }
 CanTransport::~CanTransport(){stop_=true;changed_.notify_all();if(reader_.joinable())reader_.join();if(socket_>=0)::close(socket_);}
 bool CanTransport::Ready(){std::atomic<bool> no{false};return Frame(1,0,{},MonoNs()+100*ms,no,3).code==0;}
-void CanTransport::Arm(std::vector<CanSource> sources){std::lock_guard<std::mutex> lock(mutex_);sources_.clear();receivers_.clear();flow_.clear();for(auto s:sources)sources_[{s.bus,s.rx}]=s;}
+TransportResult CanTransport::Arm(std::vector<CanSource> sources){std::lock_guard<std::mutex> lock(mutex_);sources_.clear();receivers_.clear();flow_.clear();for(auto s:sources)sources_[{s.bus,s.rx}]=s;return {};}
 void CanTransport::Disarm(){std::lock_guard<std::mutex> lock(mutex_);sources_.clear();receivers_.clear();flow_.clear();changed_.notify_all();}
 TransportResult CanTransport::Frame(std::uint16_t bus,std::uint16_t id,const std::array<std::uint8_t,8>& data,std::uint64_t deadline,const std::atomic<bool>& cancel,unsigned kind){
+  if (cancel || stop_) return {31,0,"transport cancelled before send"};
+  if (deadline && MonoNs() >= deadline) return {21,0,"transmit deadline expired before send"};
   std::uint32_t sequence;
-  {std::lock_guard<std::mutex> lock(mutex_);sequence=next_frame_++;acks_[sequence]=false;}
+  {std::lock_guard<std::mutex> lock(mutex_);sequence=next_frame_++;if(deadline)acks_[sequence]=false;}
   unsigned char message[24]={'T','C','F','1'};message[4]=kind;message[5]=bus;message[6]=id>>8;message[7]=id&255;Set32(message+8,sequence);message[12]=8;std::copy(data.begin(),data.end(),message+16);
   sockaddr_in target{};target.sin_family=AF_INET;target.sin_addr.s_addr=htonl(INADDR_LOOPBACK);target.sin_port=htons(ecu_port_);
   ssize_t sent; { std::lock_guard<std::mutex> tx_lock(tx_mutex_); sent=sendto(socket_,message,sizeof(message),0,reinterpret_cast<sockaddr*>(&target),sizeof(target)); }
   if(sent!=sizeof(message)){std::lock_guard<std::mutex> lock(mutex_);acks_.erase(sequence);return {20,0,"simulated CAN send failed"};}
   if(kind==1)++tx_frames_;
+  if(!deadline)return {0,MonoNs(),"internal FC queued without receipt wait"};
   std::unique_lock<std::mutex> lock(mutex_);
   while(!stop_&&!cancel&&MonoNs()<deadline&&!acks_[sequence])changed_.wait_for(lock,std::chrono::milliseconds(2));
   bool confirmed=acks_[sequence];acks_.erase(sequence);
@@ -48,6 +51,7 @@ bool CanTransport::WaitFc(std::pair<unsigned,unsigned> key,std::uint64_t deadlin
   value=flow_[key];flow_[key].present=false;return true;
 }
 TransportResult CanTransport::Transmit(std::uint16_t bus,std::uint16_t tx,std::uint16_t rx,const Payload& bytes,std::uint64_t deadline,const std::atomic<bool>& cancel){
+  struct Active { std::atomic<unsigned>& n; explicit Active(std::atomic<unsigned>& v):n(v){++n;} ~Active(){--n;} } active(transmitting_);
   if(bytes.empty()||bytes.size()>4095)return {1,0,"invalid ISO-TP PDU length"};
   std::array<std::uint8_t,8> frame{};
   if(bytes.size()<=7){frame[0]=bytes.size();std::copy(bytes.begin(),bytes.end(),frame.begin()+1);return Frame(bus,tx,frame,deadline,cancel);}
@@ -58,6 +62,7 @@ TransportResult CanTransport::Transmit(std::uint16_t bus,std::uint16_t tx,std::u
   if(!WaitFc({bus,rx},std::min(deadline,MonoNs()+1000*ms),cancel,fc))return {cancel?31u:22u,0,"FC wait ended"};
   while(offset<bytes.size()){
     if(fc.status!=0)return {24,0,"FC WAIT/overflow unsupported"};
+    if(fc.stmin>0x7f&&(fc.stmin<0xf1||fc.stmin>0xf9))return {24,0,"reserved FC STmin is unsupported"};
     unsigned stmin=fc.stmin<=0x7f?fc.stmin*1000:((fc.stmin>=0xf1&&fc.stmin<=0xf9)?(fc.stmin-0xf0)*100:0);
     if(MonoNs()+stmin*1000>=deadline)return {21,0,"transmit budget exhausted"};
     if(stmin)std::this_thread::sleep_for(std::chrono::microseconds(stmin));
@@ -80,7 +85,7 @@ void CanTransport::Process(std::uint16_t bus,std::uint16_t id,const std::array<s
     const unsigned length=((frame[0]&15)<<8)|frame[1];
     if(length<=7||length>4095){receivers_.erase(key);publish({},25);return;}
     receivers_[key]={Payload(frame.begin()+2,frame.end()),length,1,0,MonoNs()+1000*ms,MonoNs()+5000*ms};
-    lock.unlock();std::atomic<bool> no{false};Frame(bus,current.tx,{0x30,8,5,0,0,0,0,0},MonoNs(),no);return;
+    lock.unlock();std::atomic<bool> no{false};Frame(bus,current.tx,{0x30,8,5,0,0,0,0,0},0,no);return;
   }
   if(kind==2){
     auto found=receivers_.find(key);if(found==receivers_.end()){++unknown_;return;}
@@ -88,7 +93,7 @@ void CanTransport::Process(std::uint16_t bus,std::uint16_t id,const std::array<s
     if((frame[0]&15)!=rx.next){receivers_.erase(found);publish({},23);return;}
     const auto count=std::min<std::size_t>(7,rx.total-rx.bytes.size());rx.bytes.insert(rx.bytes.end(),frame.begin()+1,frame.begin()+1+count);rx.next=(rx.next+1)&15;rx.due=std::min(rx.absolute,MonoNs()+1000*ms);++rx.block;
     if(rx.bytes.size()==rx.total){Payload value=std::move(rx.bytes);receivers_.erase(found);publish(std::move(value),0);return;}
-    if(rx.block==8){rx.block=0;lock.unlock();std::atomic<bool> no{false};Frame(bus,current.tx,{0x30,8,5,0,0,0,0,0},MonoNs(),no);}
+    if(rx.block==8){rx.block=0;lock.unlock();std::atomic<bool> no{false};Frame(bus,current.tx,{0x30,8,5,0,0,0,0,0},0,no);}
     return;
   }
   publish({},34);

@@ -453,3 +453,7 @@ Kết quả peer review trước: đã sửa wording single-route để giữ AD
 User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification](../verification/diagnostic-v1-verification.md) là current evidence và [run guide](../../sourceCode/diagnostic-v1.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
 
 Coverage chỉ áp SIMCAN-USERSPACE-V1 và selected operations; không tự Verified toàn SWE.1 hoặc user-accept các DP. Kernel MCU-SIM-1 backend và local Diagnostic vẫn chưa implement; expiry/soak/quota/replay còn PARTIAL theo verification. Yêu cầu gốc và ID được giữ nguyên.
+
+## Implementation supplement — V2
+
+User yêu cầu hoàn thiện tiếp V1. [V2 design](../swe3/diagnostic-v2-design.md), [allocation/evidence map](../verification/diagnostic-v2-trace.md) và [current verification](../verification/diagnostic-v2-verification.md) giữ trạng thái mới. Local Diagnostic và kernel backend đã có implementation; runtime kernel acceptance vẫn phụ thuộc host có AF_CAN. Checkpoint/V1 NOT_IMPLEMENTED/NOT_RUN cũ là lịch sử theo version, không sửa requirement IDs hoặc tự đổi accepted baseline.

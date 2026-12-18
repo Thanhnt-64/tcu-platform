@@ -454,3 +454,7 @@ Các campaign cần có: DID/DTC vectors; multi-DID mixed/duplicate; atomic2C ap
 | SYS-LD-008 | SWE-DIAG-023..026 | SWE-DATA-015..020 |
 
 Các finding đã làm rõ: allocated dynamic DID chưa define có ngoại lệ NRC31 riêng; RAM definitions tồn tại qua nhiều request, chỉ clear/restart làm mất; persistent-store failure là platform readiness failure, không phải serviceNRC giả.
+
+## Implementation supplement — V2
+
+User yêu cầu hoàn thiện tiếp V1. [V2 design](../swe3/diagnostic-v2-design.md), [allocation/evidence map](../verification/diagnostic-v2-trace.md) và [current verification](../verification/diagnostic-v2-verification.md) giữ trạng thái mới. Local Diagnostic và kernel backend đã có implementation; runtime kernel acceptance vẫn phụ thuộc host có AF_CAN. Checkpoint/V1 NOT_IMPLEMENTED/NOT_RUN cũ là lịch sử theo version, không sửa requirement IDs hoặc tự đổi accepted baseline.

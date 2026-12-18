@@ -26,3 +26,5 @@
 - Trước diagnostic design/code đọc docs/proposals/diagnostic/open-points.md; giải quyết hoặc scope-out rõ các DP liên quan, không dùng unaccepted default làm requirement.
 
 - Diagnostic V1 user authorization tiếp sau ADA draft: implement MCU/RemoteDiag/ADA thông luồng, ba coder và một independent tester, root điều phối; user yêu cầu push sau hoàn tất. Giới hạn sáu-file/declaration-only của các increment cũ không áp cho V1 này. Đọc docs/project/diagnostic-v1-progress.md và docs/swe3/diagnostic-v1-design.md trước resume; luôn checkpoint khi có finding/test mới. V1 userspace SIMCAN không thay kernel MCU-SIM-1 baseline, giữ implementation/test gaps rõ. Một commit mới mỗi push; không rewrite history đã publish.
+
+- Diagnostic V2: user yêu cầu hoàn thiện tiếp sau V1f22c1ca; cho implement kernel MCU backend, local Diagnostic service riêng và kiểm chứng phần còn thiếu. Đọc docs/project/diagnostic-v2-progress.md để resume; giữ onebusinessservice/process, V1publishedhistory khôngrewrite. Root điều phối3coder/test roles theo authorizationdiagnostic đã có, state/testevidence persist khi quota ngắt.

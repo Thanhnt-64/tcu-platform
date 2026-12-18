@@ -1,5 +1,7 @@
 # Source code layout
 
+Current work: [Diagnostic V2](diagnostic-v2.md); [checkpoint](../docs/project/diagnostic-v2-progress.md) và [verification](../docs/verification/diagnostic-v2-verification.md) là current scope/evidence.
+
 Hiện tại: [Diagnostic V1 — build/run/source map](diagnostic-v1.md), [thiết kế](../docs/swe3/diagnostic-v1-design.md), [verification](../docs/verification/diagnostic-v1-verification.md). ADA/RemoteDiag/MCU là process riêng; các draft typed cũ vẫn giữ để regression.
 
 User chọn cấu trúc này ngày 2026-12-14:

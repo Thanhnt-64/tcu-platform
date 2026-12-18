@@ -15,21 +15,39 @@ namespace tcu::mcu::service {
 using Payload = std::vector<std::uint8_t>;
 struct CanSource { std::uint16_t bus; std::uint16_t responder; std::uint16_t tx; std::uint16_t rx; std::uint64_t generation = 0; };
 struct TransportResult { unsigned code = 0; std::uint64_t completed_ns = 0; std::string detail; };
-class CanTransport {
+class ICanTransport {
+ public:
+  using Receive = std::function<void(CanSource, Payload, unsigned, std::uint64_t)>;
+  virtual ~ICanTransport() = default;
+  virtual bool Ready() = 0;
+  virtual std::string CapabilityDetail() const = 0;
+  virtual TransportResult Arm(std::vector<CanSource>) = 0;
+  virtual void Disarm() = 0;
+  virtual TransportResult Transmit(std::uint16_t, std::uint16_t, std::uint16_t,
+                                   const Payload&, std::uint64_t, const std::atomic<bool>&) = 0;
+  virtual bool Quiescent() const = 0;
+  virtual std::uint64_t LastActivityNs() const = 0;
+  virtual std::uint64_t TxFrames() const = 0;
+  virtual std::uint64_t RxFrames() const = 0;
+  virtual std::uint64_t UnknownFrames() const = 0;
+};
+class CanTransport final : public ICanTransport {
  public:
   using Receive = std::function<void(CanSource, Payload, unsigned, std::uint64_t)>;
   CanTransport(unsigned ecu_port, Receive receive);
-  ~CanTransport();
-  bool Ready();
-  void Arm(std::vector<CanSource> sources);
-  void Disarm();
+  ~CanTransport() override;
+  bool Ready() override;
+  std::string CapabilityDetail() const override { return "Userspace simulated CAN frame bus"; }
+  bool Quiescent() const override { return transmitting_.load() == 0; }
+  TransportResult Arm(std::vector<CanSource> sources) override;
+  void Disarm() override;
   TransportResult Transmit(std::uint16_t bus, std::uint16_t tx, std::uint16_t rx,
                            const Payload&, std::uint64_t deadline_ns,
-                           const std::atomic<bool>& cancel);
-  std::uint64_t LastActivityNs() const { return last_activity_.load(); }
-  std::uint64_t TxFrames() const { return tx_frames_.load(); }
-  std::uint64_t RxFrames() const { return rx_frames_.load(); }
-  std::uint64_t UnknownFrames() const { return unknown_.load(); }
+                           const std::atomic<bool>& cancel) override;
+  std::uint64_t LastActivityNs() const override { return last_activity_.load(); }
+  std::uint64_t TxFrames() const override { return tx_frames_.load(); }
+  std::uint64_t RxFrames() const override { return rx_frames_.load(); }
+  std::uint64_t UnknownFrames() const override { return unknown_.load(); }
  private:
   struct Rx { Payload bytes; std::size_t total=0; unsigned next=1, block=0; std::uint64_t due=0, absolute=0; };
   struct Fc { bool present=false; unsigned status=0,bs=0,stmin=0; };
@@ -43,6 +61,7 @@ class CanTransport {
   unsigned ecu_port_;
   Receive receive_;
   std::atomic<bool> stop_{false};
+  std::atomic<unsigned> transmitting_{0};
   std::atomic<std::uint64_t> last_activity_{0},tx_frames_{0},rx_frames_{0},unknown_{0};
   std::thread reader_;
   std::mutex mutex_,tx_mutex_;

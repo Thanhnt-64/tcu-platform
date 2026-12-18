@@ -2,6 +2,14 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-18 — Diagnostic V2 hoàn thiện code và remaining verification
+
+User yêu cầu V2 sau khi làm rõ V1 chưa đầy đủ spec, và nhắc tiếp tục khi quota ngắt. Root giữ [durable checkpoint](diagnostic-v2-progress.md), một local WIP20c77b5 trên publishedf22c1ca; không rewrite V1. Ba role MCU/localDiagnostic/independenttester được resume sau quota/session interruptions, source ownership ghi trong checkpoint.
+
+MCU thêm real kernel backend, atomic arm/bounded cancellation/quarantine, local echo confirmation, fault/PNepoch propagation; giữ SIMCAN và sửa reservedFC STmin phải lỗi24 thay vì0us. Diagnostic là process riêng với selected22/19/2C, SQLite durable DTC, volatile dynamicDID, CAS/immutablecaptures/quality, bounded corrupt-store recovery. ADA/Remote nối local không CAN; Stop cancels active request trước firstreply, reconcile admission race, giữ typed platform errors tách raw NRC/suppression.
+
+Build V2 pass, root local chain goldens/suppression pass, Diagnostic unit5groups dưới ASAN/UBSAN pass; MCU focused/injected normal+sanitizers vàactualUDP FCguard pass theo moduleevidence. Independenttargeted7pass, fast17pass; Finalactual421swall-clocklong PASS sau retention-anchor fix và validunique-IDfixture; fullfast17PASS, V1regressionnoFAIL. Không compile cùng reference-load suite. Tester tìm global samePN acquisition anchorreset; đã bỏglobalreset vàkhôngđểduplicate/expiredReleaseđờiretention. Giữ exploratorylong3 vàrootfindinghistory, finalfast4/long5 chứngminhsamePNtraffic/20sreplay/140sexpiredRelease đúng300s/420seviction. Report/hash/checkpoint lưu Git. Kernel host code/runner có nhưng Cloud AF_CANerrno97/vcanmissing: actualkernelwireBLOCKED, không gọi fakes hay userspace frames là kernelpass.
+
 ## 2026-12-17–18 — Diagnostic V1, independent tests và durable checkpoint
 
 User yêu cầu implement MCU/RemoteDiag/ADA thông luồng, ba coder + một tester, root điều phối và push khi xong; sau đó yêu cầu lưu process để credit reset có thể tiếp tục. Source/state/test commands và next steps được checkpoint trong [diagnostic-v1-progress.md](diagnostic-v1-progress.md), local WIP6cbb98f trước khi gộp phần unpublished. Quy tắc một commit mới mỗi push giữ nguyên; không merge master hoặc sửa commit đã chia sẻ. TASK-035 theo dõi V1, TASK-036/037 giữ kernel/local Diagnostic gaps.

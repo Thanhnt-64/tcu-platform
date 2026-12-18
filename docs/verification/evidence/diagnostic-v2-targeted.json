@@ -1,0 +1,123 @@
+{
+  "profile": "DIAGNOSTIC-V2 + SIMCAN-USERSPACE-V1",
+  "started_mono_ns": "21297366269697",
+  "updated_mono_ns": "21298844741164",
+  "long_enabled": false,
+  "results": [
+    {
+      "id": "DV2-LOCAL-22",
+      "status": "PASS",
+      "detail": "static/mixed/duplicate/unknown/undefined-DID golden bytes; real ADA->Remote->Diagnostic path and zero CAN/PN",
+      "elapsed_ms": 206.646
+    },
+    {
+      "id": "DV2-DYNAMIC",
+      "status": "PASS",
+      "detail": "define/append/rollback/namespace/clear, 8ranges/32bytes and128response bound; ADA validates dynamic bytes",
+      "elapsed_ms": 290.695
+    },
+    {
+      "id": "DV2-SUPPRESS",
+      "status": "PASS",
+      "detail": "SPRMIB operation+no positive PDU, functional NRC suppression, NRC13 retained, trusted role boundary",
+      "elapsed_ms": 164.192
+    },
+    {
+      "id": "DV2-QUALITY",
+      "status": "PASS",
+      "detail": "live CAS/quality, immutable captures, format/undefined-DID precedence before provider readiness",
+      "elapsed_ms": 227.2
+    },
+    {
+      "id": "DV2-DTC",
+      "status": "PASS",
+      "detail": "DTC golden masks/snapshot IDs; CAS/immutable capture/commit rollback; restart persists dataset, clears dynamic RAM",
+      "elapsed_ms": 286.04
+    },
+    {
+      "id": "DV2-CORRUPT",
+      "status": "PASS",
+      "detail": "corrupt existing bytes preserved/typed unavailable, malformed NRC precedence, explicit confirmed recovery",
+      "elapsed_ms": 113.745
+    },
+    {
+      "id": "DV2-REPLAY",
+      "status": "PASS",
+      "detail": "raw independent native codec/HMAC: first mutation once, exact wire replay and payload tamper denied",
+      "elapsed_ms": 96.493
+    },
+    {
+      "id": "DV2-RETENTION",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-COUNT",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-BYTES",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-DESCRIPTORS",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-NET-CAPACITY",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-GUARD",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-DISCONNECT",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-ADA-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-TX-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-LONG",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "protocol1:errno97:Address family not supported by protocol; protocol6:errno97:Address family not supported by protocol",
+      "elapsed_ms": 0
+    }
+  ],
+  "credentials": "ephemeral environment only; no keys/tokens included"
+}

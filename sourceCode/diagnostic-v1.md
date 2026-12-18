@@ -1,5 +1,8 @@
 # Diagnostic V1 — chạy và đọc code
 
+> Hồ sơ tại mốc V1 f22c1ca. [V2](diagnostic-v2.md) đã bổ sung implementation local Diagnostic/kernel backend; các câu chưa-implement bên dưới mô tả V1, current status xem V2 verification.
+
+
 V1 chạy chuỗi CLI → ADA → RemoteDiag → MCU → ECU simulator. ADA, RemoteDiag và MCU là ba process độc lập; binderSocket Driver là broker riêng, simulator cũng là process riêng. ConfigMgr và local Diagnostic chưa nằm trong increment này.
 
 Đây là **SIMCAN-USERSPACE-V1**, môi trường học và kiểm thử. MCU xử lý các CAN frame SF/FF/CF/FC và ISO-TP trong userspace, simulator trao đổi frame qua UDP loopback. Kernel SocketCAN/CAN_ISOTP backend **chưa implement**; Cloud hiện cũng không hỗ trợ AF_CAN. Không dùng kết quả này để kết luận MCU-SIM-1 kernel profile đã đạt hoặc tuyên bố ISO conformance.

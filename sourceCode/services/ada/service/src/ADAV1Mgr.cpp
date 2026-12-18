@@ -44,6 +44,28 @@ Json Result(const std::string& id, const std::string& error, const std::string& 
     return {{"api_major",1},{"request_id",id},{"error",error},{"detail",detail},
             {"responses",Json::array()},{"partial_data",Json::array()}};
 }
+std::map<std::uint16_t,std::size_t> LocalDidLengths(const Json& metadata) {
+    std::map<std::uint16_t,std::size_t> lengths{{0xf190,17},{0xf189,8},{0x0100,2},{0x0101,4}};
+    if (!metadata.is_object() || metadata.size() > 8)
+        throw Failure("INVALID_RESPONSE","Invalid local DID catalog metadata");
+    for (const auto& item : metadata.items()) {
+        const auto key = rpc::ParseHex(item.key());
+        if (key.size() != 2 || !item.value().is_number_integer())
+            throw Failure("INVALID_RESPONSE","Invalid local DID length entry");
+        const auto did = static_cast<std::uint16_t>((key[0] << 8) | key[1]);
+        const auto size = item.value().get<std::int64_t>();
+        const auto known = lengths.find(did);
+        if (known != lengths.end()) {
+            if (size != static_cast<std::int64_t>(known->second))
+                throw Failure("INVALID_RESPONSE","Local static DID length differs from configured catalog");
+        } else {
+            if (did < 0xf300 || did > 0xf303 || size < 1 || size > 32)
+                throw Failure("INVALID_RESPONSE","Local dynamic DID metadata outside selected profile");
+            lengths.emplace(did,static_cast<std::size_t>(size));
+        }
+    }
+    return lengths;
+}
 std::string Source(unsigned bus, unsigned responder) {
     if (bus == 1 && responder == 1) return "ECU_A";
     if (bus == 1 && responder == 2) return "ECU_B";
@@ -81,7 +103,7 @@ Plan Resolve(const Json& request) {
         plan.branches.push_back(value);
     };
     auto source = [&](unsigned bus, unsigned id) { plan.sources.push_back({{"bus_id",bus},{"responder_id",id}}); };
-    if (target == "CURRENT_TCU" && !plan.functional) plan.local = true;
+    if (target == "CURRENT_TCU") plan.local = true;
     else if (target == "ECU_A" && !plan.functional) { branch(1,1,0); source(1,1); }
     else if (target == "ECU_B" && !plan.functional) { branch(1,2,0); source(1,2); }
     else if (target == "ECU_C" && !plan.functional) { branch(2,257,0); source(2,257); }
@@ -92,7 +114,11 @@ Plan Resolve(const Json& request) {
     switch (sid) {
     case 0x22: {
         if (plan.uds.size() < 3 || plan.uds.size() % 2 == 0) throw Failure("INVALID_REQUEST", "RDBI requires complete two-byte DIDs");
-        if (plan.uds.size() != 3) throw Failure("UNSUPPORTED_OPERATION", "V1 operation policy supports one DID per request");
+        if (plan.local) {
+            if (plan.uds.size() > 9) throw Failure("INVALID_REQUEST","Local RDBI supports at most four DID occurrences");
+            break;
+        }
+        if (plan.uds.size() != 3) throw Failure("UNSUPPORTED_OPERATION", "External operation policy supports one DID per request");
         const auto did = static_cast<unsigned>((plan.uds[1] << 8) | plan.uds[2]);
         if (plan.functional && did != 0xf190) throw Failure("UNSUPPORTED_OPERATION", "No functional policy for selected DID");
         plan.first_positive = plan.functional;
@@ -102,8 +128,9 @@ Plan Resolve(const Json& request) {
     }
     case 0x19:
         if (plan.uds.size() < 2) throw Failure("INVALID_REQUEST", "ReadDTCInformation subfunction missing");
-        if (plan.uds[1] < 1 || plan.uds[1] > 3) throw Failure("UNSUPPORTED_OPERATION", "No selected DTC subfunction policy");
-        if (plan.uds.size() != (plan.uds[1] == 3 ? 2U : 3U)) throw Failure("INVALID_REQUEST", "Invalid DTC request length");
+        if ((plan.uds[1] & (plan.local ? 0x7f : 0xff)) < 1 || (plan.uds[1] & (plan.local ? 0x7f : 0xff)) > 3)
+            throw Failure("UNSUPPORTED_OPERATION", "No selected DTC subfunction policy");
+        if (plan.uds.size() != ((plan.uds[1] & 0x7f) == 3 ? 2U : 3U)) throw Failure("INVALID_REQUEST", "Invalid DTC request length");
         break;
     case 0x10:
         if (plan.functional || plan.uds.size() != 2 || (plan.uds[1] != 1 && plan.uds[1] != 3))
@@ -118,7 +145,8 @@ Plan Resolve(const Json& request) {
             throw Failure("UNSUPPORTED_OPERATION", "Only physical unsuppressed TesterPresent request is selected");
         break;
     case 0x2c:
-        if (plan.functional || plan.uds.size() < 2 || plan.uds[1] < 1 || plan.uds[1] > 3)
+        if ((!plan.local && plan.functional) || plan.uds.size() < 2 ||
+            (plan.uds[1] & (plan.local ? 0x7f : 0xff)) < 1 || (plan.uds[1] & (plan.local ? 0x7f : 0xff)) > 3)
             throw Failure("UNSUPPORTED_OPERATION", "Dynamic DID operation profile is unsupported");
         break;
     default:
@@ -135,6 +163,7 @@ struct ADAV1Mgr::Impl {
     std::condition_variable changed;
     std::deque<std::uint64_t> queue;
     std::set<std::string> request_keys;
+    std::string active_remote_request; // mutex: cancellation before first RPC reply
     std::uint64_t next_ticket = 0;
     bool active = false;
     std::atomic<bool> stopping{false};
@@ -269,12 +298,19 @@ struct ADAV1Mgr::Impl {
                  bool preparation=false) {
         const auto work_end=outer-cleanupReserve;
         CheckTime(work_end);
+        struct ActiveRemote {
+            Impl& self;
+            explicit ActiveRemote(Impl& value, const std::string& request) : self(value) {
+                std::lock_guard<std::mutex> lock(self.mutex);self.active_remote_request=request;
+            }
+            ~ActiveRemote(){std::lock_guard<std::mutex> lock(self.mutex);self.active_remote_request.clear();}
+        } activeRemote(*this,remote_request);
         Json output=Result(remote_request,"RESPONSE_TIMEOUT","No complete ECU response in configured window");
         Json request{{"api_major",1},{"operation","Execute"},{"request_id",remote_request},
                      {"route",plan.local?"LOCAL":"EXTERNAL"},{"addressing",plan.functional?"FUNCTIONAL":"PHYSICAL"},
                      {"uds_hex",rpc::UpperHex(uds)},{"caller_deadline_mono_ns",std::to_string(work_end)},
                      {"receive_deadline_mono_ns",std::to_string(work_end)},{"receive_window_ms",window_ms},
-                     {"timer_start","CONFIRMED_TX"},{"tx_budget_ms",1000},
+                     {"timer_start",plan.local?"LOCAL_DISPATCH":"CONFIRMED_TX"},{"tx_budget_ms",1000},
                      {"lifetime_ms",static_cast<int>(std::min<std::int64_t>(15000,std::max<std::int64_t>(1,(work_end-rpc::NowNs())/nsPerMs)))},
                      {"max_result_bytes",maxResultBytes},{"max_pdus",maxPdus}};
         if(!plan.local) {
@@ -316,18 +352,35 @@ struct ADAV1Mgr::Impl {
                 resources.context=reply.at("context_id").get<std::string>();
                 resources.context_request=remote_request;
             }
+            if(stopping) {
+                output["error"]="CANCELLED";output["detail"]="ADA stop interrupted diagnostic receive";
+                return output;
+            }
             if(first && reply.contains("receive_deadline_mono_ns"))
                 receive_end=std::min(work_end,Decimal(reply.at("receive_deadline_mono_ns")));
             first=false;
             bool pending=false;
             bool physical_final=false;
+            if (plan.local && reply.value("error",std::string{}) == "OK" && reply.value("suppressed",false)) {
+                const bool maySuppress = plan.functional ||
+                    ((uds[0]==0x19 || uds[0]==0x2c) && uds.size()>=2 && (uds[1]&0x80));
+                if (!maySuppress || !reply.value("responses",Json::array()).empty()) {
+                    output["error"]="INVALID_RESPONSE";output["detail"]="Suppressed local result contains response PDU";
+                } else {
+                    output["error"]="OK";output["detail"]="Local operation completed with UDS response suppressed";
+                    output["suppressed"]=true;
+                }
+                return output;
+            }
+            const auto lengths = plan.local ? LocalDidLengths(reply.value("did_lengths",Json::object())) :
+                std::map<std::uint16_t,std::size_t>{{0xf190,17},{0xf1a0,4092},{0xf1a1,17},{0xf1a2,4092},{0xf200,4092}};
             for(const auto& raw:reply.value("responses",Json::array())) {
                 if(!raw.is_object() || !raw.contains("uds_hex") || !raw.at("uds_hex").is_string() || raw.at("uds_hex").get_ref<const std::string&>().size()>8190) {
                     output["error"]="INVALID_RESPONSE";output["detail"]="Missing or oversized raw ECU response";return output;
                 }
                 const auto bus=raw.value("bus_id",0U), source=raw.value("responder_id",0U);
                 const auto name=Source(bus,source);
-                const bool selected=plan.local || std::any_of(plan.sources.begin(),plan.sources.end(),[&](const Json& item){return item.at("bus_id")==bus && item.at("responder_id")==source;});
+                const bool selected=plan.local ? (bus==0 && source==0) : std::any_of(plan.sources.begin(),plan.sources.end(),[&](const Json& item){return item.at("bus_id")==bus && item.at("responder_id")==source;});
                 ipc::Bytes bytes;
                 try { bytes=rpc::ParseHex(raw.at("uds_hex").get<std::string>()); }
                 catch(const std::exception&) { output["error"]="INVALID_RESPONSE";output["detail"]="Invalid raw ECU response bytes";return output; }
@@ -335,7 +388,7 @@ struct ADAV1Mgr::Impl {
                     output["error"]="RESOURCE_EXHAUSTED";output["detail"]="Final response collection exceeds configured capacity";return output;
                 }
                 byte_count+=bytes.size();
-                auto validation=tcu::ada::v1::ValidateResponse(uds,bytes,{{0xf190,17},{0xf1a0,4092},{0xf1a1,17},{0xf1a2,4092},{0xf200,4092}});
+                auto validation=tcu::ada::v1::ValidateResponse(uds,bytes,lengths);
                 if(!selected || (!plan.local && name=="UNKNOWN"))validation={tcu::ada::v1::ResponseKind::Invalid,"Response ECU/source is outside the resolved plan"};
                 std::string kind="INVALID";
                 switch(validation.kind) {
@@ -358,7 +411,7 @@ struct ADAV1Mgr::Impl {
                 }
                 completed.emplace(bus,source);
                 negative=negative || validation.kind==tcu::ada::v1::ResponseKind::Negative;
-                if(!plan.functional)physical_final=true;
+                if(!plan.functional || plan.local)physical_final=true;
                 if(plan.functional && plan.first_positive && validation.kind==tcu::ada::v1::ResponseKind::Positive) {
                     output["error"]="OK";output["detail"]="First valid positive functional response";
                     return output;
@@ -468,10 +521,20 @@ struct ADAV1Mgr::Impl {
 ADAV1Mgr::ADAV1Mgr(rpc::Runtime& runtime) : impl_(std::make_unique<Impl>(runtime)) {}
 ADAV1Mgr::~ADAV1Mgr(){Stop();}
 void ADAV1Mgr::Stop(){
-    impl_->stopping=true;
+    if(impl_->stopping.exchange(true))return;
+    const auto stopEnd=std::chrono::steady_clock::now()+std::chrono::seconds(5);
     impl_->changed.notify_all();
+    std::string request;
+    {std::lock_guard<std::mutex> lock(impl_->mutex);request=impl_->active_remote_request;}
+    if(!request.empty()) {
+        try {
+            Json cancel{{"api_major",1},{"operation","Cancel"},{"request_id",request},
+                        {"caller_deadline_mono_ns",std::to_string(rpc::NowNs()+120*nsPerMs)}};
+            (void)impl_->runtime.Call("tcu.remotediag",remoteService,cancel,std::chrono::milliseconds(120));
+        }catch(const std::exception&) { /* endpoint drain is the final fallback */ }
+    }
     std::unique_lock<std::mutex> lock(impl_->mutex);
-    impl_->changed.wait_for(lock,std::chrono::seconds(16),[&]{return !impl_->active;});
+    impl_->changed.wait_until(lock,stopEnd,[&]{return !impl_->active;});
 }
 Json ADAV1Mgr::Invoke(const Json& request) {
     const auto peer=rpc::CurrentCaller();

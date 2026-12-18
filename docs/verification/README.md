@@ -9,3 +9,5 @@ Log phải loại credential. Không đánh dấu test Pass nếu mới chuẩn 
 Validation với user khác verification của developer; ghi reviewer và mức độc lập thực tế.
 
 - [Diagnostic V1 independent evidence](diagnostic-v1-verification.md): separate MCU/RemoteDiag/ADA processes, userspace CAN/ISO-TP simulation, partial/bounds/fault cases; kernel/local Diagnostic và5PARTIAL limitations giữ rõ. Source hashes/reports được lưu trong evidence/.
+
+- [Diagnostic V2](diagnostic-v2-verification.md) và [trace](diagnostic-v2-trace.md): local server, raw auth replay, remaining quotas/expiry/control/shutdown; kernel host runtime giữ BLOCKED riêng.

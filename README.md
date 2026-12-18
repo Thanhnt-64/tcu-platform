@@ -6,6 +6,8 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
+Đang hoàn thiện [Diagnostic V2](sourceCode/diagnostic-v2.md): local server riêng, kernel backend và các kiểm chứng còn thiếu. [Checkpoint](docs/project/diagnostic-v2-progress.md) giữ tiến độ nếu phiên bị ngắt.
+
 Code ở [sourceCode](sourceCode/README.md), mỗi service có `service/` và `interface/`. [Diagnostic V1](sourceCode/diagnostic-v1.md) triển khai chuỗi CLI → ADA → RemoteDiag → MCU → external ECU simulator, sử dụng binderSocket thật và profile userspace SIMCAN. Kernel CAN backend và local Diagnostic chưa triển khai; kết quả/giới hạn ở [verification](docs/verification/diagnostic-v1-verification.md). [ConfigMgr](sourceCode/services/configuration/README.md) vẫn là declaration skeleton.
 
 Sau khi clone repo, chạy `git submodule update --init --recursive` để lấy đúng IPC commit mà repo TCU pin. Lệnh này không tự nâng dependency lên HEAD mới của `dev`. Format/template triển khai chung sẽ được chuẩn hóa khi thực hiện service đầu tiên; business/detail design vẫn theo từng service.

@@ -19,11 +19,11 @@ import time
 import uuid
 
 
-def main():
+def main(*, with_local=False, default_target='ECU_A'):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-dir', type=Path, default=Path('build/v1'))
-    parser.add_argument('--uds', default='22F190')
-    parser.add_argument('--target', default='ECU_A')
+    parser.add_argument('--uds', action='append', help='Repeat to execute requests in one service lifetime')
+    parser.add_argument('--target', default=default_target)
     parser.add_argument('--functional', action='store_true')
     parser.add_argument('--deadline-ms', type=int, default=14000)
     args = parser.parse_args()
@@ -33,13 +33,18 @@ def main():
     base = args.build_dir.resolve()
     executables = [base/'binder/driver', base/'mcu-service', base/'remotediag-service',
                    base/'ada-service', base/'v1-client']
+    if with_local:
+        executables.append(base/'diagnostic-service')
     if any(not file.is_file() for file in executables):
         parser.error('missing binaries; run make build-diagnostic-v1 first')
     roles = {'tester': 'TESTER', 'ada': 'NETWORK_MANAGER', 'remote': 'DIAG_BRIDGE', 'mcu': 'SERVICE'}
+    if with_local:
+        roles['diag'] = 'SERVICE'
     registry = {actor: {'role': role, 'instance': str(uuid.uuid4()), 'key': secrets.token_hex(32)}
                 for actor, role in roles.items()}
     trusted = {'tester': ['tester'], 'ada': ['ada', 'tester'],
                'remote': ['remote', 'ada'], 'mcu': ['mcu', 'ada', 'remote']}
+    trusted['diag'] = ['diag', 'remote']
     runs = base/'runs'
     runs.mkdir(parents=True, exist_ok=True)
     artifacts = Path(tempfile.mkdtemp(prefix='demo-', dir=runs))
@@ -96,19 +101,24 @@ def main():
         start([executables[1], port], 'READY tcu.mcu ', 'mcu',
               {'TCU_MCU_TRANSPORT': 'simcan', 'TCU_SIMCAN_PORT': sim})
         start([executables[2], port], 'READY tcu.remotediag ', 'remote')
+        if with_local:
+            start([executables[5], port], 'READY tcu.diagnostic ', 'diag',
+                  {'TCU_DIAG_STATE_DIR': str(artifacts/'diagnostic-state')})
         start([executables[3], port], 'READY tcu.ada ', 'ada')
-        request = {'api_major': 1, 'operation': 'Execute', 'request_id': str(uuid.uuid4()),
-                   'addressing': 'FUNCTIONAL' if args.functional else 'PHYSICAL',
-                   'target': args.target, 'uds_hex': args.uds,
-                   'call_deadline_mono_ns': str(time.monotonic_ns()+args.deadline_ms*1_000_000)}
-        reply = subprocess.run([str(executables[4]), port, 'tcu.ada', '0x1101'],
-                               input=json.dumps(request), text=True, capture_output=True,
-                               env=environment('tester'), cwd=artifacts, timeout=20)
-        if reply.returncode:
-            raise RuntimeError(f'client transport failed: {reply.stderr.strip()}')
-        result = json.loads(reply.stdout)
-        print(json.dumps(result, indent=2))
-        return 0 if result.get('error') == 'OK' else 2
+        results = []
+        for uds in args.uds or ['22F190']:
+            request = {'api_major': 1, 'operation': 'Execute', 'request_id': str(uuid.uuid4()),
+                       'addressing': 'FUNCTIONAL' if args.functional else 'PHYSICAL',
+                       'target': args.target, 'uds_hex': uds,
+                       'call_deadline_mono_ns': str(time.monotonic_ns()+args.deadline_ms*1_000_000)}
+            reply = subprocess.run([str(executables[4]), port, 'tcu.ada', '0x1101'],
+                                   input=json.dumps(request), text=True, capture_output=True,
+                                   env=environment('tester'), cwd=artifacts, timeout=20)
+            if reply.returncode:
+                raise RuntimeError(f'client transport failed: {reply.stderr.strip()}')
+            results.append(json.loads(reply.stdout))
+        print(json.dumps(results[0] if len(results)==1 else results, indent=2))
+        return 0 if all(result.get('error') == 'OK' for result in results) else 2
     finally:
         for proc in reversed(processes):
             if proc.poll() is None:
