@@ -447,3 +447,9 @@ Mọi scenario NOT RUN. Component verification có thể dùng fixture API endpo
 [DP register](../proposals/diagnostic/open-points.md) giữ functional preparation/completion từng operation, ADA request/session scheduling, pending continuation/timer ownership và late-wire limits. MCU API chunk format/credits đã cụ thể, nhưng chưa đóng hết ADA–Remote policy. DP-015 multiclient còn user-deferred, chưa chọn thread model. SRS này không phục hồi old durable cloud-job ownership. File này bổ sung standalone artifact còn thiếu; runtime/profile feasibility chưa đo và global diagnostic reconciliation vẫn riêng.
 
 Kết quả peer review trước: đã sửa wording single-route để giữ ADA-resolved mixed local/external functional branches trong scope. Chưa thấy mandatory contract mismatch khác với MCU ICD ở phạm vi đó; chưa chạy software tests.
+
+## Implementation checkpoint — Diagnostic V1 2026-12-18
+
+User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification](../verification/diagnostic-v1-verification.md) là current evidence và [run guide](../../sourceCode/diagnostic-v1.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
+
+Coverage chỉ áp SIMCAN-USERSPACE-V1 và selected operations; không tự Verified toàn SWE.1 hoặc user-accept các DP. Kernel MCU-SIM-1 backend và local Diagnostic vẫn chưa implement; expiry/soak/quota/replay còn PARTIAL theo verification. Yêu cầu gốc và ID được giữ nguyên.

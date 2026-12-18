@@ -493,3 +493,9 @@ Reference workload thường:3 ECU peers A/B CAN_1 vàC CAN_2; một main physic
 [SYS-MCU addendum](../sys2/mcu-communication-addendum.md) cấp system parents. [ICD](mcu-interface-contract.md), SWE-MNET-001..024 và SWE-MTR-001..020 triển khai chi tiết SRS, không là các lựa chọn cạnh tranh. DP-008/012/014 đã specified ở mức MCU-SIM-1 engineering draft. DP-009 chỉ đóng MCU API bounds ở đây; ADA/Remote timer policy còn riêng. Multiindependentcaller DP-015 vẫn deferred.
 
 Draft đầy đủ nghĩa là business/API/error/limit/scenario choices đã viết và peer review. Chưa chứng minh kernel feasibility, physical conformance, implementation tests, whole SYS.3 baseline hoặc user approval từng default. SWE.2 có thể phân bổ modules/IDL/binding/threads/storage cho MCU slice; phải chạy capability gates trước khi accept code theo profile.
+
+## Implementation checkpoint — Diagnostic V1 2026-12-18
+
+User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification](../verification/diagnostic-v1-verification.md) là current evidence và [run guide](../../sourceCode/diagnostic-v1.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
+
+Coverage chỉ áp SIMCAN-USERSPACE-V1 và selected operations; không tự Verified toàn SWE.1 hoặc user-accept các DP. Kernel MCU-SIM-1 backend và local Diagnostic vẫn chưa implement; expiry/soak/quota/replay còn PARTIAL theo verification. Yêu cầu gốc và ID được giữ nguyên.

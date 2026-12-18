@@ -6,7 +6,7 @@ CONFIG_HEADERS := $(wildcard $(CONFIG_ROOT)/interface/*.hpp) \
                   $(wildcard $(CONFIG_ROOT)/service/include/*.hpp)
 REMOTEDIAG_ROOT := sourceCode/services/remotediag
 BINDER_ROOT := sourceCode/binderSocket
-ASIO_INCLUDE ?= $(if $(wildcard $(BINDER_ROOT)/.deps/asio/usr/include/asio.hpp),$(BINDER_ROOT)/.deps/asio/usr/include,/usr/include)
+ASIO_INCLUDE ?= $(if $(wildcard build/deps/asio/include/asio.hpp),$(abspath build/deps/asio/include),$(if $(wildcard $(BINDER_ROOT)/.deps/asio/usr/include/asio.hpp),$(BINDER_ROOT)/.deps/asio/usr/include,/usr/include))
 REMOTEDIAG_BUILD ?= $(abspath build/remotediag)
 BINDER_BUILD ?= $(REMOTEDIAG_BUILD)/binderSocket
 BINDER_INCLUDES := $(foreach layer,logging protocol transport rpc runtime application,-I$(BINDER_ROOT)/framework/$(layer)/include)
@@ -17,8 +17,15 @@ REMOTEDIAG_HEADERS := $(wildcard $(REMOTEDIAG_ROOT)/interface/*.h) \
                       $(wildcard $(REMOTEDIAG_ROOT)/service/include/*.h)
 REMOTEDIAG_SOURCES := $(wildcard $(REMOTEDIAG_ROOT)/interface/*.cpp) \
                       $(wildcard $(REMOTEDIAG_ROOT)/service/src/*.cpp)
+ADA_ROOT := sourceCode/services/ada
+ADA_BUILD ?= $(abspath build/ada)
+ADA_CPPFLAGS := -DASIO_STANDALONE -I$(ASIO_INCLUDE) $(BINDER_INCLUDES) \
+                -I$(ADA_ROOT)/interface -I$(ADA_ROOT)/service/include -I$(REMOTEDIAG_ROOT)/interface
+ADA_CXXFLAGS := $(REMOTEDIAG_CXXFLAGS)
+ADA_HEADERS := $(wildcard $(ADA_ROOT)/interface/*.h) $(wildcard $(ADA_ROOT)/service/include/*.h)
+ADA_SOURCES := $(wildcard $(ADA_ROOT)/interface/*.cpp) $(wildcard $(ADA_ROOT)/service/src/*.cpp)
 
-.PHONY: check-config-declarations check-remotediag-declarations binder-runtime build-remotediag test-remotediag
+.PHONY: check-config-declarations check-remotediag-declarations check-ada-declarations binder-runtime build-remotediag test-remotediag build-ada test-ada
 .DEFAULT_GOAL := check-config-declarations
 
 # Syntax-only: no executable, business method bodies or third-party integration.
@@ -69,4 +76,47 @@ build-remotediag: binder-runtime $(addprefix $(REMOTEDIAG_BUILD)/,interface.o in
 test-remotediag: build-remotediag
 	python3 tools/check_remotediag_ipc.py --build-dir "$(REMOTEDIAG_BUILD)" --driver "$(BINDER_BUILD)/driver"
 
--include $(wildcard $(REMOTEDIAG_BUILD)/*.d)
+check-ada-declarations:
+	@set -e; for ada_header in $(ADA_HEADERS); do \
+	    printf '#include "%s"\n' "$$ada_header" | \
+	    $(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -I. -x c++ -fsyntax-only -; \
+	done
+	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -fsyntax-only $(ADA_SOURCES)
+	@printf '#include "IADAMgr.h"\n#include "ADAMgr.h"\n#include "ADAInputMgr.h"\n' | \
+	    $(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -x c++ -fsyntax-only -
+
+$(ADA_BUILD)/interface.o: $(ADA_ROOT)/interface/IADAMgr.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(ADA_BUILD)/input.o: $(ADA_ROOT)/service/src/ADAInputMgr.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(ADA_BUILD)/service.o: $(ADA_ROOT)/service/src/ADAMgr.cpp Makefile
+	@mkdir -p $(dir $@)
+	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -DTCU_ADA_SERVICE_MAIN -MMD -MP -c $< -o $@
+
+$(ADA_BUILD)/client.cpp: tools/check_ada_ipc.py
+	@mkdir -p $(dir $@)
+	python3 $< --write-client $@
+
+$(ADA_BUILD)/client.o: $(ADA_BUILD)/client.cpp Makefile
+	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
+
+build-ada: build-remotediag $(addprefix $(ADA_BUILD)/,interface.o input.o service.o client.o)
+	$(CXX) $(ADA_BUILD)/interface.o $(ADA_BUILD)/input.o $(ADA_BUILD)/service.o $(REMOTEDIAG_BUILD)/interface.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(ADA_BUILD)/ada-service
+	$(CXX) $(ADA_BUILD)/interface.o $(ADA_BUILD)/client.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(ADA_BUILD)/ada-client
+
+test-ada: build-ada
+	python3 tools/check_ada_ipc.py --ada-dir "$(ADA_BUILD)" --remote-dir "$(REMOTEDIAG_BUILD)" --driver "$(BINDER_BUILD)/driver"
+
+-include $(wildcard $(REMOTEDIAG_BUILD)/*.d $(ADA_BUILD)/*.d)
+
+# Legacy draft checks stay scoped to their original typed interfaces.
+REMOTEDIAG_HEADERS := $(filter-out $(REMOTEDIAG_ROOT)/interface/IRemoteDiagV1.h $(REMOTEDIAG_ROOT)/service/include/RemoteDiagV1.h,$(REMOTEDIAG_HEADERS))
+REMOTEDIAG_SOURCES := $(filter-out $(REMOTEDIAG_ROOT)/service/src/RemoteDiagV1.cpp,$(REMOTEDIAG_SOURCES))
+ADA_HEADERS := $(filter-out $(ADA_ROOT)/interface/IADAV1.h $(ADA_ROOT)/service/include/ADAV1Mgr.h,$(ADA_HEADERS))
+ADA_SOURCES := $(filter-out $(ADA_ROOT)/service/src/ADAV1Mgr.cpp,$(ADA_SOURCES))
+
+include sourceCode/common/v1/build.mk

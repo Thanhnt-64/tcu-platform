@@ -14,3 +14,5 @@ Status: Draft / declaration-only construction. Các nontrivial function chỉ c�
 Source layout cập nhật theo user 2026-12-14: ConfigMgr gom dưới sourceCode/services/configuration/{interface,service}, IPC source checkout branch dev ở sourceCode/binderSocket. Xem [source guide](../../sourceCode/README.md). Namespace/signatures và business scope không đổi; common implementation template làm khi bắt đầu service cụ thể đầu tiên.
 
 Refinement theo screenshot: public headers trực tiếp `interface/*.hpp`, private headers `service/include/*.hpp`, implementation `service/src/*.cpp`. Include directives được rút gọn theo tên file, không lặp namespace bằng nhiều tầng folder; Make include paths và source/spec links dùng layout này.
+
+- [Diagnostic V1 increment](diagnostic-v1-design.md): implementation allocation, selected policies/timers, native binder adaptation, sequence và explicit gaps. Engineering working design, chưa baseline hoặc whole-spec verification.

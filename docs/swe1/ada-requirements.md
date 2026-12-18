@@ -233,3 +233,13 @@ Input gồm request_id, addressing PHYSICAL/FUNCTIONAL, logical target ECU/group
 ADA validation không bỏ qua session/security eligibility của Diagnostic server hoặc MCU API safety/transport checks. ISO-TP/frame thuộc MCU. RemoteDiag thực thi response-wait timer configuration; callbacks/deadlines và session-maintenance exception coordination phải chốt qua DP-009/004 trước implementation. Tài liệu này chưa chọn IPC, classes, threads, transaction database hoặc event bus.
 
 Requirement còn gate DP là draft intent hợp lệ, chưa phải behavior sẵn sàng implement hoặc complete test procedures. Deferred register giữ owner/gate; user không phải tự nghĩ low-level business để tiếp tục phân tích. Acceptance tests cần concrete limits/default profile khi gate tương ứng đóng. Hiện chỉ document inspection; mọi product scenario NOT RUN.
+
+## Implementation checkpoint — draft IPC 2026-12-16
+
+Theo yêu cầu user, đã có [ADA draft code, trace Markdown và host evidence](../../sourceCode/services/ada/README.md) cho physical CURRENT_TCU22F190 qua RemoteDiag. Profile chỉ phục vụ review increment; không đổi các yêu cầu trên hoặc đóng DP. RemoteDiag chưa trả UDS backend responses nên các nghĩa vụ response validation/pending/timing/PN/session/queue/auth vẫn chưa được kiểm chứng.
+
+## Implementation checkpoint — Diagnostic V1 2026-12-18
+
+User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification](../verification/diagnostic-v1-verification.md) là current evidence và [run guide](../../sourceCode/diagnostic-v1.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
+
+Coverage chỉ áp SIMCAN-USERSPACE-V1 và selected operations; không tự Verified toàn SWE.1 hoặc user-accept các DP. Kernel MCU-SIM-1 backend và local Diagnostic vẫn chưa implement; expiry/soak/quota/replay còn PARTIAL theo verification. Yêu cầu gốc và ID được giữ nguyên.

@@ -7,3 +7,8 @@
 !.env.example
 *.key
 *.pem
+
+/logs/
+
+# Python tool bytecode
+__pycache__/

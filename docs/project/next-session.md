@@ -1,10 +1,15 @@
-# Handoff — Khung RemoteDiag; ConfigMgr tạm dừng
+# Handoff — Diagnostic V1
 
-Ưu tiên user ngày2026-12-15: sau skeleton sáu file, user yêu cầu implement draft để xem dùng binderSocket đúng chưa. [Module README](../../sourceCode/services/remotediag/README.md) chỉ thứ tự đọc code, build/run và giới hạn. TASK-033 có shared interface, typed Proxy/Stub/Api, codec v1, runService bootstrap, MainLooper/InputMgr và ba API đồng bộ trả NotImplemented/InvalidArgument. Đã link/chạy ba process Driver/RemoteDiag/client thật; integration PASS. Chưa backend Diagnostic/MCU, ISO-TP hoặc timer policy.
+Ưu tiên mới nhất: **Diagnostic V1 đã code, chạy thông luồng và hoàn thiện bàn giao trong SIMCAN-USERSPACE-V1**. Đọc [checkpoint V1](diagnostic-v1-progress.md) trước mọi công việc; file giữ mục tiêu/authorization, latest state, exact commands, gaps và bước tiếp tục khi credit reset. [Run guide](../../sourceCode/diagnostic-v1.md), [design](../swe3/diagnostic-v1-design.md), [independent evidence](../verification/diagnostic-v1-verification.md). Full suite18PASSgroups/19IDs,5PARTIAL, kernel BLOCKED; local Diagnostic và kernel backend chưa implement. Check Git remote trước publish/resume. Các checkpoint draft dưới đây là lịch sử.
 
-Giữ đúng sáu production C++ files: service main nằm dưới macro trong RemoteDiagMgr.cpp; client fixture từ tools/check_remotediag_ipc.py generate vào ignored build directory. `make build-remotediag` và `make test-remotediag` dùng ASIO_INCLUDE khi standalone Asio không ở /usr/include. `make check-remotediag-declarations` vẫn là syntax-only, hiện cần native include paths; không dùng nó thay integration result.
 
-Bước tiếp theo review library usage và draft lifecycle, rồi chốt contract cho backend increment. InputMgr chỉ external notifications, RPC/MCU responses giữ sync semantics. Core per-Stub strand giữ nguyên; MainLooper chỉ cho external events, không generic multi-caller business. Request/result review profile đã có fields nhưng chưa full ADA–Remote ICD; auth, actual diagnostic result/chunks, timers/deadlines, late-data cleanup và các DP liên quan vẫn mở. ConfigMgr giữ checkpoint bên dưới.
+Ưu tiên user ngày2026-12-16: tiếp ADA draft. [Module README](../../sourceCode/services/ada/README.md) có luồng, sáu file C++, build/run, trace Markdown và evidence. Tester API Execute nhận logical request, validate physical CURRENT_TCU22F190 rồi gọi RemoteDiag bằng typed Proxy trên service executor. InputMgr chỉ external events trên MainLooper. Unknown target/invalid/unsupported profile không dispatch; request hợp lệ nhận NotImplemented vì RemoteDiag chưa nối Diagnostic/MCU.
+
+TASK-034 host integration đã PASS: Driver, ADA, RemoteDiag và tester là process riêng; kiểm rejected requests không forward, missing provider, malformed backend reply, fresh resolve sau restart, callbacks và SIGTERM. `make build-ada`/`make test-ada` và `make check-ada-declarations` cần ASIO_INCLUDE nếu standalone Asio không ở /usr/include. Client fixture generate vào ignored build/; service main giữ trong ADAMgr.cpp dưới macro như RemoteDiag.
+
+Profile/error wire schema là draft, không final ICD hoặc full SWE.2/3. Một final error result chưa là full responses[] contract. UDS SID/DID/NRC/78 response validation, actual PN/session/TesterPresent, ADA queue, auth và nested deadlines còn gate trong DP; typed wrappers hiện vẫn dùng5s defaults mỗi hop, chưa chứng minh outer timeout result sẽ về trước caller. Bảng trace chỉ Partial/Deferred đúng phạm vi, không lấy IPC PASS thay product requirement verification. Tiếp theo review code/profile rồi chọn backend increment.
+
+RemoteDiag draft đã publish ởd8f17b2 và giữ sáu file/ba API như checkpoint trước. ConfigMgr vẫn giữ spec/skeleton, chưa tiếp business. Trao đổi về SSH/TLS/SecureTelemetryApp và ALM Markdown trước đó là learning suggestions, chưa tự thêm app hoặc một ALM registry toàn dự án.
 
 ## Checkpoint ConfigMgr trước khi đổi ưu tiên
 
@@ -18,7 +23,7 @@ Header refinement CFG-AQ-014: public *.hpp nằm trực tiếp interface/, priva
 
 User đã chọn cách viết dễ hiểu ngày2026-12-06. Đọc [quy ước spec](../swe1/reading-guide.md), [review biên tập](../verification/spec-readability-review.md), rồi đọc các requirement bằng heading/anchor thay cho bảng nén cũ. CFG-AQ-001 agreement chỉ có phạm vi notification/owner responsibility; không accept toàn bộ profile hoặc tự đóng CP/IPC gates.
 
-1. [Status](status.md), [RemoteDiag module](../../sourceCode/services/remotediag/README.md), [RemoteDiag SWE.1](../swe1/remote-diagnostic-requirements.md) và [diagnostic open points](../proposals/diagnostic/open-points.md) cho task hiện tại.
+1. [Status](status.md), [ADA module](../../sourceCode/services/ada/README.md), [ADA SWE.1](../swe1/ada-requirements.md) và [diagnostic open points](../proposals/diagnostic/open-points.md) cho task hiện tại.
 2. Khi quay lại ConfigMgr: [SWE.3 design](../swe3/configuration-manager-detailed-design.md), [SWE.2](../swe2/configuration-manager-architecture.md) và [Q&A](../proposals/configuration/swe2-discussion.md); scope CFG-AQ-011 là declarations/flows, business để sau.
 3. [ConfigMgr SRS](../swe1/configuration-manager-requirements.md), [owner contract](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [review](../verification/configuration-manager-review.md).
 4. [ADR-002](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md), [SYS.3/catalog](../sys3/service-catalog.md) và [SYS.2](../sys2/README.md) cho dependency/ownership/parent requirements.
@@ -32,7 +37,7 @@ Agents được ủy quyền chọn engineering defaults có ghi nguồn. Các p
 
 Các ownership cần giữ: Power là canonical ignition; VehicleData chỉ project có current confidence/history riêng; Health giữ owner-reported facts khác derived liveness; Connectivity sở hữu scoped Linux route effect; Positioning giữ GNSS và receiver sink, future NTRIP giữ caster/GGA/stream workflow.
 
-## Current SWE.2 và các bước tiếp theo
+## Checkpoint SWE.2 ConfigMgr — tạm dừng
 
 - Review findings và gate liên quan trước affected implementation; không yêu cầu chốt mọi app mới được bắt đầu một core increment.
 - Lập verification strategy/matrix toàn dự án từ requirement/case trace đã có, pin SoftwareItem/system-element allocation để phân biệt SWE.5 với SYS.4. [ASPICE mapping](aspice-mapping.md) giải thích verification cần chuẩn bị sớm, thực thi khi có implementation/test object.
@@ -59,4 +64,4 @@ Trước diagnostic design/code đọc [diagnostic open points](../proposals/dia
 
 ## Git
 
-Branch project-setup; master chưa merge. Publication mới nhất theo CFG-AQ-015 gom header refinement, pin binderSocket mới và review notes trong đúng một commit; remote SHA được kiểm tra khi publish. Xem Git history và [activity log](activity-log.md) để truy vết. Không rewrite shared history, tag baseline hoặc merge; business function bodies là việc sau, không tự fill chỉ để link/run skeleton.
+Branch project-setup; master chưa merge. RemoteDiag d8f17b2 đã push và remote đã xác nhận. ADA draft là increment local sau đó, chưa được yêu cầu push. Mỗi đợt publish một commit mới; không rewrite shared history hoặc tạo baseline/tag khi chưa review.

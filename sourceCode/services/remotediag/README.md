@@ -1,5 +1,8 @@
 # RemoteDiag — bản draft tích hợp binderSocket
 
+> Current increment: [Diagnostic V1](../../diagnostic-v1.md) dùng các file *V1* và backend MCU thật qua simulator. Phần typed draft dưới đây giữ làm lịch sử/regression; các câu “chưa backend” ở dưới chỉ mô tả draft cũ.
+
+
 User yêu cầu implement draft để review cách dùng thư viện socketbinder. Bản này giữ đúng sáu file C++ ban đầu, có executable và ba API gọi qua IPC thật; chưa kết nối Diagnostic/MCU.
 
 ## Đọc code theo thứ tự

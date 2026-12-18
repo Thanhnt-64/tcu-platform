@@ -48,3 +48,7 @@ Updated 2026-11-22. User yêu cầu theo dõi các điểm để sau, không âm
 ## MCU completion update — 2026-11-22
 
 User delegated full MCU draft. [MCU SRS](../../swe1/mcu-requirements.md), [ICD](../../swe1/mcu-interface-contract.md), [PN](../../swe1/mcu-network-profile.md), [transport](../../swe1/mcu-transport-profile.md) now supply bounded API/deadline/token/chunk/guard choices and [verification](../../verification/mcu-verification.md). DP008/014 and profile definition portion ofDP012 are specified/reviewed for MCU-SIM-1; tests not run. DP009 onlyMCUcallbounds/deadlines resolved here, not allADA/RemoteUDSpolicy. DP007 guard assumptions documented, arbitrarylatewireambiguitynotclaimedsolved. DP011 missingstandardsconformanceevidence andDP015 multicallerremainexplicit. LocalSYS-LD andnewSYS-MCU parentaddenda are traceable;DP013 otherglobaldiagnosticallocation remains separate.
+
+## Diagnostic V1 implementation increment — 2026-12-18
+
+User đã giao implement MCU/RemoteDiag/ADA và independent tester. [V1 design](../../swe3/diagnostic-v1-design.md) §3 ghi selected engineering policy từng DP001..015; [verification](../../verification/diagnostic-v1-verification.md) giữ case/evidence. Những lựa chọn này áp cho SIMCAN-USERSPACE-V1 để implementation/test có contract rõ, không tự close DP ở baseline toàn hệ thống. Kernel backend và local Diagnostic vẫn chưa implement; no session reuse/multicaller/functional extended preparation. Không suy “code có” thành user acceptance hoặc standard conformance.

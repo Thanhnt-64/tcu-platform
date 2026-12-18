@@ -6,7 +6,7 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
-Code của dự án nằm dưới [sourceCode](sourceCode/README.md). Mỗi service ở `sourceCode/services/<name>/`, gồm `service/` và `interface/`. [ConfigMgr](sourceCode/services/configuration/README.md) có declaration skeleton; user hiện tạm chuyển sang [RemoteDiag draft](sourceCode/services/remotediag/README.md) gồm sáu file, typed Proxy/Stub và ba API chạy qua binderSocket thật. Diagnostic/MCU backend chưa nối; API trả NotImplemented rõ ràng. IPC code được clone từ [nhánh dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev) vào Git submodule `sourceCode/binderSocket`.
+Code ở [sourceCode](sourceCode/README.md), mỗi service có `service/` và `interface/`. [Diagnostic V1](sourceCode/diagnostic-v1.md) triển khai chuỗi CLI → ADA → RemoteDiag → MCU → external ECU simulator, sử dụng binderSocket thật và profile userspace SIMCAN. Kernel CAN backend và local Diagnostic chưa triển khai; kết quả/giới hạn ở [verification](docs/verification/diagnostic-v1-verification.md). [ConfigMgr](sourceCode/services/configuration/README.md) vẫn là declaration skeleton.
 
 Sau khi clone repo, chạy `git submodule update --init --recursive` để lấy đúng IPC commit mà repo TCU pin. Lệnh này không tự nâng dependency lên HEAD mới của `dev`. Format/template triển khai chung sẽ được chuẩn hóa khi thực hiện service đầu tiên; business/detail design vẫn theo từng service.
 
@@ -46,6 +46,6 @@ MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs
 5. Cuối phiên cập nhật status, task, [activity log](docs/project/activity-log.md) và bằng chứng kiểm tra theo phiên.
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
-ConfigMgr giữ skeleton; `make check-config-declarations` và `make check-remotediag-declarations` kiểm tra C++17 syntax. RemoteDiag draft có `make build-remotediag` và `make test-remotediag` để link/chạy native RPC review; xem module README để chỉ đường dẫn standalone Asio. Chưa có diagnostic backend nghiệp vụ.
+ConfigMgr giữ skeleton; `make check-config-declarations` và `make check-remotediag-declarations` kiểm tra C++17 syntax. RemoteDiag có `make build-remotediag`/`make test-remotediag`; ADA có `make build-ada`/`make test-ada` và `make check-ada-declarations`. Xem module README để chỉ đường dẫn standalone Asio. Chưa có diagnostic backend nghiệp vụ.
 Tài liệu/thiết kế vẫn working drafts; chưa có baseline release hoặc phần mềm sản phẩm chạy được.
 Git lưu lịch sử; origin đã cấu hình tới https://github.com/Thanhnt-64/tcu-platform.git. Tài liệu P0 được chuẩn bị trên nhánh `project-setup` để review vào `master`; chưa phát hành release.

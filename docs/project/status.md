@@ -1,16 +1,18 @@
 # Project status
 
-Cập nhật: 2026-12-15, Asia/Saigon.
+Cập nhật: 2026-12-18, Asia/Saigon.
 
 ## Current working state
 
 - Repo Thanhnt-64/tcu-platform, branch project-setup, PR#1; master chưa merge.
-- **Ưu tiên hiện tại:** user tạm chuyển sang [RemoteDiag draft](../../sourceCode/services/remotediag/README.md), sau skeleton TASK-032 yêu cầu implement để review binderSocket (TASK-033). Giữ sáu file production C++: shared interface/Proxy/Stub/Api và codec, runService bootstrap, root-owned MainLooper/InputMgr. Ba API đồng bộ Execute/ContinueReceive/Cancel đã có bodies, trả domain NotImplemented/InvalidArgument, chưa dispatch Diagnostic/MCU. Host integration ba process Driver/service/client PASS; callbacks đi InputMgr/MainLooper, RPC trên Asio executor. Chưa full SWE.2/3 hoặc product diagnostic implementation; ConfigMgr tạm dừng.
+- **Ưu tiên hiện tại: Diagnostic V1 / TASK-035.** User giao ba coder MCU/RemoteDiag/ADA + một tester độc lập, root điều phối và push sau hoàn tất. Chuỗi CLI→ADA→RemoteDiag→MCU→ECU simulator chạy qua binderSocket thật với actual CAN SF/FF/CF/FC trên userspace loopback bus. [Build/run](../../sourceCode/diagnostic-v1.md), [thiết kế/policy](../swe3/diagnostic-v1-design.md), [verification](../verification/diagnostic-v1-verification.md), [checkpoint resume](diagnostic-v1-progress.md).
+- Full healthy-load suite:18PASSgroups/19caseIDs,5PARTIALcases, kernel CAN BLOCKED; không FAIL. Long4095byte, partial512byte+timeout, functional3ECUs, pending78, FIFO8+1, PN retry/leases64/rate maintenance đã có evidence. Native transport/rpc/driver regressions PASS. Không coi toàn SWE.1 Verified: kernel backend **chưa implement**, local Diagnostic chưa nối, expiry/soak/quota/replay còn thiếu như verification. Code review root là self-review; test agent độc lập với ba coder.
+- ConfigMgr tiếp tục dừng ở skeleton; các file typed draft cũ ADA/Remote giữ để regression. Current V1 dùng classes *V1* và JSON binding để giữ MCU ICD, native Driver/submodule pin085a152 unchanged. Downstream patch trong ignored build có concurrent dispatch/worker budget/resolve deadline/TCP_NODELAY, chưa trở thành final common template.
 - Đã push bộ SYS.1/2/3 draft và revised reusable business platform: một business service/process, app tách riêng, adapter giả lập. User đồng ý hướng SYS.3, không suy diễn mọi implementation đã verified.
 - SWE.1 có [ADA](../swe1/ada-requirements.md), [RemoteDiag](../swe1/remote-diagnostic-requirements.md), [Diagnostic local](../swe1/diagnostic-requirements.md) và [MCU](../swe1/mcu-requirements.md); [reading index](../swe1/README.md).
 - RemoteDiag standalone artifact được bổ sung sau khi user chỉ ra missing file; trước đó nó chỉ có agreement/proposal, không được tiếp tục gọi là đã có SRS riêng.
 - Current diagnostic architecture: CLI→ADA→RemoteDiag→Diagnostic(local server) hoặc MCU→external simulator. ADA resolveconfig/policy/validation; Remote routes/chunkassembly/timers; MCU PN/CAN/ISO-TP/wirematching. No diagnostic MQTT job workflow mặc định.
-- MCU package có SRS/ICD/PN/transport,originalJSONvectors,3PlantUML; profilefeasibility/runtime tests chưa chạy.
+- MCU package có SRS/ICD/PN/transport/original vectors; simulation V1 đã có runtime evidence riêng. MCU-SIM-1 kernel transport chưa implement/verify, xem V1 deviation.
 - UDS reference ISO14229-1:2013 user supplied; PDF/extractedtext outsideGit. ISO14229-2/transportedition conformance evidence còn thiếu, không giả fullISOcompliance.
 - [PowerMgr draft](../swe1/power-manager-requirements.md) đã publish trên project-setup ở72ebe20 sau user authorization; không tự chuyển các open points thành accepted baseline. Không có sleep/wake/nguồn thật.
 - [LifecycleMgr draft](../swe1/lifecycle-manager-requirements.md) và [shared Lifecycle–Power contract](../swe1/lifecycle-power-contract.md) đã push/verify ởaa4f5a9 theo user authorization ngày2026-11-24. LP gates/timing clarification chưa tự thành baseline.
@@ -31,7 +33,7 @@ Cập nhật: 2026-12-15, Asia/Saigon.
 
 ## Gates and next steps
 
-User yêu cầu biên tập toàn bộ service specs dễ đọc theo mẫu đã review, bỏ mục ví dụ và cách kiểm chứng trong từng yêu cầu. Đã hoàn tất395SWE definitions/22artifacts theo [quy ước](../swe1/reading-guide.md), với [hồ sơ tự đối chiếu](../verification/spec-readability-review.md). Checker của đợt biên tập PASS618links/559IDs/29PlantUMLenvelopes; đây là editorial self-review, chưa tự chốt business profile hoặc independent peer review mới. ConfigMgr đã có SWE.2 working draft và SWE.3 skeleton; user hiện tạm chuyển sang RemoteDiag. Tiếp theo review cách dùng Binder/Proxy/Stub và lifecycle trong draft RemoteDiag; chốt full request/result/identity/deadline contract cùng affected DP gates trước backend business increment. Review profile chưa thay final ADA/MCU ICD.
+TASK-035 bàn giao V1 engineering increment; publication một commit theo Git history/remote. Test pass chỉ áp SIMCAN-USERSPACE-V1/selected policy; user review code và các deviation trước bước kernel/local Diagnostic hoặc chuẩn hóa typed platform template. File checkpoint giữ lệnh và evidence để credit reset không mất ngữ cảnh. Lịch sử ConfigMgr/spec readability phía trên không thay scope V1 mới.
 
 IPC integration points IPC-001..006 trong ADR-002: principal/quyền, deadline mapping, byte quotas/lifetime/read timeout, recovery/resync, Driver deployment và supervisor independence, dependency pin/package/BBB evidence. Lựa chọn framework không tự đóng các CP/LP/PP gates bên dưới. Bốn core-service drafts được hoàn thiện trước application work; trạng thái review cuối cùng theo batch review.
 
@@ -49,4 +51,4 @@ Source checkout dev đã có, không cần clone lại framework trước khi ch
 
 ## Git agreement
 
-Một commit mới mỗi đợt push; amend/squash chỉ phần local chưa push. Không rewrite lịch sử đã chia sẻ. Các package trước gồm IPC8a9bd7a, core-service8cae10b, readability/kickofff7e75b5, ConfigMgr spec/skeleton2cb8bb5 và source layouta33a3d6. Đợt bàn giao mới gom header refinement + dependency085a152 + template review theo CFG-AQ-015; exact commit/remote state theo Git history và kết quả push. Không merge master hoặc tag release/baseline. Xem [activity log](activity-log.md) để đọc lịch sử.
+Một commit mới mỗi đợt push; chỉ amend/squash phần chưa chia sẻ. RemoteDiag draft đã publish trên project-setup ởd8f17b2 sau user authorization. ADA là increment local tiếp theo, chưa có yêu cầu push. Không rewrite lịch sử đã chia sẻ, merge master hoặc tag baseline. [Activity log](activity-log.md) và Git giữ quyết định/revision.
