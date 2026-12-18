@@ -1,122 +1,109 @@
 CXX ?= c++
-CONFIG_ROOT := sourceCode/services/configuration
-CONFIG_CPPFLAGS := -I$(CONFIG_ROOT)/interface -I$(CONFIG_ROOT)/service/include
-CONFIG_CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -Werror
-CONFIG_HEADERS := $(wildcard $(CONFIG_ROOT)/interface/*.hpp) \
-                  $(wildcard $(CONFIG_ROOT)/service/include/*.hpp)
-REMOTEDIAG_ROOT := sourceCode/services/remotediag
+BUILD ?= $(abspath build/diagnostic)
+BIN := $(BUILD)/bin
 BINDER_ROOT := sourceCode/binderSocket
-ASIO_INCLUDE ?= $(if $(wildcard build/deps/asio/include/asio.hpp),$(abspath build/deps/asio/include),$(if $(wildcard $(BINDER_ROOT)/.deps/asio/usr/include/asio.hpp),$(BINDER_ROOT)/.deps/asio/usr/include,/usr/include))
-REMOTEDIAG_BUILD ?= $(abspath build/remotediag)
-BINDER_BUILD ?= $(REMOTEDIAG_BUILD)/binderSocket
-BINDER_INCLUDES := $(foreach layer,logging protocol transport rpc runtime application,-I$(BINDER_ROOT)/framework/$(layer)/include)
-REMOTEDIAG_CPPFLAGS := -DASIO_STANDALONE -I$(ASIO_INCLUDE) $(BINDER_INCLUDES) \
-                      -I$(REMOTEDIAG_ROOT)/interface -I$(REMOTEDIAG_ROOT)/service/include
-REMOTEDIAG_CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -Werror
-REMOTEDIAG_HEADERS := $(wildcard $(REMOTEDIAG_ROOT)/interface/*.h) \
-                      $(wildcard $(REMOTEDIAG_ROOT)/service/include/*.h)
-REMOTEDIAG_SOURCES := $(wildcard $(REMOTEDIAG_ROOT)/interface/*.cpp) \
-                      $(wildcard $(REMOTEDIAG_ROOT)/service/src/*.cpp)
-ADA_ROOT := sourceCode/services/ada
-ADA_BUILD ?= $(abspath build/ada)
-ADA_CPPFLAGS := -DASIO_STANDALONE -I$(ASIO_INCLUDE) $(BINDER_INCLUDES) \
-                -I$(ADA_ROOT)/interface -I$(ADA_ROOT)/service/include -I$(REMOTEDIAG_ROOT)/interface
-ADA_CXXFLAGS := $(REMOTEDIAG_CXXFLAGS)
-ADA_HEADERS := $(wildcard $(ADA_ROOT)/interface/*.h) $(wildcard $(ADA_ROOT)/service/include/*.h)
-ADA_SOURCES := $(wildcard $(ADA_ROOT)/interface/*.cpp) $(wildcard $(ADA_ROOT)/service/src/*.cpp)
+BINDER_SOURCE := $(BUILD)/binder-source
+BINDER_BUILD := $(BUILD)/binder
+ASIO_INCLUDE ?= $(if $(wildcard build/deps/asio/include/asio.hpp),$(abspath build/deps/asio/include),/usr/include)
+NATIVE_LAYERS := logging protocol transport rpc runtime application
+NATIVE_INCLUDES := $(foreach layer,$(NATIVE_LAYERS),-I$(BINDER_SOURCE)/framework/$(layer)/include)
+CPPFLAGS := -DASIO_STANDALONE -IsourceCode -IsourceCode/support -I$(ASIO_INCLUDE) $(NATIVE_INCLUDES)
+CXXFLAGS ?= -std=c++17 -O0 -g -Wall -Wextra -Wpedantic -Werror
+LDFLAGS ?=
+LDLIBS := -pthread -lcrypto
+objects = $(addprefix $(BUILD)/obj/,$(patsubst %.cpp,%.o,$(1)))
+SUPPORT_SOURCES := $(wildcard sourceCode/support/*.cpp)
+SUPPORT_OBJECTS := $(call objects,$(SUPPORT_SOURCES))
+MCU_API := $(call objects,$(wildcard sourceCode/services/mcu/interface/*.cpp))
+DIAG_API := $(call objects,$(wildcard sourceCode/services/diagnostic/interface/*.cpp))
+REMOTE_API := $(call objects,$(wildcard sourceCode/services/remotediag/interface/*.cpp))
+ADA_API := $(call objects,$(wildcard sourceCode/services/ada/interface/*.cpp))
+NATIVE_OBJECTS = $(wildcard $(BINDER_BUILD)/obj/framework/*/src/*.o)
+.DEFAULT_GOAL := build-diagnostic
 
-.PHONY: check-config-declarations check-remotediag-declarations check-ada-declarations binder-runtime build-remotediag test-remotediag build-ada test-ada
-.DEFAULT_GOAL := check-config-declarations
+.PHONY: prepare-binder binder-runtime build-diagnostic test-diagnostic check-config-declarations
+prepare-binder:
+	python3 tools/prepare_binder.py --source $(BINDER_ROOT) --output $(BINDER_SOURCE)
 
-# Syntax-only: no executable, business method bodies or third-party integration.
+binder-runtime: prepare-binder
+	$(MAKE) -C $(BINDER_SOURCE) libs driver BUILD_DIR="$(BINDER_BUILD)" ASIO_INCLUDE="$(abspath $(ASIO_INCLUDE))" CXX="$(CXX)"
+
+$(BUILD)/obj/sourceCode/services/mcu/%: CPPFLAGS += -IsourceCode/services/mcu/interface -IsourceCode/services/mcu/service/include
+$(BUILD)/obj/sourceCode/services/diagnostic/%: CPPFLAGS += -IsourceCode/services/diagnostic/interface -IsourceCode/services/diagnostic/service/include
+$(BUILD)/obj/sourceCode/services/remotediag/%: CPPFLAGS += -IsourceCode/services/remotediag/interface -IsourceCode/services/remotediag/service/include -IsourceCode/services/mcu/interface -IsourceCode/services/diagnostic/interface
+$(BUILD)/obj/sourceCode/services/ada/%: CPPFLAGS += -IsourceCode/services/ada/interface -IsourceCode/services/ada/service/include -IsourceCode/services/remotediag/interface -IsourceCode/services/mcu/interface -IsourceCode/services/diagnostic/interface
+
+$(BUILD)/obj/sourceCode/tools/%: CPPFLAGS += -IsourceCode/services/ada/interface
+
+$(BUILD)/obj/%.o: %.cpp Makefile | prepare-binder
+	@mkdir -p $(dir $@)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -MMD -MP -c $< -o $@
+
+$(BIN)/driver: binder-runtime
+	@mkdir -p $(dir $@)
+	ln -sfn ../binder/driver $@
+
+$(BIN)/mcu-service: $(SUPPORT_OBJECTS) $(MCU_API) $(call objects,$(wildcard sourceCode/services/mcu/service/src/*.cpp)) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BIN)/diagnostic-service: $(SUPPORT_OBJECTS) $(DIAG_API) $(call objects,$(wildcard sourceCode/services/diagnostic/service/src/*.cpp)) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BIN)/remotediag-service: $(SUPPORT_OBJECTS) $(REMOTE_API) $(MCU_API) $(DIAG_API) $(call objects,$(wildcard sourceCode/services/remotediag/service/src/*.cpp)) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BIN)/ada-service: $(SUPPORT_OBJECTS) $(ADA_API) $(REMOTE_API) $(MCU_API) $(call objects,$(wildcard sourceCode/services/ada/service/src/*.cpp)) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(BIN)/diagnostic-cli: $(SUPPORT_OBJECTS) $(ADA_API) $(call objects,sourceCode/tools/diagnostic_cli.cpp) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+build-diagnostic: $(addprefix $(BIN)/,driver mcu-service diagnostic-service remotediag-service ada-service diagnostic-cli)
+
+test-diagnostic: build-diagnostic
+	python3 tools/check_diagnostic.py --build-dir $(BIN) --driver $(BIN)/driver
+
+UNIT_DIR := $(BUILD)/tests
+DIAG_STATE := $(call objects,sourceCode/services/diagnostic/service/src/DiagnosticState.cpp)
+CAN_TRANSPORT := $(call objects,sourceCode/services/mcu/service/src/CanTransport.cpp sourceCode/services/mcu/service/src/KernelCanTransport.cpp)
+$(UNIT_DIR)/diagnostic-state: $(SUPPORT_OBJECTS) $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_state_test.cpp) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
+
+$(UNIT_DIR)/diagnostic-sync-fault: $(SUPPORT_OBJECTS) $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_sync_fault_test.cpp) | binder-runtime
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) -Wl,--wrap=fsync $(LDLIBS) -o $@
+
+$(UNIT_DIR)/kernel-transport: $(CAN_TRANSPORT) $(call objects,sourceCode/services/mcu/tests/kernel_transport_test.cpp)
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(LDFLAGS) -pthread -o $@
+
+$(UNIT_DIR)/simcan-flow-control: $(call objects,sourceCode/services/mcu/service/src/CanTransport.cpp sourceCode/services/mcu/tests/simcan_flow_control_test.cpp)
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(LDFLAGS) -pthread -o $@
+
+$(UNIT_DIR)/ada-uds-validation: $(call objects,sourceCode/services/ada/tests/uds_validation_test.cpp)
+	@mkdir -p $(dir $@)
+	$(CXX) $^ $(LDFLAGS) -pthread -o $@
+
+.PHONY: test-diagnostic-units
+test-diagnostic-units: $(addprefix $(UNIT_DIR)/,diagnostic-state diagnostic-sync-fault kernel-transport simcan-flow-control ada-uds-validation)
+	$(UNIT_DIR)/diagnostic-state
+	$(UNIT_DIR)/diagnostic-sync-fault
+	$(UNIT_DIR)/kernel-transport
+	$(UNIT_DIR)/simcan-flow-control
+	$(UNIT_DIR)/ada-uds-validation
+
 check-config-declarations:
-	@set -e; for config_header in $(CONFIG_HEADERS); do \
-	    printf '#include "%s"\n' "$$config_header" | \
-	    $(CXX) $(CONFIG_CPPFLAGS) $(CONFIG_CXXFLAGS) -I. -x c++ -fsyntax-only -; \
+	@set -e; for header in sourceCode/services/configuration/interface/*.hpp sourceCode/services/configuration/service/include/*.hpp; do \
+	 printf '#include "%s"\n' "$$header" | $(CXX) -std=c++17 -Wall -Wextra -Wpedantic -Werror -IsourceCode/services/configuration/interface -IsourceCode/services/configuration/service/include -I. -x c++ -fsyntax-only -; \
 	done
-	$(CXX) $(CONFIG_CPPFLAGS) $(CONFIG_CXXFLAGS) -fsyntax-only $(CONFIG_ROOT)/service/src/declaration_check.cpp
+	$(CXX) -std=c++17 -Wall -Wextra -Wpedantic -Werror -IsourceCode/services/configuration/interface -IsourceCode/services/configuration/service/include -fsyntax-only sourceCode/services/configuration/service/src/declaration_check.cpp
 
-check-remotediag-declarations:
-	@set -e; for remotediag_header in $(REMOTEDIAG_HEADERS); do \
-	    printf '#include "%s"\n' "$$remotediag_header" | \
-	    $(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -I. -x c++ -fsyntax-only -; \
-	done
-	$(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -fsyntax-only $(REMOTEDIAG_SOURCES)
-	@printf '#include "IRemoteDiagMgr.h"\n#include "RemoteDiagMgr.h"\n#include "RemoteDiagInputMgr.h"\n' | \
-	    $(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -x c++ -fsyntax-only -
-
-# Draft packaging: upstream exports objects rather than a library target.
-# Reuse its own build rules, keep all generated output outside the submodule.
-binder-runtime:
-	$(MAKE) -C $(BINDER_ROOT) libs driver BUILD_DIR="$(abspath $(BINDER_BUILD))" ASIO_INCLUDE="$(abspath $(ASIO_INCLUDE))" CXX="$(CXX)"
-
-$(REMOTEDIAG_BUILD)/interface.o: $(REMOTEDIAG_ROOT)/interface/IRemoteDiagMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -MMD -MP -c $< -o $@
-
-$(REMOTEDIAG_BUILD)/input.o: $(REMOTEDIAG_ROOT)/service/src/RemoteDiagInputMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -MMD -MP -c $< -o $@
-
-$(REMOTEDIAG_BUILD)/service.o: $(REMOTEDIAG_ROOT)/service/src/RemoteDiagMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -DTCU_REMOTEDIAG_SERVICE_MAIN -MMD -MP -c $< -o $@
-
-$(REMOTEDIAG_BUILD)/client.cpp: tools/check_remotediag_ipc.py
-	@mkdir -p $(dir $@)
-	python3 $< --write-client $@
-
-$(REMOTEDIAG_BUILD)/client.o: $(REMOTEDIAG_BUILD)/client.cpp Makefile
-	$(CXX) $(REMOTEDIAG_CPPFLAGS) $(REMOTEDIAG_CXXFLAGS) -MMD -MP -c $< -o $@
-
-build-remotediag: binder-runtime $(addprefix $(REMOTEDIAG_BUILD)/,interface.o input.o service.o client.o)
-	$(CXX) $(REMOTEDIAG_BUILD)/interface.o $(REMOTEDIAG_BUILD)/input.o $(REMOTEDIAG_BUILD)/service.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(REMOTEDIAG_BUILD)/remotediag-service
-	$(CXX) $(REMOTEDIAG_BUILD)/interface.o $(REMOTEDIAG_BUILD)/client.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(REMOTEDIAG_BUILD)/remotediag-client
-
-test-remotediag: build-remotediag
-	python3 tools/check_remotediag_ipc.py --build-dir "$(REMOTEDIAG_BUILD)" --driver "$(BINDER_BUILD)/driver"
-
-check-ada-declarations:
-	@set -e; for ada_header in $(ADA_HEADERS); do \
-	    printf '#include "%s"\n' "$$ada_header" | \
-	    $(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -I. -x c++ -fsyntax-only -; \
-	done
-	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -fsyntax-only $(ADA_SOURCES)
-	@printf '#include "IADAMgr.h"\n#include "ADAMgr.h"\n#include "ADAInputMgr.h"\n' | \
-	    $(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -x c++ -fsyntax-only -
-
-$(ADA_BUILD)/interface.o: $(ADA_ROOT)/interface/IADAMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
-
-$(ADA_BUILD)/input.o: $(ADA_ROOT)/service/src/ADAInputMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
-
-$(ADA_BUILD)/service.o: $(ADA_ROOT)/service/src/ADAMgr.cpp Makefile
-	@mkdir -p $(dir $@)
-	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -DTCU_ADA_SERVICE_MAIN -MMD -MP -c $< -o $@
-
-$(ADA_BUILD)/client.cpp: tools/check_ada_ipc.py
-	@mkdir -p $(dir $@)
-	python3 $< --write-client $@
-
-$(ADA_BUILD)/client.o: $(ADA_BUILD)/client.cpp Makefile
-	$(CXX) $(ADA_CPPFLAGS) $(ADA_CXXFLAGS) -MMD -MP -c $< -o $@
-
-build-ada: build-remotediag $(addprefix $(ADA_BUILD)/,interface.o input.o service.o client.o)
-	$(CXX) $(ADA_BUILD)/interface.o $(ADA_BUILD)/input.o $(ADA_BUILD)/service.o $(REMOTEDIAG_BUILD)/interface.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(ADA_BUILD)/ada-service
-	$(CXX) $(ADA_BUILD)/interface.o $(ADA_BUILD)/client.o $(BINDER_BUILD)/obj/framework/*/src/*.o -pthread -o $(ADA_BUILD)/ada-client
-
-test-ada: build-ada
-	python3 tools/check_ada_ipc.py --ada-dir "$(ADA_BUILD)" --remote-dir "$(REMOTEDIAG_BUILD)" --driver "$(BINDER_BUILD)/driver"
-
--include $(wildcard $(REMOTEDIAG_BUILD)/*.d $(ADA_BUILD)/*.d)
-
-# Legacy draft checks stay scoped to their original typed interfaces.
-REMOTEDIAG_HEADERS := $(filter-out $(REMOTEDIAG_ROOT)/interface/IRemoteDiagV1.h $(REMOTEDIAG_ROOT)/service/include/RemoteDiagV1.h,$(REMOTEDIAG_HEADERS))
-REMOTEDIAG_SOURCES := $(filter-out $(REMOTEDIAG_ROOT)/service/src/RemoteDiagV1.cpp,$(REMOTEDIAG_SOURCES))
-ADA_HEADERS := $(filter-out $(ADA_ROOT)/interface/IADAV1.h $(ADA_ROOT)/service/include/ADAV1Mgr.h,$(ADA_HEADERS))
-ADA_SOURCES := $(filter-out $(ADA_ROOT)/service/src/ADAV1Mgr.cpp,$(ADA_SOURCES))
-
-include sourceCode/common/v1/build.mk
+-include $(shell find $(BUILD)/obj -name '*.d' 2>/dev/null)
+include tools/quality.mk

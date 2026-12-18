@@ -1,5 +1,7 @@
 # Working agreement
 
+- Trước mọi task code/review, đọc [project SKILL.md](SKILL.md). User review mới nhất yêu cầu native binderSocket typed interfaces/Proxy/Stub, một implementation hiện hành, không nlohmann/generic JSON RPC, format theo root .clang-format. Main agent trực tiếp review compliance trước publish; các draft/version-specific instructions phía dưới là lịch sử và không cho phép giữ duplicate implementation.
+
 - Đọc README, docs/project/status.md, workflow.md, backlog.md và câu hỏi mở đầu phiên.
 - Trao đổi bằng tiếng Việt; giữ thuật ngữ kỹ thuật khi hữu ích.
 - User và assistant cộng tác ở nhiều vai trò. Ghi đúng ai đề xuất, ai review; self-review không phải independent review.

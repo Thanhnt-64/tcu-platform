@@ -1,14 +1,14 @@
 #pragma once
 
+#include "../../interface/Types.h"
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
 
-namespace tcu::ada::v1 {
+namespace tcu::ada {
 using UdsBytes = std::vector<std::uint8_t>;
-enum class ResponseKind { Positive, Negative, Pending, Invalid };
 struct Validation {
     ResponseKind kind = ResponseKind::Invalid;
     std::string error;
@@ -16,7 +16,8 @@ struct Validation {
 
 // Caller supplies the selected ECU/operation catalog. This helper does not
 // invent unknown DID lengths, session policy, source matching or timeouts.
-inline Validation ValidateResponse(const UdsBytes& request, const UdsBytes& response,
+inline Validation ValidateResponse(const UdsBytes& request,
+                                   const UdsBytes& response,
                                    const std::map<std::uint16_t, std::size_t>& did_lengths) {
     const auto invalid = [](const char* text) { return Validation{ResponseKind::Invalid, text}; };
     if (request.empty() || response.empty() || request.size() > 4095 || response.size() > 4095)
@@ -86,8 +87,8 @@ inline Validation ValidateResponse(const UdsBytes& request, const UdsBytes& resp
         if (request.size() == 2 && (request[1] & 0x7f) == 3) {
             if (response.size() != 2)
                 return invalid("Clear-all dynamic DID response has unexpected data");
-        } else if (request.size() < 4 || response.size() != 4 ||
-                   request[2] != response[2] || request[3] != response[3]) {
+        } else if (request.size() < 4 || response.size() != 4 || request[2] != response[2] ||
+                   request[3] != response[3]) {
             return invalid("Dynamic DID echo mismatch");
         }
         break;
@@ -96,4 +97,4 @@ inline Validation ValidateResponse(const UdsBytes& request, const UdsBytes& resp
     }
     return {ResponseKind::Positive, {}};
 }
-} // namespace tcu::ada::v1
+} // namespace tcu::ada

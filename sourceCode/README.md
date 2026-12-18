@@ -1,53 +1,40 @@
 # Source code layout
 
-Current work: [Diagnostic V2](diagnostic-v2.md); [checkpoint](../docs/project/diagnostic-v2-progress.md) và [verification](../docs/verification/diagnostic-v2-verification.md) là current scope/evidence.
-
-Hiện tại: [Diagnostic V1 — build/run/source map](diagnostic-v1.md), [thiết kế](../docs/swe3/diagnostic-v1-design.md), [verification](../docs/verification/diagnostic-v1-verification.md). ADA/RemoteDiag/MCU là process riêng; các draft typed cũ vẫn giữ để regression.
-
-User chọn cấu trúc này ngày 2026-12-14:
+Bắt đầu tại [Diagnostic — build/run/source map](diagnostic.md), [thiết kế typed binding](../docs/swe3/diagnostic-design.md) và [verification hiện hành](../docs/verification/ipc-correction-verification.md). Chỉ một implementation cho mỗi service; increment cũ lưu trong Git.
 
 ```text
 sourceCode/
-├── binderSocket/                  # SocketDesignService, Git submodule
-└── services/
-    └── configuration/
-        ├── interface/             # public *.hpp đặt trực tiếp ở đây
-        └── service/
-            ├── include/           # private *.hpp đặt trực tiếp ở đây
-            └── src/               # *.cpp
+├── binderSocket/                 # SocketDesignService, pinned Git submodule
+├── services/
+│   ├── configuration/            # declaration skeleton
+│   ├── ada/
+│   ├── remotediag/
+│   ├── mcu/
+│   └── diagnostic/
+│       ├── interface/            # public Types.h, I...Mgr.h/.cpp, Proxy/Stub
+│       └── service/
+│           ├── include/          # private headers
+│           └── src/              # manager business + main.cpp
+├── support/                      # primitive codec, clock/identity/auth helpers
+├── tools/                        # real C++ diagnostic CLI
+└── simulators/                   # ECU fixtures
 ```
 
-## Quy ước cho các service tiếp theo
+Layout theo user: `sourceCode/services/<service>/{interface,service}`; public headers đặt trực tiếp trong interface, private headers trong service/include. ConfigMgr giữ `.hpp`, các diagnostic services dùng `.h`. Include ngắn và namespace không bắt buộc lặp trong directory tree. Build cấp include directories riêng từng target; không export private headers giữa services.
 
-Mỗi business service có một module `services/<service-name>/`, chia `interface/` và `service/`. Public API/contracts đặt trực tiếp trong `interface/`; header nội bộ trong `service/include/`; implementation/source trong `service/src/`. Không có tầng folder `tcu/config` hoặc `tcu/config/service` trong include tree.
+Mỗi business service là một process. Public interface là pure virtual contract; Proxy/Stub và payload codecs có implementation `.cpp` thật. Bốn service diagnostic dùng cùng native binderSocket pattern như ADA, cùng một đường build. `support/` không sở hữu socket, registry, router, dispatch hoặc service lifecycle; không có generic RPC runtime trong `common/`.
 
-Theo screenshot user làm rõ ngày 2026-12-14, ConfigMgr dùng include ngắn như `#include "IConfigMgr.hpp"` hoặc `#include "Contracts.hpp"`, và build cấp đúng include directories cho target. Namespace C++ `tcu::config`/`tcu::config::service` và API signatures giữ nguyên; cấu trúc thư mục không bắt buộc lặp namespace. Private include directories không được export chung cho mọi service.
+## IPC dependency
 
-Template build/bootstrap/IPC/lifecycle chuẩn sẽ được thống nhất khi triển khai service/app cụ thể đầu tiên, rồi tái sử dụng cho các service sau. Thiết kế business, managers và units chi tiết vẫn theo từng service; đây là repository/header layout, chưa tự chốt business implementation template.
-
-Đọc [ConfigMgr module](services/configuration/README.md) và [SWE.3](../docs/swe3/README.md). Spec vẫn ở `docs/`; không đặt một bản spec trùng trong source tree.
-
-User tạm chuyển sang [RemoteDiag](services/remotediag/README.md) ngày2026-12-15, sau đó yêu cầu implement draft binderSocket: module `services/remotediag/` có đúng ba cặp `.h/.cpp` cho IRemoteDiagMgr, RemoteDiagMgr và RemoteDiagInputMgr. Theo tên file user chọn, public `.h` và `.cpp` ở `interface/`, private `.h` trực tiếp `service/include/`, implementation `.cpp` ở `service/src/`. Giữ header tree phẳng và include ngắn; quy ước `.hpp` trong tree ConfigMgr không buộc RemoteDiag đổi tên `.h`. Bản draft đã có shared interface/Proxy/Stub/Api, codec, runService bootstrap và MainLooper/InputMgr. Ba API trả NotImplemented khi chưa có Diagnostic/MCU backend. Service main dưới macro ở file root .cpp; client fixture sinh trong ignored build directory, không thêm production C++ files.
-
-User tiếp tục [ADA draft](services/ada/README.md) ngày2026-12-16: module services/ada có ba cặp .h/.cpp IADAMgr, ADAMgr, ADAInputMgr cùng layout phẳng. Một tester API Execute nhận logical request, validate physical CURRENT_TCU22F190 rồi gọi RemoteDiag typed Proxy. Main dưới macro trong root .cpp, fixture client sinh ở build/; chưa thêm backend nghiệp vụ. Bảng trace Markdown trong module phân biệt phần code/test đã có với requirement chưa hoàn tất.
-
-## binderSocket dependency
-
-- Upstream: [Thanhnt-64/SocketDesignService, branch dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev).
-- Checkout đầu tiên: `ff7498ae8e0a16435867829db87bae4a4802264d` ngày 2026-12-14. Gitlink của parent repo là source version authority; branch `dev` trong `.gitmodules` chỉ ra nhánh upstream để cập nhật có chủ đích.
-- Pin hiện tại: `085a1526794403d66db5eba5a31c753cc67534bb`, cập nhật từ `dev` theo yêu cầu user cùng ngày. Commit mới thêm Process/Binder, bootstrap runService và shared typed interfaces; [review service template v0](../docs/verification/bindersocket-service-template-review.md) ghi đánh giá và các điểm cần thảo luận trước khi chuẩn hóa cho TCU.
-- User báo đã test tương đối ổn định; đây là user-reported evidence, chưa là ConfigMgr/TCU integration evidence. Code upstream được giữ nguyên, gồm cả demo/tests/tools của chính repo đó; không coi các demo A/B là service TCU đã implement.
-- Các required adapters trong ConfigMgr vẫn declaration-only; clone dependency không tự link hoặc sửa core dispatch. Source `Stub` ở commit này vẫn serialize invocation bằng strand; concurrency requirements được đánh giá khi chuẩn hóa binding cho service cần dùng.
-
-Lấy đầy đủ checkout đã pin:
+User chọn [SocketDesignService/dev](https://github.com/Thanhnt-64/SocketDesignService/tree/dev). Gitlink pin hiện tại là `085a1526794403d66db5eba5a31c753cc67534bb`; `.gitmodules` không tự nâng pin khi build. Source submodule giữ nguyên. [prepare_binder.py](../tools/prepare_binder.py) áp additive native changes lên ignored build copy: explicit deadlines/context, bounded concurrent executor và optional Stop/drain. [Thiết kế](../docs/swe3/diagnostic-design.md) ghi boundary và compatibility; đây chưa là upstream contribution hoặc final template cho mọi service.
 
 ```sh
 git submodule update --init --recursive
-git -C sourceCode/binderSocket rev-parse HEAD
+make -j2 build-diagnostic
+make check-config-declarations
+make review-check
 ```
 
-Khi clone từ đầu có thể dùng `git clone --recurse-submodules --branch project-setup <tcu-platform-url>`. Không tự chạy update-remote trong build/check: một lần cập nhật IPC cần pin commit mới và giữ evidence tương ứng. Source dependency có Git history riêng; khi sửa IPC sau này, parent repo cần trỏ tới commit upstream có thể lấy lại được.
+Standalone Asio do host/cache cung cấp qua ASIO_INCLUDE khi cần. [DEPENDENCIES.md](DEPENDENCIES.md) công bố dependencies; build không tự cài thêm. [SKILL.md](../SKILL.md) và [Hook.md](../Hook.md) quy định source/review/format; root `.clang-format` áp dụng code thuộc repo, không format submodule/vendor.
 
-## Kiểm tra hiện tại
-
-Chạy `make check-config-declarations`, `make check-remotediag-declarations`, `make check-ada-declarations` và `python3 tools/check_specs.py` ở repo root. Các lệnh kiểm tra skeleton C++/tài liệu, không thay suite upstream hoặc functional tests. Hướng dẫn build/test IPC ở [binderSocket README tại pin hiện tại](https://github.com/Thanhnt-64/SocketDesignService/blob/085a1526794403d66db5eba5a31c753cc67534bb/README.md). Suite upstream đã chạy PASS trên Linux x86_64 khi review pin mới; phạm vi, môi trường và giới hạn ở review record. RemoteDiag đã có host IPC integration smoke qua Driver thật bằng `make test-remotediag`; chưa backend diagnostic/BBB tests. Source upstream không sửa; V1 dùng downstream build adaptation riêng đã ghi ở hướng dẫn trên. `make build-remotediag` build review service/client, ASIO_INCLUDE chọn đường dẫn standalone Asio nếu không nằm ở /usr/include; chi tiết ở module README. ADA dùng `make build-ada`/`make test-ada` cho chuỗi tester/ADA/RemoteDiag qua Driver; các service là process riêng.
+[ConfigMgr](services/configuration/README.md) vẫn theo SWE.3 declaration-only được user chọn; chưa business bodies/executable. Historical draft review và evidence xem [service template review](../docs/verification/bindersocket-service-template-review.md); các draft executables cũ không được giữ song song với implementation hiện hành.

@@ -32,7 +32,9 @@ struct StopContext {
     ClockStamp accepted_at;
     ClockStamp deadline;
 };
-struct DrainBudget { ClockStamp deadline; };
+struct DrainBudget {
+    ClockStamp deadline;
+};
 enum class GatePhase { Unknown, Running, Stopping };
 struct LifecycleGate {
     GatePhase phase;
@@ -41,9 +43,19 @@ struct LifecycleGate {
     ClockStamp observed_at;
     std::optional<StopContext> stop;
 };
-struct PeerDisconnected { std::string peer_session; std::string safe_reason; };
-struct TimerExpired { std::string timer_id; std::string manager_instance; };
-struct StorageStateChanged { std::string manager_instance; bool ready{}; std::string safe_reason; };
+struct PeerDisconnected {
+    std::string peer_session;
+    std::string safe_reason;
+};
+struct TimerExpired {
+    std::string timer_id;
+    std::string manager_instance;
+};
+struct StorageStateChanged {
+    std::string manager_instance;
+    bool ready{};
+    std::string safe_reason;
+};
 using MainEvent = std::variant<LifecycleGate, PeerDisconnected, TimerExpired, StorageStateChanged>;
 
 // Server-internal context supplied by a verified IPC binding, never decoded as caller claims.
@@ -61,21 +73,44 @@ class IAuthorizationPolicy {
     virtual Status Authorize(const TrustedCallContext&, AccessAction, const ReadScope&) const = 0;
 };
 
-struct ListenerRoute { std::string peer_session; std::string binding_id; };
-struct ObserveBindingRequest { ObserveOptions options; ListenerRoute listener; };
-struct ProvisioningContext { std::string verified_authority; std::string fresh_install_marker; };
-struct AdmissionTicket { std::string operation_key; std::string control_epoch; };
+struct ListenerRoute {
+    std::string peer_session;
+    std::string binding_id;
+};
+struct ObserveBindingRequest {
+    ObserveOptions options;
+    ListenerRoute listener;
+};
+struct ProvisioningContext {
+    std::string verified_authority;
+    std::string fresh_install_marker;
+};
+struct AdmissionTicket {
+    std::string operation_key;
+    std::string control_epoch;
+};
 struct CandidateChange {
     ChangeRequest request;
     std::string authenticated_principal;
     std::string content_fingerprint;
     SnapshotPtr candidate;
 };
-struct CommitWork { CandidateChange candidate; TrustedCallContext caller; };
-struct DefinitiveNoCommit { ConfigError error; };
-struct UncertainCommit { OperationRef operation; std::string safe_reason; };
+struct CommitWork {
+    CandidateChange candidate;
+    TrustedCallContext caller;
+};
+struct DefinitiveNoCommit {
+    ConfigError error;
+};
+struct UncertainCommit {
+    OperationRef operation;
+    std::string safe_reason;
+};
 using StorageCommitOutcome = std::variant<CommitReceipt, DefinitiveNoCommit, UncertainCommit>;
-struct RecoveredStore { SnapshotPtr snapshot; std::vector<CommitReceipt> retained_receipts; };
+struct RecoveredStore {
+    SnapshotPtr snapshot;
+    std::vector<CommitReceipt> retained_receipts;
+};
 struct StoreOpenOptions {
     std::string path;
     std::string catalog_version;
@@ -88,10 +123,11 @@ class IConfigStorageBackend {
     virtual ~IConfigStorageBackend() = default;
     virtual Status Open(const StoreOpenOptions&) = 0;
     virtual Result<RecoveredStore> Recover() = 0;
-    virtual Result<RecoveredStore> Provision(const StoreOpenOptions&, const Catalog&,
-                                             const ProvisioningContext&) = 0;
+    virtual Result<RecoveredStore>
+    Provision(const StoreOpenOptions&, const Catalog&, const ProvisioningContext&) = 0;
     virtual StorageCommitOutcome Commit(const CommitWork&, const AdmissionTicket&) = 0;
-    virtual Result<std::optional<CommitReceipt>> ReadReceipt(const OperationRef&, const std::string& principal) = 0;
+    virtual Result<std::optional<CommitReceipt>> ReadReceipt(const OperationRef&,
+                                                             const std::string& principal) = 0;
     virtual Status Close() = 0;
 };
 
@@ -128,6 +164,7 @@ class AdmissionGate {
     void Update(const LifecycleGate&);
     Result<AdmissionTicket> Admit(const CommitWork&);
     void CloseForNewMutations();
+
   private:
     class Impl;
     std::unique_ptr<Impl> impl_;
@@ -139,10 +176,14 @@ class IConfigProvider {
     virtual ~IConfigProvider() = default;
     virtual Result<CatalogPtr> GetCatalog(const TrustedCallContext&, const ReadScope&) = 0;
     virtual Result<ConfigView> GetConfig(const TrustedCallContext&, const ReadScope&) = 0;
-    virtual Result<ValidationReport> ValidateChange(const TrustedCallContext&, const ChangeDraft&) = 0;
-    virtual Result<CommitReceipt> ProposeChange(const TrustedCallContext&, const ChangeRequest&) = 0;
-    virtual Result<ChangeResult> GetChangeResult(const TrustedCallContext&, const OperationRef&) = 0;
-    virtual Result<SubscriptionReceipt> ObserveConfigChange(const TrustedCallContext&, const ObserveBindingRequest&) = 0;
+    virtual Result<ValidationReport> ValidateChange(const TrustedCallContext&,
+                                                    const ChangeDraft&) = 0;
+    virtual Result<CommitReceipt> ProposeChange(const TrustedCallContext&,
+                                                const ChangeRequest&) = 0;
+    virtual Result<ChangeResult> GetChangeResult(const TrustedCallContext&,
+                                                 const OperationRef&) = 0;
+    virtual Result<SubscriptionReceipt> ObserveConfigChange(const TrustedCallContext&,
+                                                            const ObserveBindingRequest&) = 0;
     virtual Status UnobserveConfigChange(const TrustedCallContext&, const SubscriptionToken&) = 0;
     virtual Result<ReportReceipt> ReportApplied(const TrustedCallContext&, const ApplyReport&) = 0;
 };

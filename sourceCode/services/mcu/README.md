@@ -1,10 +1,10 @@
-# MCU service — Diagnostic V1
+# MCU service
 
-MCU cung cấp partial-network leases và diagnostic transport cho ADA/RemoteDiag. Mỗi MCU service là một process. [Hướng dẫn build/chạy V1](../../diagnostic-v1.md), [SWE.1/ICD](../../../docs/swe1/mcu-interface-contract.md), [thiết kế increment](../../../docs/swe3/diagnostic-v1-design.md), [evidence](../../../docs/verification/diagnostic-v1-verification.md).
+MCU cung cấp partial-network leases và diagnostic transport cho ADA/RemoteDiag. Mỗi MCU service là một process. [Hướng dẫn build/chạy](../../diagnostic.md), [SWE.1/ICD](../../../docs/swe1/mcu-interface-contract.md), [thiết kế increment](../../../docs/swe3/diagnostic-v1-design.md), [evidence](../../../docs/verification/diagnostic-v1-verification.md).
 
-`interface/IMCUMgr.h` công bố native binder API trait; `service/include` giữ MCUMgr/CanTransport; `service/src` chứa implementation. MCUMgr không validate UDS SID/DID: nó kiểm route/profile/lease/transport bounds, trả complete ISO-TP PDU qua API records có source/cursor/ACK. RemoteDiag mới ghép các API chunks, ADA mới quyết định positive/negative/validation result.
+`interface/Types.h` định nghĩa DTO C++ và schema record64-byte; `interface/IMCUMgr.h/.cpp` công bố và implement14 business methods với native `ServiceProxy<IMCUMgr>`/`ServiceStub<IMCUMgr>`, authenticated bounded binary codecs; `service/include` giữ MCUMgr/CanTransport; `service/src` chứa implementation hiện hành và native Application entry point `main.cpp`. Không dùng JSON dispatcher hoặc Runtime riêng. [Checkpoint hiện hành](../../../docs/project/ipc-correction-progress.md) ghi rõ trạng thái review/test. MCUMgr không validate UDS SID/DID: nó kiểm route/profile/lease/transport bounds, trả complete ISO-TP PDU qua API records có source/cursor/ACK. RemoteDiag mới ghép các API chunks, ADA mới quyết định positive/negative/validation result.
 
-Profile chạy hiện tại **SIMCAN-USERSPACE-V1**. V2 đã implement Kernel SocketCAN/CAN_ISOTP; default backend báo NOT_READY khi capability gates không đạt. Cloud chưa chạy được kernel wire acceptance. Các API test admin chỉ dành fixture có authenticated TEST_ADMIN, không phải API của tester tool.
+Default backend là **SocketCAN/CAN_ISOTP**; `TCU_MCU_TRANSPORT=simcan` chọn engineering profile **SIMCAN-USERSPACE-V1** rõ ràng; default backend báo NOT_READY khi capability gates không đạt. Cloud chưa chạy được kernel wire acceptance. Các API test admin chỉ dành fixture có authenticated TEST_ADMIN, không phải API của tester tool.
 
 ## V2 — kernel transport
 
@@ -19,14 +19,14 @@ MCU V2 cũng sửa lease pin/accounting, deadline-before-READY commit, tombstone
 ### Chạy kiểm tra focused trong Cloud
 
 ```sh
-mkdir -p build/mcu-v2
+mkdir -p build/diagnostic/tests
 c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -pthread \
   -IsourceCode/services/mcu/service/include \
   sourceCode/services/mcu/tests/kernel_transport_test.cpp \
   sourceCode/services/mcu/service/src/KernelCanTransport.cpp \
   sourceCode/services/mcu/service/src/CanTransport.cpp \
-  -o build/mcu-v2/kernel-transport-test
-build/mcu-v2/kernel-transport-test
+  -o build/diagnostic/tests/kernel-transport-test
+build/diagnostic/tests/kernel-transport-test
 ```
 
 Đã PASS C++17/warnings-as-errors và cùng test dưới AddressSanitizer+UndefinedBehaviorSanitizer (`detect_leaks=1`, `halt_on_error=1`). Test dùng injectable syscall boundary với real pipes cho poll readiness, kiểm gates/readbacks, arm rollback/noTX, exact585CF echo, complete4095 PDU/source, oversize, bus-off, cancel, blocking close/quarantine và uncertain raw TX. Đây là **unit/injected-platform evidence**, không phải kernel protocol integration.
@@ -34,11 +34,11 @@ build/mcu-v2/kernel-transport-test
 ### Chạy acceptance trên Ubuntu host có SocketCAN
 
 ```sh
-python3 tools/check_mcu_kernel_v2.py --report build/mcu-v2/kernel-host-report.json
+python3 tools/check_mcu_kernel.py --report build/diagnostic/tests/kernel-host-report.json
 ```
 
 Tool chỉ dùng existing vcan0/vcan1, không chạy sudo hoặc đổi host config. Sau capability probe, nó build C++ host test nếu cần, khởi động [kernel ECU peers](../../simulators/kernel_ecu_simulator.py) riêng, rồi chạy actual physical VIN/4095byte response và functional3ECUs trên2buses. Raw monitor đối chiếu585CF và BS8/STmin5ms FC, DLC8, no oversize TX và close/quiet. Test input/output thật là CAN frames/kernel ISO-TP, không phải MCU API response mocks.
 
-Trong Cloud hiện tại, AF_CAN protocol1/6 đều errno97, vcan0/vcan1 và module allocation parameter không có: command đã chạy **exit77/BLOCKED**, report `build/mcu-v2/kernel-host-report.json`. C++ host test đã compile nhưng execute cũng exit77. Kernel code đã implement; **actual kernel wire acceptance còn BLOCKED**, không được suy PASS từ injected tests. Host runner chỉ bao phủ các scenarios đã liệt kê, chưa exhaustive kernel fault/soak/conformance.
+Trong Cloud hiện tại, AF_CAN protocol1/6 đều errno97, vcan0/vcan1 và module allocation parameter không có: command đã chạy **exit77/BLOCKED**, report `build/diagnostic/tests/kernel-host-report.json`. C++ host test đã compile nhưng execute cũng exit77. Kernel code đã implement; **actual kernel wire acceptance còn BLOCKED**, không được suy PASS từ injected tests. Host runner chỉ bao phủ các scenarios đã liệt kê, chưa exhaustive kernel fault/soak/conformance.
 
-SIMCAN V2 còn reject reserved FC STmin (`80..F0`, `FA..FF`) bằng FLOW_CONTROL_ERROR trước khi gửi CF; không diễn giải reserved value thành zero delay. `tests/simcan_flow_control_test.cpp` dùng peer UDP thật trao đổi TCF1 FF/FC/ACK: bốn reserved values bị từ chối/noCF, còn05 (5ms) vàF1 (100µs) truyền hoàn chỉnh. Build với CanTransport.cpp, C++17/warnings-as-errors; binary `build/mcu-v2/simcan-flow-control-test` đã PASS. Đây là userspace framebus protocol evidence riêng, không nâng kernel status.
+SIMCAN V2 còn reject reserved FC STmin (`80..F0`, `FA..FF`) bằng FLOW_CONTROL_ERROR trước khi gửi CF; không diễn giải reserved value thành zero delay. `tests/simcan_flow_control_test.cpp` dùng peer UDP thật trao đổi TCF1 FF/FC/ACK: bốn reserved values bị từ chối/noCF, còn05 (5ms) vàF1 (100µs) truyền hoàn chỉnh. Build với CanTransport.cpp, C++17/warnings-as-errors; binary `build/diagnostic/tests/simcan-flow-control-test` đã PASS. Đây là userspace framebus protocol evidence riêng, không nâng kernel status.

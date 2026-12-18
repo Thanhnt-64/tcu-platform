@@ -36,7 +36,8 @@ class ConfigMgr final : public IConfigProvider {
     Result<ValidationReport> ValidateChange(const TrustedCallContext&, const ChangeDraft&) override;
     Result<CommitReceipt> ProposeChange(const TrustedCallContext&, const ChangeRequest&) override;
     Result<ChangeResult> GetChangeResult(const TrustedCallContext&, const OperationRef&) override;
-    Result<SubscriptionReceipt> ObserveConfigChange(const TrustedCallContext&, const ObserveBindingRequest&) override;
+    Result<SubscriptionReceipt> ObserveConfigChange(const TrustedCallContext&,
+                                                    const ObserveBindingRequest&) override;
     Status UnobserveConfigChange(const TrustedCallContext&, const SubscriptionToken&) override;
     Result<ReportReceipt> ReportApplied(const TrustedCallContext&, const ApplyReport&) override;
 

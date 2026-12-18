@@ -1,0 +1,85 @@
+{
+  "reviewer": "main agent; direct/self-review, not independent reviewer",
+  "environment": {
+    "host_os": "Debian GNU/Linux13.7 (trixie)",
+    "kernel": "Linux6.18.64",
+    "architecture": "x86_64",
+    "compiler": "GCC14.2.0",
+    "language_flags": "C++17 -Wall -Wextra -Wpedantic -Werror (TCU targets)",
+    "openssl": "host3.5.7",
+    "formatter": "development tool clang-format18.1.8",
+    "target_acceptance": "Ubuntu/BeagleBone Black not executed by these host tests"
+  },
+  "checks": [
+    {
+      "check": "C++ build and focused units",
+      "command": "make -j2 build-diagnostic test-diagnostic-units",
+      "status": "PASS",
+      "local_log": "correction-build-units-final.log",
+      "log_sha256": "d16a8bc71c5ea1169918f99ba17993a5bc4c42b654ceb5acb433cefb3ac20f8e",
+      "observations": [
+        "PASS DTO catalog",
+        "PASS real pre-rename file sync failure",
+        "PASS kernel adapter",
+        "PASS real UDP frame peer",
+        "PASS ADA positive"
+      ]
+    },
+    {
+      "check": "Native upstream regression",
+      "command": "make -C build/diagnostic/binder-source -j2 test BUILD_DIR=/workspace/tcu-platform/build/diagnostic/binder ASIO_INCLUDE=/workspace/tcu-platform/build/deps/asio/include",
+      "status": "PASS",
+      "local_log": "correction-native-regression2.log",
+      "log_sha256": "36b51658babab1a36ff7e0f7732c282c5bb5dc294ad93639dd1e35926096e152",
+      "observations": [
+        "PASS three-process API",
+        "PASS graceful service/Driver shutdown",
+        "Ran 14 tests",
+        "OK"
+      ]
+    },
+    {
+      "check": "Missing trusted config startup refusal",
+      "command": "four separate native service startups without TCU_ID/TCU_AUTH_CONFIG",
+      "status": "PASS",
+      "local_log": "correction-startup-auth.log",
+      "log_sha256": "3a0fadc924770a5cc861195b1dfe28049db845fae5738fab2e6946f31712a3b8",
+      "observations": [
+        "mcu-service",
+        "diagnostic-service",
+        "remotediag-service",
+        "ada-service"
+      ]
+    },
+    {
+      "check": "Real C++ CLI local VIN/dynamic DID",
+      "command": "python3 tools/run_diagnostic.py --uds 22F190 --uds 2C01F30001000102 --uds 22F300",
+      "status": "PASS",
+      "local_log": "correction-cli-local-final.log",
+      "log_sha256": "742431d701d3b63b8bd24b7dc08838d49c5034a6a46ae94b7262e55341d49988",
+      "observations": [
+        "error=OK",
+        "response=CURRENT_TCU:6C01F300",
+        "response=CURRENT_TCU:62F3002EE0"
+      ]
+    },
+    {
+      "check": "Real C++ CLI functional three ECUs",
+      "command": "python3 tools/run_diagnostic.py --target GROUP_ALL --functional --uds 1901FF",
+      "status": "PASS",
+      "local_log": "correction-cli-functional-final.log",
+      "log_sha256": "99507a6b5e87cd1b9f62a389bbcc6c98dfbaf8a9211feacad4bb7a13ed6a1382",
+      "observations": [
+        "error=OK",
+        "response=ECU_A:590109010003",
+        "response=ECU_B:590109010003",
+        "response=ECU_C:590109010003"
+      ]
+    }
+  ],
+  "notes": [
+    "No raw logs, credentials or lease tokens committed.",
+    "Kernel actual-wire status is in ipc-correction-kernel-host.json; injected and userspace tests do not substitute for kernel acceptance.",
+    "Module-author sanitizer checks are recorded separately; these rows identify the commands directly rerun by main."
+  ]
+}

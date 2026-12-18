@@ -2,34 +2,27 @@
 
 #include "Handler.h"
 #include "ProtocolMessage.h"
-#include <cstddef>
-#include <cstdint>
 #include <mutex>
+#include <set>
 
 namespace tcu::remotediag::service {
 class RemoteDiagMgr;
-struct PeerDisconnectedEvent { ipc::EndpointId peer; };
-struct ConfigurationChangedEvent { std::uint64_t revision; };
-
-// Subscribed external notifications only; synchronous RPC/MCU replies do not
-// go through this Handler. The owning service supplies its MainLooper.
+struct PeerDisconnectedEvent {
+    ipc::EndpointId peer;
+};
+// External peer loss is coalesced on MainLooper. Synchronous service replies
+// stay on their calling worker and never become synthetic input events.
 class RemoteDiagInputMgr final : public Handler {
   public:
-    RemoteDiagInputMgr(Looper&, RemoteDiagMgr& owner);
-    ~RemoteDiagInputMgr() override;
-    RemoteDiagInputMgr(const RemoteDiagInputMgr&) = delete;
-    RemoteDiagInputMgr& operator=(const RemoteDiagInputMgr&) = delete;
+    RemoteDiagInputMgr(Looper&, RemoteDiagMgr&);
     void OnPeerDisconnected(const PeerDisconnectedEvent&);
-    void OnConfigurationChanged(const ConfigurationChangedEvent&);
     void Deactivate();
+
   private:
-    enum { PeerDisconnected = 1, ConfigurationChanged = 2 };
-    void Post(int what, std::uint64_t value);
     void handleMessage(const Message&) override;
     RemoteDiagMgr& owner_;
     std::mutex mutex_;
-    std::size_t pending_ = 0;
-    bool stopped_ = false;
-    static constexpr std::size_t maxPending = 64; // Draft event-count budget.
+    std::set<ipc::EndpointId> peers_;
+    bool scheduled_ = false, overflow_ = false, stopped_ = false;
 };
 } // namespace tcu::remotediag::service

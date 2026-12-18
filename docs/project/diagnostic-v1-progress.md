@@ -1,5 +1,7 @@
 # Diagnostic V1 — checkpoint để tiếp tục sau credit reset
 
+> Historical checkpoint. Để resume công việc hiện tại, đọc [IPC correction checkpoint](ipc-correction-progress.md); không rerun commands cũ trên source đã thay binding.
+
 Status: **SIMCAN V1 code/test + bàn giao hoàn tất; publication xác minh bằng Git remote, chưa whole-spec acceptance**. Checkpoint này được root cập nhật theo yêu cầu user lưu process. Đây là file tiếp tục công việc; không thay spec hoặc verification evidence chi tiết.
 
 ## Mục tiêu và authorization còn hiệu lực

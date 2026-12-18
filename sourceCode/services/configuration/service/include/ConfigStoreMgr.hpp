@@ -15,10 +15,13 @@ class ConfigStoreMgr {
     Result<CommitReceipt> ProposeChange(const TrustedCallContext&, const ChangeRequest&);
     Result<ChangeResult> GetOperation(const TrustedCallContext&, const OperationRef&) const;
     Result<SnapshotPtr> AttachObserverAndCapture(const TrustedCallContext&,
-                                                const ObserveBindingRequest&, const SubscriptionReceipt&);
+                                                 const ObserveBindingRequest&,
+                                                 const SubscriptionReceipt&);
     Status BeginDrain(const StopContext&);
+
   private:
-    Result<ChangeResult> LookupRetainedOrInFlight(const TrustedCallContext&, const ChangeRequest&) const;
+    Result<ChangeResult> LookupRetainedOrInFlight(const TrustedCallContext&,
+                                                  const ChangeRequest&) const;
     void PublishCommitted(const CommitReceipt&, const SnapshotPtr&);
     class Impl;
     std::unique_ptr<Impl> impl_;

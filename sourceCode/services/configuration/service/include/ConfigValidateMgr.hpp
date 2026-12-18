@@ -9,7 +9,9 @@ class ConfigValidateMgr {
     Status LoadCatalog(const std::string& trusted_path);
     Result<CatalogPtr> GetCatalog(const ReadScope&) const;
     Result<ValidationReport> ValidateChange(const ChangeDraft&, const SnapshotPtr&) const;
-    Result<CandidateChange> BuildCandidate(const TrustedCallContext&, const ChangeRequest&, const SnapshotPtr&) const;
+    Result<CandidateChange>
+    BuildCandidate(const TrustedCallContext&, const ChangeRequest&, const SnapshotPtr&) const;
+
   private:
     Status ValidateTypesAndRanges(const Patch&) const;
     Status ValidateCrossFields(const SnapshotPtr&) const;

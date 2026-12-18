@@ -1,16 +1,25 @@
 #pragma once
-#include "v1/Rpc.hpp"
+
+#include "DiagnosticState.h"
+#include "IDiagnosticMgr.h"
 #include <memory>
+
 namespace tcu::diagnostic::service {
-class DiagnosticMgr final : public tcu::v1::IJsonService {
+class DiagnosticMgr final : public IDiagnosticMgr {
   public:
-    explicit DiagnosticMgr(tcu::v1::Runtime&);
+    explicit DiagnosticMgr(ipc::rpc::Binder&);
     ~DiagnosticMgr() override;
-    tcu::v1::Json Invoke(const tcu::v1::Json&) override;
-    std::string ServiceName() const override { return "tcu.diagnostic"; }
-    void Stop() override;
+    static std::shared_ptr<DiagnosticMgr> create(ipc::rpc::Binder&);
+    ExecutionResult Execute(const ExecutionRequest&) override;
+    CapabilitiesResult GetCapabilities(const RequestContext&) override;
+    StateResult GetState(const RequestContext&) override;
+    Result SetLiveFixture(const SetLiveFixtureRequest&) override;
+    Result ReplaceDtcDataset(const ReplaceDtcDatasetRequest&) override;
+    Result ResetFixture(const ResetFixtureRequest&) override;
+    Result ConfigureFaults(const ConfigureFaultsRequest&) override;
+    void Stop();
+
   private:
-    struct Impl;
-    std::unique_ptr<Impl> impl_;
+    DiagnosticState state_;
 };
 } // namespace tcu::diagnostic::service

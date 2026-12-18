@@ -2,6 +2,12 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-18–19 — Sửa kiến trúc/code sau user review
+
+User yêu cầu xử lý MCU format, dùng native binderSocket theo ADA, bỏ duplicate V1/V2 implementations và generic common runtime; phản đối nlohmann tự thêm. Main nhận trách nhiệm review thiếu sót của publication7174bc1, không coi tester functional PASS là architecture acceptance. User yêu cầu project SKILL/Hook để giữ quy ước, tiếp tục theo [checkpoint](ipc-correction-progress.md).
+
+Đã chuyển cả4service sang typed business Interface/Proxy/Stub có `.cpp`, native runService và consumers getService<Api>(). Xóa generic JSON runtime, nlohmann và SQLite; Diagnostic giữ durability bằng bounded binary atomic snapshot. Một current manager/service; old source/build/runner lưu trong Git. Root .clang-format/format-tool/guards/precommit wiring áp dụng project source, submodule giữ pin sạch. Main review tìm/sửa native auth error mapping/startup credential check; integration tìm UUID lowercase decode và TesterPresent budget cộng20ms. Fresh finalfast17PASS, external18PASSgroups/19IDs+5scopePARTIAL, actual420.7s LONG PASS;239frozenhashes stable. Native upstream full suite, main focused state/fsync/kernel-injected/realUDP/ADA units, real C++CLI local/functional, Configdeclarations vàqualitychecks PASS. Main direct review đã lưu; kernelhost exit77/BLOCKED vàtargetUbuntu/BBB chưa acceptance. Không dùng old PASS để chứng minh source mới. Hướng dẫn build/run/doc links đang chuyển về [bản hiện hành](../../sourceCode/diagnostic.md).
+
 ## 2026-12-18 — Diagnostic V2 hoàn thiện code và remaining verification
 
 User yêu cầu V2 sau khi làm rõ V1 chưa đầy đủ spec, và nhắc tiếp tục khi quota ngắt. Root giữ [durable checkpoint](diagnostic-v2-progress.md), một local WIP20c77b5 trên publishedf22c1ca; không rewrite V1. Ba role MCU/localDiagnostic/independenttester được resume sau quota/session interruptions, source ownership ghi trong checkpoint.
@@ -22,7 +28,7 @@ Tester độc lập tìm MCU bounded ReadChunk wait trả nhầm API_DEADLINE_EX
 
 Root self-review bổ sung MCU destructor join/reset transport reader trước reverse member destruction; không reset trong Stop khi live TX còn dùng transport. Full saufix và strict SIGTERM trong long-RX/pendingRead đều pass, MCUexit0/3.4ms tại lần đo; không claim mọi interleaving.
 
-Full healthy suite exit0:18PASSgroups/19caseIDs,5PARTIAL, kernel BLOCKED; partial512byte không false success, long4095byte + actual TesterPresent, functional3ECUs, no-retry/timeouts, queue saturation và64lease cap. Opt-in1024network-ID cache bound có evidence riêng. Native transport/rpc/driver, legacy declaration/IPC và validator unit regressions được root kiểm thêm; exact scope ở [verification](../verification/diagnostic-v1-verification.md). Hướng dẫn/launcher cho user tự chạy ở [source guide](../../sourceCode/diagnostic-v1.md). Chưa whole-spec/BBB/soak/ISO conformance hoặc formal user acceptance.
+Full healthy suite exit0:18PASSgroups/19caseIDs,5PARTIAL, kernel BLOCKED; partial512byte không false success, long4095byte + actual TesterPresent, functional3ECUs, no-retry/timeouts, queue saturation và64lease cap. Opt-in1024network-ID cache bound có evidence riêng. Native transport/rpc/driver, legacy declaration/IPC và validator unit regressions được root kiểm thêm; exact scope ở [verification](../verification/diagnostic-v1-verification.md). Hướng dẫn/launcher cho user tự chạy ở [source guide](https://github.com/Thanhnt-64/tcu-platform/blob/f22c1ca/sourceCode/diagnostic-v1.md). Chưa whole-spec/BBB/soak/ISO conformance hoặc formal user acceptance.
 
 ## 2026-12-16 — ADA draft và trace Markdown của increment
 

@@ -496,7 +496,7 @@ Draft đầy đủ nghĩa là business/API/error/limit/scenario choices đã vi�
 
 ## Implementation checkpoint — Diagnostic V1 2026-12-18
 
-User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification](../verification/diagnostic-v1-verification.md) là current evidence và [run guide](../../sourceCode/diagnostic-v1.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
+User đã giao implement ba service MCU/RemoteDiag/ADA và tester độc lập. [V1 design](../swe3/diagnostic-v1-design.md) lưu selected engineering policy/allocation; [verification hiện hành](../verification/ipc-correction-verification.md) ghi kết quả sau user review và [run guide](../../sourceCode/diagnostic.md) để đọc/chạy code. Các mô tả NOT_RUN hoặc chưa-backend ở checkpoint cũ phía trên là lịch sử tại thời điểm viết, không thay current status.
 
 Coverage chỉ áp SIMCAN-USERSPACE-V1 và selected operations; không tự Verified toàn SWE.1 hoặc user-accept các DP. Kernel MCU-SIM-1 backend và local Diagnostic vẫn chưa implement; expiry/soak/quota/replay còn PARTIAL theo verification. Yêu cầu gốc và ID được giữ nguyên.
 

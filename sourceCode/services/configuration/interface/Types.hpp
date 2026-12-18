@@ -17,7 +17,10 @@ using Revision = std::uint64_t;
 using Value = std::variant<std::monostate, std::int64_t, bool, std::string>;
 struct Unit {};
 
-struct OperationRef { std::string store_id; std::string request_id; };
+struct OperationRef {
+    std::string store_id;
+    std::string request_id;
+};
 struct ClockStamp {
     std::string boot_id;
     std::string clock_id;
@@ -28,18 +31,49 @@ struct TargetRef {
     Revision owner_revision{};
     std::string snapshot_digest;
 };
-struct OwnerTarget { std::string owner; TargetRef target; };
-struct ReadScope { std::vector<std::string> owners; std::vector<std::string> keys; };
-struct RpcCallOptions { std::chrono::milliseconds timeout{}; };
+struct OwnerTarget {
+    std::string owner;
+    TargetRef target;
+};
+struct ReadScope {
+    std::vector<std::string> owners;
+    std::vector<std::string> keys;
+};
+struct RpcCallOptions {
+    std::chrono::milliseconds timeout{};
+};
 
 enum class ErrorCode {
-    InvalidRequest, UnknownKey, TypeRangeError, CrossFieldError,
-    AuthDenied, OwnerIdentityMismatch, CatalogUnsupported, OwnerValidationRequired,
-    ConfigConflict, RequestConflict, StoreMismatch, AdmissionExpired, ClockDomainMismatch,
-    ConfigBusy, ResultCapacity, StorageCapacity, StorageFailed, StoreNotReady,
-    OutcomeUnknown, HistoryExpired, ResultNotKnown, ReconcileRequired, StaleReport,
-    SecretReferenceUnavailable, Stopping, LifecycleAuthorityUnknown, Unsupported,
-    RpcTimeout, Disconnected, ProtocolFailure
+    InvalidRequest,
+    UnknownKey,
+    TypeRangeError,
+    CrossFieldError,
+    AuthDenied,
+    OwnerIdentityMismatch,
+    CatalogUnsupported,
+    OwnerValidationRequired,
+    ConfigConflict,
+    RequestConflict,
+    StoreMismatch,
+    AdmissionExpired,
+    ClockDomainMismatch,
+    ConfigBusy,
+    ResultCapacity,
+    StorageCapacity,
+    StorageFailed,
+    StoreNotReady,
+    OutcomeUnknown,
+    HistoryExpired,
+    ResultNotKnown,
+    ReconcileRequired,
+    StaleReport,
+    SecretReferenceUnavailable,
+    Stopping,
+    LifecycleAuthorityUnknown,
+    Unsupported,
+    RpcTimeout,
+    Disconnected,
+    ProtocolFailure
 };
 struct ConfigError {
     ErrorCode code;
@@ -69,7 +103,10 @@ struct ParameterDefinition {
     Sensitivity sensitivity;
     std::vector<std::string> validator_ids;
 };
-struct OwnerDefinition { std::string owner; TrackingMode tracking; };
+struct OwnerDefinition {
+    std::string owner;
+    TrackingMode tracking;
+};
 struct CrossFieldRule {
     std::string rule_id;
     std::vector<std::string> keys;
@@ -140,7 +177,10 @@ struct ConfigView {
 };
 
 // Preserve duplicate entries so validation can reject them; do not use a map here.
-struct PatchEntry { std::string key; Value value; };
+struct PatchEntry {
+    std::string key;
+    Value value;
+};
 using Patch = std::vector<PatchEntry>;
 struct ChangeDraft {
     std::string store_id;
@@ -182,8 +222,14 @@ struct OwnerHello {
     std::string catalog_version;
     std::string schema_version;
 };
-struct ObserveOptions { ReadScope scope; std::optional<OwnerHello> owner_hello; };
-struct SubscriptionToken { std::string id; std::string manager_instance; };
+struct ObserveOptions {
+    ReadScope scope;
+    std::optional<OwnerHello> owner_hello;
+};
+struct SubscriptionToken {
+    std::string id;
+    std::string manager_instance;
+};
 struct SubscriptionReceipt {
     SubscriptionToken token;
     std::optional<OwnerSession> report_session;
@@ -202,6 +248,9 @@ struct ApplyReport {
     std::optional<ActivationAttempt> attempt;
     ClockStamp evaluated_at;
 };
-struct ReportReceipt { OwnerSession session; std::uint64_t report_sequence{}; };
+struct ReportReceipt {
+    OwnerSession session;
+    std::uint64_t report_sequence{};
+};
 
 } // namespace tcu::config

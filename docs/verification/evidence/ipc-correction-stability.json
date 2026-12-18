@@ -1,0 +1,36 @@
+{
+  "manifest": "build/diagnostic/tester-frozen-manifest-final.json",
+  "checked_files": 239,
+  "stable": true,
+  "changed_or_missing": [],
+  "added": [],
+  "reports": {
+    "build/diagnostic/tester-fast-final2.json": {
+      "status_counts": {
+        "PASS": 17,
+        "NOT_RUN": 1,
+        "BLOCKED": 1
+      },
+      "sensitive_field_names": [],
+      "requires_redaction": false
+    },
+    "build/diagnostic/tester-external-final.json": {
+      "status_counts": {
+        "PASS": 18,
+        "PARTIAL": 5,
+        "BLOCKED": 1
+      },
+      "sensitive_field_names": [],
+      "requires_redaction": false
+    },
+    "build/diagnostic/tester-long-final.json": {
+      "status_counts": {
+        "PASS": 1,
+        "NOT_RUN": 17,
+        "BLOCKED": 1
+      },
+      "sensitive_field_names": [],
+      "requires_redaction": false
+    }
+  }
+}

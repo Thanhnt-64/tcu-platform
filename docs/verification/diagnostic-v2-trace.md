@@ -1,5 +1,7 @@
 # Diagnostic V2 — allocation và evidence map
 
+> Historical evidence của checkout trước user review. Kết quả này không verify corrected source; xem [verification hiện hành](ipc-correction-verification.md). Các commands cũ chỉ áp dụng mốc Git tương ứng.
+
 Mục đích: từ business requirement tìm đúng implementation và case, không gán Verified hàng loạt chỉ vì một suite pass. [Kết quả độc lập](diagnostic-v2-verification.md), [thiết kế](../swe3/diagnostic-v2-design.md), [source hashes](evidence/diagnostic-v2-source-hashes.json). V1 giữ nguyên lịch sử; V2 là evidence bổ sung.
 
 | Requirement family / concern | Implementation | V2 evidence / giới hạn |

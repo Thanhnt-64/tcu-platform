@@ -1,82 +1,74 @@
-# Local Diagnostic service — V2
+# Local Diagnostic service
 
-Diagnostic là UDS server của **chính TCU**, chạy trong một process riêng. Luồng là CLI → ADA → RemoteDiag → Diagnostic; request local không mở partial network, không đi CAN/MCU và không reset BBB.
-
-Implementation theo [LOCAL-DIAG-1](../../../docs/swe1/diagnostic-requirements.md) và [catalog LOCAL-DATA-1](../../../docs/swe1/diagnostic-data-catalog.md). Những DID/DTC và giới hạn này là dữ liệu mô phỏng của dự án, không phải cấu hình ECU thương mại hoặc tuyên bố ISO conformance.
-
-## Vai trò của các file
+Diagnostic là UDS server của chính TCU, chạy một process riêng. Luồng CLI → ADA → RemoteDiag → Diagnostic không mở partial network hoặc CAN. Implementation hiện hành theo [LOCAL-DIAG-1](../../../docs/swe1/diagnostic-requirements.md) và [catalog](../../../docs/swe1/diagnostic-data-catalog.md); values là simulated fixtures, chưa claim ISO conformance.
 
 | File | Trách nhiệm |
 |---|---|
-| [IDiagnosticMgr.h](interface/IDiagnosticMgr.h) | Native binder API trait `tcu.diagnostic`, service ID `0x1301` |
-| [DiagnosticMgr.h](service/include/DiagnosticMgr.h), [DiagnosticMgr.cpp](service/src/DiagnosticMgr.cpp) | Process bootstrap, đọc trusted caller từ Runtime, gọi business state |
-| [DiagnosticState.h](service/include/DiagnosticState.h), [DiagnosticState.cpp](service/src/DiagnosticState.cpp) | UDS parser/catalog, dynamic definitions, DTC state và transaction boundary |
-| [diagnostic_state_test.cpp](tests/diagnostic_state_test.cpp) | Golden byte vectors, bounds, rollback, restart, concurrent views và corrupt-store recovery |
+| [Types.h](interface/Types.h) | Public C++ DTOs, enum errors/addressing/quality và bounds |
+| [IDiagnosticMgr.h](interface/IDiagnosticMgr.h), [IDiagnosticMgr.cpp](interface/IDiagnosticMgr.cpp) | Business methods, native ServiceProxy/ServiceStub, bounded binary payload codecs, Api0x1301/name tcu.diagnostic |
+| [DiagnosticMgr.cpp](service/src/DiagnosticMgr.cpp) | Native Binder construction/create, verified CurrentCaller scope và process bootstrap |
+| [DiagnosticState.cpp](service/src/DiagnosticState.cpp) | UDS/catalog, coherent RAM state, CAS/immutable captures và durable snapshot |
+| [diagnostic_state_test.cpp](tests/diagnostic_state_test.cpp) | Pure DTO goldens, persistence, corruption, concurrent read/write và resource limits |
+| [diagnostic_sync_fault_test.cpp](tests/diagnostic_sync_fault_test.cpp) | Actual syscall failure positions bằng linker fsync wrapper, không production test hook |
 
-State được bảo vệ bằng một mutex. Mỗi request đọc dữ liệu và `did_lengths` từ cùng snapshot; admin mutation chỉ công bố state mới sau khi SQLite COMMIT thành công. Dynamic DID definitions chỉ giữ ordered source references trong RAM; đọc lại lấy current source values. Không Singleton, không gộp implementation vào RemoteDiag.
+Public headers đặt trực tiếp trong interface/. Không có transport/registry/dispatcher thứ hai. Native binderSocket giữ framing/routing/correlation/executor/lifecycle; Stub xác thực payload bằng support/BinderAuth.h rồi gọi đúng business method. Role lấy từ verified CallingPeerScope, không nằm trong DTO caller-supplied. Composition root là service/src/main.cpp, bootstrap native `ipc::rpc::runService` với16 business threads và concurrent dispatch; business state vẫn đồng bộ bằng một mutex.
 
-## Protocol đã triển khai
+## Contract và quyền
 
-- `0x22`: F190, F189, 0100, 0101 và dynamic F300..F303; tối đa 4 DID occurrences, giữ duplicate/order, bỏ ordinary unknown DID khi còn record hỗ trợ. Allocated dynamic DID chưa define trả NRC31, kể cả request trộn static.
-- `0x19`: subfunctions 01/02/03, availability `09`, format `01`; status mask lọc bằng bitwise AND. 03 chỉ liệt kê các snapshot association thật, không phát snapshot payload.
-- `0x2C`: define/append01 và clear03. Mỗi slot tối đa 8 ranges / 32 bytes; rejected append không đổi định nghĩa cũ. Clear namespace F200..F3FF rộng hơn define allocation F300..F303. Không define-by-memory02.
-- Profile chỉ default session. Những SID khác trả NRC11 dưới physical addressing. SPRMIB và functional NRC suppression theo SRS; `suppressed:true` là internal routing outcome, không phải positive UDS PDU giả.
-- Request tối đa 64 bytes, positive PDU tối đa 128 bytes. Kiểm format/unsupported subfunction trước provider/storage readiness. Provider không sẵn sàng hoặc kho hỏng trả typed platform error, không bịa NRC cho storage failure.
+RequestContext gồm api_major u16=1, request_id 1..64 printable ASCII bytes, call_deadline_mono_ns i64 absolute monotonic nanoseconds. Các request kế thừa context; không có operation string/generic Invoke. Result giữ request_id/source CURRENT_TCU/error/detail/fixture_revision/live_revision/did_lengths từ cùng business lock/snapshot. Errors là enum trong Types.h; storage failure không được chuyển thành NRC.
 
-## API và quyền
-
-Semantic request chung có `api_major:1`, `request_id` dài 1..64 printable ASCII, `operation`, `call_deadline_mono_ns` là absolute monotonic nanoseconds dạng decimal string. Runtime xác thực role/instance; role không lấy từ JSON body.
-
-`Execute` chỉ cho **DIAG_BRIDGE**; thêm `target:"CURRENT_TCU"`, `addressing:"PHYSICAL"|"FUNCTIONAL"`, `uds_hex` uppercase không khoảng trắng. Reply giữ request ID/source, `error`, `uds_hex:null|string`, `suppressed`, `fixture_revision`, `live_revision` và `did_lengths`. Bốn static lengths cố định; dynamic lengths có thể thay sau define/clear. RemoteDiag/ADA dùng metadata cùng snapshot để kiểm cấu trúc raw PDU.
-
-Các controls dưới đây chỉ cho **TEST_ADMIN**, tách khỏi UDS:
-
-| Operation | Input / kết quả |
+| Native operation ID / method | Typed input/output và quyền |
 |---|---|
-| GetState | Trả `ready`, `revision`, complete `dataset`, `live`, giới hạn và tên recovery backup hiện tại; không thay state |
-| GetCapabilities | Như summary GetState, không trả full dataset; DIAG_BRIDGE cũng có quyền read-only |
-| SetLiveFixture | `expected_live_revision`, `supply_voltage_mv:0..65535`, `boot_counter:0..4294967295`, optional `quality:"GOOD"|"NOT_READY"`; update volatile, tăng live revision |
-| ReplaceDtcDataset | `expected_revision`, complete `dataset`; CAS conflict trả REVISION_CONFLICT, validation lỗi giữ bản cũ, existing capture cùng key phải bất biến |
-| ResetFixture | Cùng CAS/schema; cho phép thay cả test scenario, reset live defaults và clear dynamic RAM sau successful durable commit |
-| ConfigureFaults | `fail_next_commit:bool`; injected pre-commit failure trả STORAGE_ERROR, rollback giữ committed dataset trước đó |
+|1 Execute | ExecutionRequest(target CURRENT_TCU, Addressing Physical/Functional, uds_request Bytes≤64) → ExecutionResult(uds_response Bytes≤128, suppressed bool). Chỉ DIAG_BRIDGE |
+|2 GetCapabilities | RequestContext → CapabilitiesResult(ready/reason/recovery_backup/profile_id/limits/live). DIAG_BRIDGE hoặc TEST_ADMIN |
+|3 GetState | RequestContext → StateResult(capabilities + dataset). Chỉ TEST_ADMIN |
+|4 SetLiveFixture | expected_live_revision/supply_voltage_mv u16/boot_counter u32/Quality Good hoặc NotReady → Result. Chỉ TEST_ADMIN; volatile CAS |
+|5 ReplaceDtcDataset | expected_revision + Dataset → Result. Chỉ TEST_ADMIN; immutable same-key captures |
+|6 ResetFixture | Replacement + confirm_reinitialize bool → Result. Chỉ TEST_ADMIN; reset toàn scenario/live/dynamic sau durable commit |
+|7 ConfigureFaults | fail_next_commit bool → Result. Chỉ TEST_ADMIN; one-shot precommit fault |
 
-Dataset schema: `{schema_version:1,catalog_version:1,revision?:nextRevision,dtcs:[...]}`. Bắt buộc đủ ba DTC `012345`, `0ABCDE`, `112233`, không duplicate/unknown code. Mỗi entry có `status` thuộc 00/01/08/09 và `captures` tối đa 4. Capture là `{number:1..254,catalog_version:1,fixture_revision:positiveInteger,fields:{"0100":"fourHexDigits","0101":"eightHexDigits"}}`. Number unique trong DTC; fields và metadata được giữ bất biến nếu key vẫn tồn tại. Nếu có `dataset.revision`, nó phải bằng expected revision + 1; có thể bỏ field này để server gán next revision.
+Dataset có schema_version/catalog_version u16=1, revision u64 và vector đúng ba DTC. Revision0 trong fixture request nghĩa là next revision; nonzero phải bằng expected+1. Stored revision positive. DTC code u32 chỉ nhận012345/0ABCDE/112233; status u8 thuộc00/01/08/09; tối đa4 captures mỗi DTC. Capture gồm number u8 trong01..FE, catalog_version1, fixture_revision positive và fixed arrays2/4 bytes của0100/0101. Array lengths được bảo đảm bằng C++ type/wire layout. Captures được sort theo number; DTCs sort theo code. Same-key capture metadata/bytes bất biến với Replace; Reset có thể thay toàn scenario.
 
-## Persistence, thời gian và recovery
+## Behavior và persistence
 
-`TCU_DIAG_STATE_DIR` phải được cấu hình rõ. Kho mới chỉ seed revision1 khi thư mục thật sự trống; file tồn tại nhưng rỗng/hỏng không được tự ghi defaults. SQLite lưu một validated JSON dataset, tối đa 16384 bytes, với synchronous FULL và durable transaction. Dynamic definitions/live fixture không persist qua restart; injected DTC statuses/captures có persist.
+Một mutex bảo vệ mọi mutable state và metadata phản hồi. 22 hỗ trợ bốn static DIDs và F300..F303, tối đa4 occurrences, giữ duplicate/order và ordinary unknown omission. Allocated dynamic DID chưa define trả31 kể cả mixed22. 2C01 append static references nguyên tử, tối đa8 ranges/32bytes; numeric scalar chỉ whole-value, ASCII cho phép substring. 2C03 clear namespace F200..F3FF hoặc clear-all, idempotent. 19 hỗ trợ01/02/03, mask09/format01;03 chỉ trả identifiers của captures đã lưu thật. SPRMIB chỉ suppress positive; functional NRC suppression giữ13/14. Format/subfunction được kiểm trước provider/store readiness. Provider NotReady trả typed BackendUnavailable cho valid live reads, static VIN/software vẫn đọc được.
 
-Main database và từng SQLite sidecar được kiểm regular-file và tối đa 1 MiB trước load; `max_page_count` được đặt/read-back để bound live database. SQLite length/SQL limits và progress callback mỗi 1000 VM steps kiểm processing deadline/Stop. Handler dùng deadline sớm hơn giữa caller deadline và 100 ms từ admission; busy timeout 20 ms. Đây là healthy-load target, không phải hard real-time guarantee cho OS/fsync bị stall. Nếu deadline hết sau một commit đã xảy ra, caller phải query revision để đối chiếu, không tự replay mutation.
+`TCU_DIAG_STATE_DIR` phải cấu hình rõ. Thư mục mới thật sự trống mới initialize revision1. `diagnostic.bin` là bounded binary snapshot gồm magic, service dataset codec và SHA-256 checksum qua existing support utility. File phải regular/no-follow, nonempty và≤16384bytes trước allocate/load. Không implicit reseed corrupt/unreadable/missing store. Dataset và metadata đều validate trước phục vụ19. Live fixture/dynamic references chỉ RAM, reset về defaults/empty sau restart; committed DTC/captures giữ qua restart.
 
-Kho NOT_READY chỉ được reinitialize bởi `ResetFixture` có `expected_revision:0`, valid revision1 dataset và **`confirm_reinitialize:true`**. Original database/sidecars được rename sang `.quarantine-*`; failed replacement được giữ `.reset-failed-*`, original được phục hồi nếu recovery thất bại. Không silently xóa corruption evidence. Tối đa 16 recovery artifacts, mỗi attempt dành trước 8 slots; hết headroom trả RESOURCE_EXHAUSTED để operator dọn sandbox có chủ đích. Controls này chỉ tác động thư mục test đã cấu hình, không thực hiện UDS reset hay thay phần cứng.
+Commit ghi một staging file cố định `.diagnostic.pending` (0600/exclusive/no-follow), fsync file, atomic rename rồi fsync directory. Chỉ công bố memory view/ACK sau successful directory sync. Injected fault hoặc write/file-sync/rename failure trước rename giữ old file/revision. Directory-sync failure sau rename trả OutcomeUncertain, latch NOT_READY và yêu cầu explicit recovery; không rollback giả hoặc ACK. Deadline được kiểm trước mutation/rename; nếu native caller timeout sau commit thì cần query revision, không tự replay. Admission cap100ms không là hard real-time guarantee cho filesystem syscall bị stall.
 
-## Build và kiểm tra unit
+NOT_READY chỉ recovery bằng ResetFixture(expected_revision0, valid revision1 dataset, confirm_reinitialize=true). Original regular file được hardlink sang diagnostic.bin.quarantine-<monotonic>; atomic replacement không sửa original evidence. Tối đa16 quarantine files, mỗi file≤16384bytes; staging chỉ một tên cố định. Oversized/nonregular original hoặc artifacts yêu cầu operator cleanup sandbox có chủ đích, trả ResourceExhausted. Precommit fault xảy ra trước tạo evidence/staging và giữ exact old bytes. Không xóa evidence tự động. Stale staging sau crash chỉ được dọn khi committed file đã validate thành công.
 
-Ở repo root, `make build-diagnostic-v2` tạo `build/v1/diagnostic-service` cùng các service của chuỗi. Process argv1 là native Driver port; cần auth environment của common Runtime và `TCU_DIAG_STATE_DIR`. Root quản lý launcher/build chung; [checkpoint V2](../../../docs/project/diagnostic-v2-progress.md) giữ trạng thái tích hợp.
+## Kiểm tra
 
-Standalone business unit test:
+Root quản lý native binder build adapter và integration executable. Unit tests dùng support/BinaryCodec.cpp, Utilities.cpp và interface codec, host OpenSSL đã có của authentication; không thêm runtime library. Dùng adapted binder headers ở build/diagnostic/binder-source và Asio ở build/deps/asio/include. Ví dụ sau build adapter:
 
 ```sh
 g++ -std=c++17 -O0 -g -Wall -Wextra -Wpedantic -Werror \
-  -IsourceCode/third_party/nlohmann/include \
+  -ffunction-sections -fdata-sections -IsourceCode \
+  -IsourceCode/services/diagnostic/interface \
   -IsourceCode/services/diagnostic/service/include \
-  -Ibuild/deps/sqlite/include \
+  -Ibuild/deps/asio/include \
+  -Ibuild/diagnostic/binder-source/framework/application/include \
+  -Ibuild/diagnostic/binder-source/framework/logging/include \
+  -Ibuild/diagnostic/binder-source/framework/protocol/include \
+  -Ibuild/diagnostic/binder-source/framework/rpc/include \
+  -Ibuild/diagnostic/binder-source/framework/runtime/include \
+  -Ibuild/diagnostic/binder-source/framework/transport/include \
   sourceCode/services/diagnostic/service/src/DiagnosticState.cpp \
+  sourceCode/services/diagnostic/interface/IDiagnosticMgr.cpp \
+  sourceCode/support/BinaryCodec.cpp sourceCode/support/Utilities.cpp \
   sourceCode/services/diagnostic/tests/diagnostic_state_test.cpp \
-  -pthread -l:libsqlite3.so.0 -o build/v1/diagnostic-state-test
-build/v1/diagnostic-state-test
+  -Wl,--gc-sections -pthread -lcrypto -o /tmp/diagnostic-state-test
+/tmp/diagnostic-state-test
 ```
 
-Trên host đã có SQLite development package, có thể thay include/lib bằng cấu hình host. Unit này truyền trusted role vào private business boundary để kiểm state machine; nó **không thay** authenticated IPC integration từ independent tester.
+Để chạy actual sync-failure test, thay test source thành diagnostic_sync_fault_test.cpp và thêm `-Wl,--wrap=fsync`; dùng output riêng. Linker garbage collection chỉ loại native proxy/auth functions không dùng trong pure DTO unit; test không giả native IPC. Process/authenticated IPC regressions do root/tester chạy riêng. Formatter dùng root .clang-format/clang-format18.1.8. [Checkpoint](../../../docs/project/ipc-correction-progress.md) ghi executed checks và review status.
 
-## Trace và evidence của module
-
-| Requirement group | Implementation | Unit observation |
-|---|---|---|
-| SWE-DIAG-001..007 /026 | Handle, Execute, Wire | Role/target rejection, unsupported services, physical/functional suppression, malformed-format precedence |
-| SWE-DIAG-008..011 / SWE-DATA-001..004 | ReadDid, Source | Static/mixed/duplicate vectors, undefined dynamic, coherent lengths, response overflow và valid zero values |
-| SWE-DIAG-012..016 / SWE-DATA-005..010 | Dynamic, definitions | ASCII slices, whole-scalar rule, atomic invalid append, 8-range/32-byte bound, clear namespace, volatile restart |
-| SWE-DIAG-017..021 / SWE-DATA-011..014 | Dtc, Reload | All selected DTC vectors/masks, stored snapshot enumeration, committed snapshots during concurrent writer/reader |
-| SWE-DIAG-022..025 / SWE-DATA-015..020 | ValidateDataset, Commit, Recover | Twelve captures, invalid dataset/immutable capture rejection, CAS, fault rollback, restart persistence, corrupt/oversize failure and explicit recovery |
-
-Business unit build và execution đã PASS với C++17 / warnings-as-errors trên Cloud, sau file/progress hardening. Independent process/IPC, kernel hoặc whole-system acceptance có evidence riêng do root/tester quản lý; module tự kiểm không được gọi là independent review.
+| Requirements | Implementation/test observation |
+|---|---|
+| SWE-DIAG-001..007/026 | Typed admission, verified role, target/bounds, suppression và malformed precedence |
+| SWE-DIAG-008..011; SWE-DATA-001..004 | Static/mixed/duplicate vectors, dynamic undefined exception, coherent response/lengths, overflow |
+| SWE-DIAG-012..016; SWE-DATA-005..010 | Atomic append/clear,8ranges/32bytes, scalar/ASCII rules, RAM restart |
+| SWE-DIAG-017..021; SWE-DATA-011..014 | All01/02/03 vectors, masks, actual stored capture identifiers, concurrent old/new views |
+| SWE-DIAG-022..025; SWE-DATA-015..020 | CAS writers, immutable captures, restart, corrupt/checksum/oversized recovery and pre/post-rename sync errors |

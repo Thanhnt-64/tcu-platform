@@ -1,5 +1,7 @@
 # Diagnostic V2 — kết quả và giới hạn kiểm chứng
 
+> Historical evidence của checkout trước user review. Kết quả này không verify corrected source; xem [verification hiện hành](ipc-correction-verification.md). Các commands cũ chỉ áp dụng mốc Git tương ứng.
+
 Cập nhật2026-12-18. **17 nhóm test nhanh PASS và1 nhóm test dài PASS, không FAIL.** Hai lượt chạy tuần tự trên cùng source/binary đã freeze sau bản sửa tombstone. Actual kernel wire acceptance vẫn **BLOCKED** trong Cloud. Code/profile implementation đã có; đây không phải formal user acceptance, whole-system verification hoặc tuyên bố ISO/ASPICE compliance.
 
 Test design/runner do tester_v2 và tester_v2_resume viết độc lập với coders. Root tích hợp producer fixes và thực thi hai lượt cuối sau khi agent kết thúc; không sửa assertions để pass. MCU/local Diagnostic module self-tests do coders chạy; root chạy thêm local ASAN/UBSAN và V1 regression. Review attribution này không tự biến root self-review thành independent code review.

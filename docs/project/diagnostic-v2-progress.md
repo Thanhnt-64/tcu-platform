@@ -1,5 +1,7 @@
 # Diagnostic V2 — checkpoint tiếp tục công việc
 
+> Historical checkpoint. Để resume công việc hiện tại, đọc [IPC correction checkpoint](ipc-correction-progress.md); không rerun commands cũ trên source đã thay binding.
+
 Status: **V2 implementation + selected verification hoàn tất; kernel actual-host acceptance BLOCKED. Publication xác minh bằng Git remote.**
 
 ## Mục tiêu và acceptance

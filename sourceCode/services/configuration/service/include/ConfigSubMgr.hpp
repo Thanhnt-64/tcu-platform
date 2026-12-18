@@ -4,11 +4,13 @@
 namespace tcu::config::service {
 class ConfigSubMgr {
   public:
-    ConfigSubMgr(INotificationTransport&, const ResourceLimits&,
+    ConfigSubMgr(INotificationTransport&,
+                 const ResourceLimits&,
                  std::function<Result<ConfigView>(const ReadScope&)> view_source);
     ~ConfigSubMgr();
-    Result<SubscriptionReceipt> Reserve(const TrustedCallContext&, const ObserveBindingRequest&,
-                                         const std::optional<OwnerSession>&);
+    Result<SubscriptionReceipt> Reserve(const TrustedCallContext&,
+                                        const ObserveBindingRequest&,
+                                        const std::optional<OwnerSession>&);
     Status InstallInitial(const SubscriptionReceipt&, const ConfigView&);
     void CancelReservation(const SubscriptionToken&);
     void OnCommitted(const SnapshotPtr&);
@@ -17,6 +19,7 @@ class ConfigSubMgr {
     void OnPeerDisconnected(const PeerDisconnected&);
     Status BeginDrain(const StopContext&);
     Status DrainCallbacks(const DrainBudget&);
+
   private:
     void DispatchLatest(const SubscriptionToken&);
     class Impl;

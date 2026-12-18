@@ -1,5 +1,7 @@
 # Diagnostic V1 — verification plan và evidence
 
+> Historical evidence của checkout trước user review. Kết quả này không verify corrected source; xem [verification hiện hành](ipc-correction-verification.md). Các commands cũ chỉ áp dụng mốc Git tương ứng.
+
 Ngày cập nhật: 2026-12-18 UTC. Owner: v1_tester / v1_final_tester, độc lập với các agent triển khai MCU/RemoteDiag/ADA; root điều phối và sửa production.
 
 **Kết quả hiện tại:** full suite lần 10 exit 0, 18 nhóm PASS (19 case IDs vì DV1-15/16 chạy chung), 5 case PARTIAL; không có FAIL hoặc NOT_RUN trong lần này. Kernel CAN integration vẫn **BLOCKED**. Đây là evidence cho engineering profile `SIMCAN-USERSPACE-V1`, không phải kết luận hoàn thành toàn bộ SWE.1 hay system acceptance.
@@ -68,7 +70,7 @@ Timing assertions dùng CLOCK_MONOTONIC và absolute deadline. Healthy schedulin
 
 ## 5. Kết quả integration đã thực thi
 
-Runner: [check_diagnostic_v1.py](../../tools/check_diagnostic_v1.py). Candidate là working tree sau MCU destructor hardening; input Git gồm published d8f17b2 và ADA draft local chưa publish, các WIP được gộp trước bàn giao. Tester không commit hoặc push. [Source hash manifest](evidence/diagnostic-v1-source-hashes.json) định danh source cuối; publication SHA do Git history/remote xác định. Không dùng WIP SHA thay final evidence hoặc user review.
+Runner: [check_diagnostic_v1.py](https://github.com/Thanhnt-64/tcu-platform/blob/f22c1ca/tools/check_diagnostic_v1.py). Candidate là working tree sau MCU destructor hardening; input Git gồm published d8f17b2 và ADA draft local chưa publish, các WIP được gộp trước bàn giao. Tester không commit hoặc push. [Source hash manifest](evidence/diagnostic-v1-source-hashes.json) định danh source cuối; publication SHA do Git history/remote xác định. Không dùng WIP SHA thay final evidence hoặc user review.
 
 Native binderSocket pin: `085a1526794403d66db5eba5a31c753cc67534bb`, source/gitlink không bị tester sửa. Build sử dụng downstream adapter cho bounded concurrent dispatch, bounded resolve và TCP_NODELAY; đây là thay đổi integration do root quản lý. GCC 14.2, binary `build/v1/{mcu-service,remotediag-service,ada-service,v1-client}` và `build/v1/binder/driver`.
 
@@ -166,4 +168,4 @@ Runner hỗ trợ `--only CASE_ID` lặp hoặc phân cách bằng dấu phẩy;
 
 Ngày2026-12-18, các auxiliary checks dưới đây chạy sau full7 và trước MCU destructor-only hardening. Native/legacy/validator source không đổi qua hardening; MCU production cuối được full10 và shutdown11 retest: native downstream v2 `transport_test`, `rpc_test`, `driver_test` exit0; `make test-v1-rpc` PASS trusted caller/reply và wrong-key rejection. `make check-config-declarations check-remotediag-declarations check-ada-declarations test-ada` exit0; `make test-remotediag` PASS real typed RPC/callback/SIGTERM. Validator unit `uds_validation_test.cpp` build C++17/warnings-as-errors và PASS positive/negative/pending/invalid vectors. Đây là regression/scope evidence, chưa full framework suite hoặc toàn product requirements.
 
-[Launcher](../../tools/run_diagnostic_v1.py) smoke: VIN OK/1response, functional1901FF GROUP_ALL OK/3responses, long22F1A0 OK/1response4095bytes, CURRENT_TCU BACKEND_UNAVAILABLE/zeroresponses. Mỗi lượt tự khởi động/dừng đủ5process, keys chỉ env. Logs scratch `v1-native-v2-execution.log`, `v1-legacy-regression.log`, `v1-final-auxiliary.log`, `v1-demo-*.{json,log}` không phải permanent artifact hosting; summary + source digest được giữ ở Git. Structural checker và whitespace validation là kiểm tra tài liệu/source, không thêm runtime/conformance coverage.
+[Launcher](https://github.com/Thanhnt-64/tcu-platform/blob/f22c1ca/tools/run_diagnostic_v1.py) smoke: VIN OK/1response, functional1901FF GROUP_ALL OK/3responses, long22F1A0 OK/1response4095bytes, CURRENT_TCU BACKEND_UNAVAILABLE/zeroresponses. Mỗi lượt tự khởi động/dừng đủ5process, keys chỉ env. Logs scratch `v1-native-v2-execution.log`, `v1-legacy-regression.log`, `v1-final-auxiliary.log`, `v1-demo-*.{json,log}` không phải permanent artifact hosting; summary + source digest được giữ ở Git. Structural checker và whitespace validation là kiểm tra tài liệu/source, không thêm runtime/conformance coverage.

@@ -6,11 +6,9 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
-Đang hoàn thiện [Diagnostic V2](sourceCode/diagnostic-v2.md): local server riêng, kernel backend và các kiểm chứng còn thiếu. [Checkpoint](docs/project/diagnostic-v2-progress.md) giữ tiến độ nếu phiên bị ngắt.
+[Diagnostic hiện hành](sourceCode/diagnostic.md) có hai luồng: CLI → ADA → RemoteDiag → Diagnostic cho chính TCU, hoặc → MCU → external ECU simulator. Mỗi service là một process, dùng typed Proxy/Stub của binderSocket. [Correction checkpoint](docs/project/ipc-correction-progress.md) và [verification](docs/verification/ipc-correction-verification.md) ghi trạng thái sau user review; các increment trước lưu trong Git. Kernel backend đã có implementation, actual kernel acceptance trên Cloud còn BLOCKED. [ConfigMgr](sourceCode/services/configuration/README.md) vẫn declaration skeleton.
 
-Code ở [sourceCode](sourceCode/README.md), mỗi service có `service/` và `interface/`. [Diagnostic V1](sourceCode/diagnostic-v1.md) triển khai chuỗi CLI → ADA → RemoteDiag → MCU → external ECU simulator, sử dụng binderSocket thật và profile userspace SIMCAN. Kernel CAN backend và local Diagnostic chưa triển khai; kết quả/giới hạn ở [verification](docs/verification/diagnostic-v1-verification.md). [ConfigMgr](sourceCode/services/configuration/README.md) vẫn là declaration skeleton.
-
-Sau khi clone repo, chạy `git submodule update --init --recursive` để lấy đúng IPC commit mà repo TCU pin. Lệnh này không tự nâng dependency lên HEAD mới của `dev`. Format/template triển khai chung sẽ được chuẩn hóa khi thực hiện service đầu tiên; business/detail design vẫn theo từng service.
+Source layout ở [sourceCode/README.md](sourceCode/README.md). Sau clone, chạy `git submodule update --init --recursive`, `make -j2 build-diagnostic`, rồi dùng launcher trong hướng dẫn. [SKILL.md](SKILL.md), [Hook.md](Hook.md) và `.clang-format` thống nhất quy ước code/review; [dependency inventory](sourceCode/DEPENDENCIES.md) công bố middleware và host libraries.
 
 ## Tài liệu theo process
 
@@ -48,6 +46,5 @@ MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs
 5. Cuối phiên cập nhật status, task, [activity log](docs/project/activity-log.md) và bằng chứng kiểm tra theo phiên.
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
-ConfigMgr giữ skeleton; `make check-config-declarations` và `make check-remotediag-declarations` kiểm tra C++17 syntax. RemoteDiag có `make build-remotediag`/`make test-remotediag`; ADA có `make build-ada`/`make test-ada` và `make check-ada-declarations`. Xem module README để chỉ đường dẫn standalone Asio. Chưa có diagnostic backend nghiệp vụ.
 Tài liệu/thiết kế vẫn working drafts; chưa có baseline release hoặc phần mềm sản phẩm chạy được.
 Git lưu lịch sử; origin đã cấu hình tới https://github.com/Thanhnt-64/tcu-platform.git. Tài liệu P0 được chuẩn bị trên nhánh `project-setup` để review vào `master`; chưa phát hành release.

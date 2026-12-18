@@ -1,5 +1,7 @@
 # Diagnostic V2 — bổ sung local server, kernel backend và verification
 
+> Historical increment design. Code allocation/binding đã được thay bằng [thiết kế hiện hành](diagnostic-design.md); không dùng filename/build commands cũ để chọn implementation song song. Business rationale và evidence tại mốc cũ vẫn giữ nguyên.
+
 Engineering working design, tiếp nối [V1](diagnostic-v1-design.md); user yêu cầu hoàn thiện các khoảng trống đã nêu. [Checkpoint hiện tại](../project/diagnostic-v2-progress.md) giữ trạng thái implementation/test, không tự coi tài liệu này là accepted baseline. [SWE.1 Diagnostic](../swe1/diagnostic-requirements.md), [data catalog](../swe1/diagnostic-data-catalog.md), [MCU transport](../swe1/mcu-transport-profile.md) là nguồn business.
 
 ## Hai luồng và quyền sở hữu

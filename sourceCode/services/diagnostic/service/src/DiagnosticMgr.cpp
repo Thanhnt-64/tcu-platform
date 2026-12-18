@@ -1,27 +1,41 @@
 #include "DiagnosticMgr.h"
-#include "DiagnosticState.h"
-#include "IDiagnosticMgr.h"
+#include "support/BinderAuth.h"
 #include <cstdlib>
 
 namespace tcu::diagnostic::service {
-struct DiagnosticMgr::Impl {
-    Impl() : state([] {
-        const auto* configured = std::getenv("TCU_DIAG_STATE_DIR");
-        return configured ? std::string(configured) : std::string{};
-    }()) {}
-    DiagnosticState state;
-};
-DiagnosticMgr::DiagnosticMgr(tcu::v1::Runtime&) : impl_(std::make_unique<Impl>()) {}
-DiagnosticMgr::~DiagnosticMgr() { Stop(); }
-tcu::v1::Json DiagnosticMgr::Invoke(const tcu::v1::Json& request) {
-    return impl_->state.Handle(request, tcu::v1::CurrentCaller().role);
+DiagnosticMgr::DiagnosticMgr(ipc::rpc::Binder&)
+    : state_(std::getenv("TCU_DIAG_STATE_DIR") ? std::getenv("TCU_DIAG_STATE_DIR") : "") {
 }
-void DiagnosticMgr::Stop() { impl_->state.Stop(); }
-} // namespace tcu::diagnostic::service
+DiagnosticMgr::~DiagnosticMgr() {
+    Stop();
+}
+std::shared_ptr<DiagnosticMgr> DiagnosticMgr::create(ipc::rpc::Binder& binder) {
+    (void)security::InstanceId(); // Validate trusted configuration before publication.
 
-#ifdef TCU_DIAGNOSTIC_V2_MAIN
-int main(int argc, char** argv) {
-    return tcu::v1::RunService<tcu::diagnostic::DiagnosticApi,
-                             tcu::diagnostic::service::DiagnosticMgr>(argc, argv);
+    return std::make_shared<DiagnosticMgr>(binder);
 }
-#endif
+ExecutionResult DiagnosticMgr::Execute(const ExecutionRequest& request) {
+    return state_.Execute(request, security::CurrentCaller().role);
+}
+CapabilitiesResult DiagnosticMgr::GetCapabilities(const RequestContext& request) {
+    return state_.GetCapabilities(request, security::CurrentCaller().role);
+}
+StateResult DiagnosticMgr::GetState(const RequestContext& request) {
+    return state_.GetState(request, security::CurrentCaller().role);
+}
+Result DiagnosticMgr::SetLiveFixture(const SetLiveFixtureRequest& request) {
+    return state_.SetLiveFixture(request, security::CurrentCaller().role);
+}
+Result DiagnosticMgr::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& request) {
+    return state_.ReplaceDtcDataset(request, security::CurrentCaller().role);
+}
+Result DiagnosticMgr::ResetFixture(const ResetFixtureRequest& request) {
+    return state_.ResetFixture(request, security::CurrentCaller().role);
+}
+Result DiagnosticMgr::ConfigureFaults(const ConfigureFaultsRequest& request) {
+    return state_.ConfigureFaults(request, security::CurrentCaller().role);
+}
+void DiagnosticMgr::Stop() {
+    state_.Stop();
+}
+} // namespace tcu::diagnostic::service

@@ -1,0 +1,42 @@
+@startuml
+title Diagnostic hiện hành — native typed Binder call path
+autonumber
+actor Tester
+participant "C++ CLI\nADAProxy" as CLI
+participant "binderSocket\nDriver / native Stub" as IPC
+participant "ADAMgr\nADA process" as ADA
+participant "RemoteDiagProxy / Stub\nRemoteDiagMgr process" as RD
+participant "MCUProxy / Stub\nMCUMgr process" as MCU
+participant "DiagnosticProxy / Stub\nDiagnosticMgr process" as DIAG
+participant "External ECU\nsimulator" as ECU
+Tester -> CLI : target, addressing, UDS, deadline
+CLI -> IPC : Execute native operation1\nDTO + authenticated payload
+IPC -> ADA : ADAStub decode -> Execute
+ADA -> ADA : validate, queue, resolve policy
+alt CURRENT_TCU
+  ADA -> RD : Binder.getService<RemoteDiagApi>()\nExecute(route=LOCAL)
+  RD -> DIAG : Binder.getService<DiagnosticApi>()\nExecute(raw UDS)
+  DIAG --> RD : typed result, raw response / suppression
+else External target / functional group
+  ADA -> MCU : Binder.getService<MCUApi>()\nGetCapabilities, AcquireNetwork
+  MCU --> ADA : boot/profile, READY lease
+  ADA -> RD : Execute(route=EXTERNAL, branches, timers)
+  RD -> MCU : BeginTransfer
+  MCU -> ECU : CAN / ISO-TP request
+  ECU --> MCU : CAN / ISO-TP response
+  loop Read / append verified bytes / ACK
+    RD -> MCU : ReadChunk / AckRecords
+    MCU --> RD : binary API record64+data_len
+  end
+  note right of RD : API chunk assembly only.\nCAN ISO-TP belongs to MCU.
+end
+RD --> ADA : typed complete / partial / error result
+ADA -> ADA : validate source, SID/DID/NRC\ncleanup context / network
+ADA --> IPC : typed final result encoded by ADAStub
+IPC --> CLI : native correlated reply
+CLI --> Tester : human-readable result
+note over CLI,DIAG
+Every service hop uses its own native typed Proxy/Stub.
+Driver owns framing/routing/correlation; no generic JSON runtime.
+end note
+@enduml

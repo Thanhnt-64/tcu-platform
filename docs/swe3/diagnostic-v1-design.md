@@ -1,6 +1,8 @@
 # Diagnostic V1 — thiết kế increment và giới hạn
 
-Status: engineering working design, triển khai theo user giao ba coder MCU/RemoteDiag/ADA và một tester độc lập; root tích hợp. Chưa là baseline được user review hoặc template cuối cho toàn platform. [Build/run và source map](../../sourceCode/diagnostic-v1.md), [verification](../verification/diagnostic-v1-verification.md), [checkpoint](../project/diagnostic-v1-progress.md).
+> Historical increment design. Code allocation/binding đã được thay bằng [thiết kế hiện hành](diagnostic-design.md); không dùng filename/build commands cũ để chọn implementation song song. Business rationale và evidence tại mốc cũ vẫn giữ nguyên.
+
+Status: engineering working design, triển khai theo user giao ba coder MCU/RemoteDiag/ADA và một tester độc lập; root tích hợp. Chưa là baseline được user review hoặc template cuối cho toàn platform. [Build/run và source map](https://github.com/Thanhnt-64/tcu-platform/blob/f22c1ca/sourceCode/diagnostic-v1.md), [verification](../verification/diagnostic-v1-verification.md), [checkpoint](../project/diagnostic-v1-progress.md).
 
 ## 1. Mục tiêu và allocation
 
