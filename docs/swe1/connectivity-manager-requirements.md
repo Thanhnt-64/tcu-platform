@@ -1,5 +1,7 @@
 # SWE.1 — Connectivity Manager Software Requirements
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 Connectivity đánh giá hai đường Wi-Fi/cellular mô phỏng, chọn đường theo policy và điều khiển route Linux trong phạm vi được giao. Nó báo rõ policy đã chọn và hiệu ứng route đã kiểm chứng.
@@ -85,7 +87,7 @@ Route lookup có thể vẫn trả installed old route trong outage; snapshot ph
 ## 3. Semantic APIs và error model
 
 Binding lên SocketDesignService Proxy/Stub/RPC/Driver là SWE.2; tên dưới đây là business semantics, chưa là wire IDL.
-Driver giữ registry/routing/session/correlation; service vẫn kiểm tra authenticated operation scope. Caller payload `principal` không tự cấp quyền.
+Driver giữ registry/routing/session/correlation; service kiểm business scope/generation/deadline và native owner-session. Không có authentication/role ACL.
 Driver TCP loopback và local CLI thuộc control plane cố định trong fixture; không đi selected external default route.
 
 | Operation | Input / outcome | Deadline và ownership |
@@ -94,7 +96,7 @@ Driver TCP loopback và local CLI thuộc control plane cố định trong fixtu
 | `ObservePathChange` | Atomic Get-and-Observe semantics: subscription fence pin current snapshot R và register successor/latest slot trước publication tiếp theo; initial R rồi latest R'>R | Subscription/owner instance + fence revision xác nhận handoff; bounded coalescing, không lossless journal; continuity unknown phải gap/close + resync |
 | `SetPreference` | CLI convenience chuyển vào ConfigMgr `ProposeChange(expectedRevision)` cùng request ID và full owner target | Không direct route RPC bypass config; persist outcome khác activation, timeout cần query cùng identity |
 | Config owner reconcile/report | CONFIG-OWNER-1 full target + session/fence → actual_ref và activation outcome của policy | Không self-register schema; static deployed catalogue/defaults sẵn trước startup |
-| `SetTestOverride` / `ClearTestOverride` | Authorized test-admin, operation ID, expected override revision, target, immutable expiry → bounded explicit outcome | Chỉ test profile; không sửa desired preference hoặc durable config; exact retry không gia hạn expiry |
+| `SetTestOverride` / `ClearTestOverride` | Internal caller, operation ID, expected override revision, target, immutable expiry → bounded explicit outcome | Chỉ test profile; không sửa desired preference hoặc durable config; exact retry không gia hạn expiry |
 | `GetOverrideResult(operation_id)` | Authorized caller trong cùng scope → retained immutable outcome + current validity, hoặc UNKNOWN/HISTORY_EXPIRED | Read-only, ≤1s; absent record không chứng minh no effect, old-instance mutation không tự replay |
 | Lifecycle / Health integration | Consume accepted stop/context; publish progress/state với source instance/time | Ignition OFF không tự tắt network; Health không là dependency để khởi tạo read API |
 
@@ -104,7 +106,7 @@ Owner-specific reasons: `CONFIG_CONFLICT`, `PENDING_RECONCILE`, `ROUTE_APPLY_FAI
 Không có usable path vẫn là successful status response kèm unavailable reason; không dùng RPC transport error thay business state.
 Timeout mutation không chứng minh no effect. Query current override/config/OS transaction trước retry; không tự tạo operation ID mới để lặp effect.
 
-Override envelope phải bind authenticated caller/scope, current boot/clock và owner_instance, operation ID, expected override revision, target cùng immutable expires_at/not_after.
+Override envelope phải bind native owner-session/business scope, current boot/clock và owner_instance, operation ID, expected override revision, target cùng immutable expires_at/not_after.
 Retained exact retry trong instance trả historical operation outcome cùng current override validity; retry khác payload cùng ID trả OVERRIDE_CONFLICT.
 Lookup exact retained operation đi trước checks cho new mutation; receipt history đầy phải reject trước effect, không evict receipt còn trong retention để nhận mutation mới.
 Unknown/expired hoặc old-instance operation không được tự admit lại; operator phải đọc current state và dùng request mới nếu vẫn cần override.
@@ -384,15 +386,15 @@ Mọi requirement bên dưới là Proposed refinement; cột parent dùng IDs t
 
 
 <a id="swe-net-021"></a>
-### SWE-NET-021 — Xác thực quyền từng API và report
+### SWE-NET-021 — Kiểm tra scope và owner-session của API/report
 
-**Mục đích nghiệp vụ.** Ngăn caller tự khai danh tính hoặc dùng nhầm quyền.
+**Mục đích nghiệp vụ.** Giữ request đúng scope và resource owner trong mô phỏng.
 
 **Yêu cầu chính xác.**
 
-- API/config/report phải kiểm tra schema/size và identity/role được xác thực trên channel.
-- Driver route/session ID hoặc principal field tự khai không phải authorization.
-- Quyền read-only, config-modify, owner-report và test-admin phải tách riêng.
+- API/config/report phải kiểm tra schema/size và business generation/clock/deadline; owner-session lấy từ native Context, không từ DTO.
+- Native session dùng liên kết ownership, không là security identity; DTO tự khai không được thay owner.
+- Read/config/report/fixture là các typed methods tách biệt; internal caller không cần role hoặc credential.
 
 
 <a id="swe-net-022"></a>
@@ -484,7 +486,7 @@ Mọi requirement bên dưới là Proposed refinement; cột parent dùng IDs t
 
 **Yêu cầu chính xác.**
 
-- Test override cần authenticated test-admin, audit, same-ID dedup và monotonic expiry ≤60 s.
+- Test override cần native owner-session, finite outcome, same-ID dedup và monotonic expiry ≤60 s.
 - không bypass protected-route/verify gate.
 - Expiry/clear về normal policy.
 - retry/restart không reset expiry.
@@ -501,7 +503,7 @@ Mọi requirement bên dưới là Proposed refinement; cột parent dùng IDs t
 
 **Yêu cầu chính xác.**
 
-- Invalid/oversized/unauthorized/conflicting request phải reject trước effect và allocation vô hạn.
+- Invalid/oversized/foreign-owner/conflicting request phải reject trước effect và allocation vô hạn.
 - Route outcome chưa rõ phải tách typed transport timeout với business uncertainty.
 - query trước mutation mới.
 
@@ -725,7 +727,7 @@ Lifecycle/Driver outage không tự tắt interface hoặc rollback host; khi au
 | VNET-15 | Operator thêm/đổi owned/foreign routes giữa prepare/apply; conflict audit, preserve foreign entries, không blind restore old host state |
 | VNET-16 | Kill/restart/resume giữa probe/stability/apply, persisted selected khác OS; fresh instance/current OS assessment, không restore30s hoặc accept old callback |
 | VNET-17 | Subscribe/reconnect trong route switch,8 slow observers và gaps; fenced initial/current coherency, initial-before-successor ordering, coalesced timestamps giữ origin, resync đúng |
-| VNET-18 | Kill/restart Driver/provider, late RPC/re-register; identity/scope re-authenticate, current resync, local read timeout hữu hạn; no route replay |
+| VNET-18 | Kill/restart Driver/provider, late RPC/re-register; native session/business scope re-establish, current resync, local read timeout hữu hạn; no route replay |
 | VNET-19 | Broker/caster DNS/TLS/auth fail khi probes healthy; không route flip; app tạo new connection sau generation, không claim old TCP migration |
 | VNET-20 | Start/stop khi no Internet và Health/Power/cloud absent; local status≤1s, startup≤10s, OFF giữ network; explicit cleanup≤500ms target |
 | VNET-21 | Read-only caller mutate, forged principal, arbitrary namespace/route/shell target, privilege loss; reject/audit, host SSH/Driver/vehicle routes giữ nguyên |
@@ -733,7 +735,7 @@ Lifecycle/Driver outage không tự tắt interface hoặc rollback host; khi au
 | VNET-23 | Oversize/count/byte floods,8 observers + blocked reader, queue/log pressure; bounded reject/coalesce/drop counters, policy deadlines còn đo được |
 | VNET-24 | Config conflict/duplicate expectedRevision, old session/fence/revision, full target HOT+restart field; no bypass, WAIT_RESTART toàn owner, actual không giả target |
 | VNET-25 | Static config bootstrap không owner registration/Health/Power; APPLIED preference khi network down; policy partial failure khác route failure và actual UNKNOWN đúng |
-| VNET-26 | Override thiếu role/unusable target/duplicate ID/changed payload/full history; reject đúng, retry không extend≤60s; expiry/clear/restart về policy và audit |
+| VNET-26 | Override foreign-owner/unusable target/duplicate ID/changed payload/full history; reject đúng, retry không extend≤60s; expiry/clear/restart về policy và audit |
 | VNET-27 | Stop race route apply/probe/config; close admission, bounded cancel/reconcile, không remove host routes; abrupt kill không final event guarantee |
 | VNET-28 | Crash4 lần/60s, full reference load trên BBB; restart cap, resource/build/fixture evidence; thiếu privilege ghi BLOCKED, chưa đo giữ NOT RUN |
 | VNET-29 | Scheduler/adapter stall sau success ở29s recovery; bỏ slot, query trước/tại/sau evidence ceiling, replay late old success rồi fresh success: UNKNOWN/unusable tại expiry, streak/stability reset; không switchback theo elapsed old30s; ba on-time all-fail vẫn riêng |
@@ -756,7 +758,7 @@ Lifecycle/Driver outage không tự tắt interface hoặc rollback host; khi au
 | NET-DP-001 | User + BA/Architect: review cellular-first symmetry, HOT preference preemption/recovery30s, startup/fallback distinction và bounded override; giữ SYS-NET default khi chưa accepted |
 | NET-DP-002 | Architect + Linux integrator: pin isolated topology/route manifest, exact Linux privileges/netlink or helper, scoped compare/apply/verify/reconcile, foreign-route conflict policy và real egress proof |
 | NET-DP-003 | Connectivity + ConfigMgr owners: adopt actual catalogue/schema/profile, full-owner policy activation boundary/session/fence/report, cold init/restart và no circular bootstrap; CP-003/006 còn mở |
-| NET-DP-004 | IPC architect/Developer: SocketDesignService binding/authenticated principal, atomic Observe snapshot/registration fence + bounded catch-up, Driver failure/resync/deadline mapping, finite codec/queue/handler bytes; resolve IPC-001..005 |
+| NET-DP-004 | IPC architect/Developer: SocketDesignService binding/native caller session, atomic Observe snapshot/registration fence + bounded catch-up, Driver failure/resync/deadline mapping, finite codec/queue/handler bytes; resolve IPC-001..005 |
 | NET-DP-005 | Developer + verification: confirm evidence expiry1500ms/missing-slot behavior, conservative effect lower-bound và kernel trace timing; prove route≤2s/actual-effect-event≤500ms/status≤1s/stop, finite resources/RSS/CPU on Ubuntu BBB; IPC-006 evidence |
 | NET-DP-006 | Lifecycle/Connectivity/Integrator: scoped startup/stop manifest, outside enforcement khi Driver down, in-flight route outcome reconciliation và authorized override history/restart behavior |
 

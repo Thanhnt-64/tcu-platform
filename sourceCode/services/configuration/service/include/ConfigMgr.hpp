@@ -14,7 +14,6 @@ struct ConfigDependencies {
     IExecutionContext& storage_context;
     IPlatformEventSource& platform_events;
     INotificationTransport& notifications;
-    IAuthorizationPolicy& authorization;
     std::unique_ptr<IConfigStorageBackend> storage_backend;
 };
 

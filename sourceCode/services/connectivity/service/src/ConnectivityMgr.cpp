@@ -1,5 +1,5 @@
 #include "ConnectivityMgr.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "ConnectivityInputMgr.h"
 #include "ConnectivityState.h"
 #include "HostIdentity.h"
@@ -158,7 +158,7 @@ struct ConnectivityMgr::Impl {
             }
         }
     }
-    Observation Observe(const ObserveRequest& request, const security::Peer& peer) {
+    Observation Observe(const ObserveRequest& request, const ipccontext::Peer& peer) {
         Observation result;
         result.status = CheckCall(request.ctx, peer, support::NowNs());
         if (result.status.error != Error::Ok)
@@ -215,7 +215,7 @@ struct ConnectivityMgr::Impl {
         return result;
     }
     Ack ObservationControlCall(const ObservationControl& request,
-                               const security::Peer& peer,
+                               const ipccontext::Peer& peer,
                                bool activate) {
         auto status = CheckCall(request.ctx, peer, support::NowNs());
         if (status.error != Error::Ok)
@@ -244,7 +244,6 @@ struct ConnectivityMgr::Impl {
     }
 };
 std::shared_ptr<ConnectivityMgr> ConnectivityMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId();
     auto owner = std::make_shared<ConnectivityMgr>(binder);
     binder.onDisconnect([weak = std::weak_ptr<ConnectivityMgr>(owner)](ipc::EndpointId peer) {
         if (auto owner = weak.lock())
@@ -274,80 +273,83 @@ void ConnectivityMgr::PublishFixture(unsigned short port) {
 }
 StatusResult ConnectivityMgr::GetNetworkStatus(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::SetPreference(const PreferenceRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.PreferenceChange(request, security::CurrentCaller(), support::NowNs());
+        impl_->state.PreferenceChange(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::SetTestOverride(const OverrideRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.SetOverride(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.SetOverride(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::ClearTestOverride(const OverrideRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.ClearOverride(request, security::CurrentCaller(), support::NowNs());
+    auto result =
+        impl_->state.ClearOverride(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::GetOverrideResult(const OverrideQuery& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.QueryOverride(request, security::CurrentCaller(), support::NowNs());
+    auto result =
+        impl_->state.QueryOverride(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureSetPath(const FixturePath& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.FixtureSetPath(request, security::CurrentCaller(), support::NowNs());
+    auto result =
+        impl_->state.FixtureSetPath(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureCompleteRound(const FixtureRound& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.FixtureCompleteRound(request, security::CurrentCaller(), support::NowNs());
+        impl_->state.FixtureCompleteRound(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureResyncGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, security::CurrentCaller(), support::NowNs(), true);
+        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), true);
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixturePushGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, security::CurrentCaller(), support::NowNs(), false);
+        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), false);
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureGateDisconnected(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateDisconnected(request, security::CurrentCaller(), support::NowNs());
+        impl_->state.GateDisconnected(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Observation ConnectivityMgr::ObservePathChange(const ObserveRequest& request) {
-    return impl_->Observe(request, security::CurrentCaller());
+    return impl_->Observe(request, ipccontext::CurrentCaller());
 }
 Ack ConnectivityMgr::ActivateObservation(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), true);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), true);
 }
 Ack ConnectivityMgr::Unobserve(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), false);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), false);
 }
 ObservationHealth ConnectivityMgr::CheckObservation(const ObservationControl& request) {
-    const auto peer = security::CurrentCaller();
+    const auto peer = ipccontext::CurrentCaller();
     auto status = CheckCall(request.ctx, peer, support::NowNs());
     if (status.error != Error::Ok)
         return {status, 0, 0};

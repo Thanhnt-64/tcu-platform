@@ -1,6 +1,8 @@
 # Power / Connectivity / VehicleData — native interface contract
 
-Engineering binding mô tả source published `9d6f645`, ngày2026-12-19. Author/direct reviewer: main agent; chưa user baseline. [SWE.2](../swe2/core-services-architecture.md), [units/algorithms](core-services-detailed-design.md), [SWE.1 index](../swe1/README.md), [executed trace](../verification/core-services-verification.md). Đây là contract cho consumer/implementer, không generic RPC framework hoặc một IDL thứ hai.
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
+Engineering binding cập nhật từ published `9d6f645` theo user internal-profile change, ngày2026-12-19. Author/direct reviewer: main agent; chưa user baseline. [SWE.2](../swe2/core-services-architecture.md), [units/algorithms](core-services-detailed-design.md), [SWE.1 index](../swe1/README.md), [executed trace](../verification/core-services-verification.md). Đây là contract cho consumer/implementer, không generic RPC framework hoặc một IDL thứ hai.
 
 ## 1. Binding, clocks và encoding
 
@@ -10,19 +12,19 @@ Engineering binding mô tả source published `9d6f645`, ngày2026-12-19. Author
 | Connectivity business / fixture / listener | tcu.connectivity 0x1501; tcu.connectivity.fixture 0x1502; tcu.connectivity.listener 0x1503 | [IConnectivityMgr.h](../../sourceCode/services/connectivity/interface/IConnectivityMgr.h), [cpp](../../sourceCode/services/connectivity/interface/IConnectivityMgr.cpp), [Types](../../sourceCode/services/connectivity/interface/Types.h) |
 | Vehicle business / fixture / listener | tcu.vehicle 0x1601; tcu.vehicle.fixture 0x1602; tcu.vehicle.listener 0x1603 | [IVehicleDataMgr.h](../../sourceCode/services/vehicle-data/interface/IVehicleDataMgr.h), [cpp](../../sourceCode/services/vehicle-data/interface/IVehicleDataMgr.cpp), [Types](../../sourceCode/services/vehicle-data/interface/Types.h) |
 
-Proxy/Stub dùng native ServiceProxy/ServiceStub; native Driver sở hữu framing/routing/correlation. Payload bắt đầu U16 schema1; field order theo concrete Write/Read functions trong binding `.cpp`, không memcpy layout/pointer C++. Integer encoding theo existing BinaryCodec, F64 là finite IEEE754 bits; enum/boolean/count/blob/trailing bytes được validate. Cấu trúc DTO không tự là stable raw wire ABI; đổi field/order/meaning cần version/compatibility review cả hai đầu.
+Proxy/Stub dùng native ServiceProxy/ServiceStub; native Driver sở hữu framing/routing/correlation. Common payload prefix U16=2, service schema marker U16=2; field order theo concrete Write/Read functions trong binding `.cpp`, không memcpy layout/pointer C++. Integer encoding theo existing BinaryCodec, F64 là finite IEEE754 bits; enum/boolean/count/blob/trailing bytes được validate. Cấu trúc DTO không tự là stable raw wire ABI; đổi field/order/meaning cần version/compatibility review cả hai đầu.
 
 `CallContext={request_id,call_deadline,schema}`: request ID printable nonempty≤64bytes; call_deadline là absolute monotonic nanoseconds, còn hiệu lực và≤1000ms khi admission; schema=1. `Status={error,detail,request_id}`: detail≤256bytes, reply ID phải khớp request. Main/fixture wire cap4KiB, listener16KiB; per-field/count nhỏ hơn vẫn áp dụng. Native aggregate queued bytes/kernel allocation không được chứng minh chỉ bằng caps này.
 
 Host boot lấy Linux boot_id; clock_id=`linux-monotonic`; generation là identity của process hoặc input/gate session, không so lexicographic. Consumer khác boot/clock không được so timestamp trực tiếp. `ctx.call_deadline` giới hạn một RPC; immutable mutation `not_after` giới hạn logical operation, không gia hạn qua retry. Callback RPC50ms; Power refresh RPC50ms riêng, không biến thành TTL/freshness timer.
 
-## 2. Authentication và roles
+## 2. Native caller-session và fixture access
 
-Native endpoint/role/instance lấy từ verified BinderAuth scope. Current helper dùng existing OpenSSL proof buộc caller/callee/API/operation/deadline/body; không tin owner role trong DTO. HMAC authentication không mã hóa payload và chưa là production secret provisioning/TLS design.
+Caller endpoint lấy từ native Stub Context, instance là `endpoint-N` do binding suy ra. Không có HMAC, key registry, role ACL hoặc cấu hình credential. Mọi internal caller gọi được supported read/mutation/fixture methods; domain validation giữ nguyên. Hold mutation/release, override outcomes, subscription và producer/gate continuity vẫn kiểm session sở hữu cùng generation/CAS/deadline; session mới không nhận ownership của session cũ.
 
-Read/Observe dùng known trusted read roles trong `CheckCall` từng owner (TESTER, CORE_CONSUMER, TEST_ADMIN và listed service roles). Hold mutation đòi POWER_CLIENT hoặc authorized service role; TEST_ADMIN không mặc định là hold owner. Input/gate/frame/path/round/override fixture chỉ TEST_ADMIN. Listener endpoint phải là subscribing caller endpoint, tên `<listener API name>.<verified instance>`. Consumer kiểm callback provider role Power/Vehicle/Connectivity tương ứng.
+Listener endpoint phải trùng subscribing caller endpoint, tên `<listener API name>.<native-session-instance>`. Consumer kiểm provider endpoint/current generation cho callback, không kiểm provider role. Đây là session association, không security identity assurance.
 
-Fixture APIs publish trên cùng service endpoint/process để chạy mô phỏng, không business authority thứ hai. Path/round injection bị từ chối khi Connectivity dùng Linux backend. Gate fixture chưa là Lifecycle implementation. Schema/codec/auth invalid có thể bị reject ở native layer trước typed Status; caller phải xử lý cả RPC exception và business error, không chỉ kiểm Status.error.
+Fixture APIs publish trên cùng service endpoint/process để mô phỏng. Path/round injection vẫn bị từ chối khi Connectivity dùng Linux backend vì không trộn fake proof với actual route. Gate fixture chưa là Lifecycle implementation. Codec/schema/version invalid có thể bị reject ở native layer trước typed Status; caller phải xử lý cả RPC exception và business error. Unknown old auth enums được giữ số để tránh đổi published enum ABI, không còn là role policy.
 
 ## 3. Power methods
 
@@ -58,7 +60,7 @@ Power fixture IDs1..6: `ResyncInput(InputUpdate)`, `PushInput(InputUpdate)`, `In
 
 SignalView giữ optional numeric value/unit/value_status/last_input_status/origin/source-generation/age/reason. Ignition dùng `PowerProjection`, không ép enum thành numeric: exact `last_known`, optional `current`, authority/reason/cache deadline và source observation age. `current_receive_age_ms` tính từ original valid time tại projector evaluation; không sửa owner evaluated_at/quality record.
 
-Vehicle fixture IDs1 `SetSource(SourceUpdate)` và2 `InjectFrame(FrameRequest)` → Ack. SourceUpdate có expected_generation/generation/connected; FrameRequest có current generation, increasing local sequence,can_id,flags,dlc,data≤64bytes. Valid classic profile length8 và standard11-bit flags được kiểm trong business decoder; transport có thể encode malformed input để test. Sequence là authenticated adapter admission ordering, không ECU wire freshness proof.
+Vehicle fixture IDs1 `SetSource(SourceUpdate)` và2 `InjectFrame(FrameRequest)` → Ack. SourceUpdate có expected_generation/generation/connected; FrameRequest có current generation, increasing local sequence,can_id,flags,dlc,data≤64bytes. Valid classic profile length8 và standard11-bit flags được kiểm trong business decoder; transport có thể encode malformed input để test. Sequence là native producer-session admission ordering, không ECU wire freshness proof.
 
 Manager pin ingress trước state mutex. Decoder kiểm envelope→length→padding→status→sentinel→domain→conversion. Invalid attributable giữ last-valid; unknown/unsupported frame chỉ counter. Drop do ingress bucket không giả đã validate signal. Power missing/cache-expired bỏ current confidence, giữ last-known và local speed/fuel API; không fake OFF hoặc tự đổi canonical quality.
 

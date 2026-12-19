@@ -1,5 +1,7 @@
 # SYS.3 — Service/process catalog v0.2
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Engineering allocation cập nhật2026-12-19; chưa baseline hoặc Ubuntu/BBB acceptance. [System architecture](system-architecture.md), [SYS→SWE allocation](implementation-allocation.md), [SWE.1 index](../swe1/README.md). Current executable/evidence pins: diagnostic `a6c1095`, core `9d6f645`.
 
 Mỗi business owner có process riêng. Inventory11service SRS gồm10platform owners và1MCU adaptation;4app candidates để sau.7services có executable, Config là declaration skeleton,3core owners còn draft. Driver là infrastructure process riêng; external simulators/CLI không tăng số business services. Process không mặc định là SoftwareItem; formal verification allocation còn review.

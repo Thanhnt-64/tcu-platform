@@ -1,5 +1,7 @@
 # SYS.3 — TCU system architecture v0.3
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Status: engineering design for review, cập nhật2026-12-19 theo user diagnostic clarification và hai implementation commits `a6c1095`, `9d6f645`. Chưa baseline hoặc Ubuntu/BBB acceptance. Revision này thay allocation diagnostic và topology proposal cũ trong v0.2; lịch sử giữ trong Git.
 
 Inputs: [SYS.1](../sys1/stakeholder-requirements.md), [SYS.2 index](../sys2/README.md), [diagnostic routing parents](../sys2/remote-diagnostic-addendum.md), [local server parents](../sys2/local-diagnostic-addendum.md), [MCU parents](../sys2/mcu-communication-addendum.md), [Power parents](../sys2/power-policy-addendum.md). [Catalog](service-catalog.md) giữ inventory; [allocation/coverage](implementation-allocation.md) liên kết SYS→SWE→code/evidence và gap.

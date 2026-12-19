@@ -1,5 +1,5 @@
 #pragma once
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "IPowerMgr.h"
 #include <memory>
 namespace tcu::power::service {
@@ -13,14 +13,14 @@ class PowerState {
     PowerState& operator=(const PowerState&) = delete;
     PowerSnapshot Snapshot(support::Deadline now);
     std::uint64_t EventRevision() const;
-    ContextResult Read(const ReadRequest&, const security::Peer&, support::Deadline);
-    HoldsResult List(const ReadRequest&, const security::Peer&, support::Deadline);
-    HoldResult Acquire(const HoldRequest&, const security::Peer&, support::Deadline);
-    HoldResult Renew(const HoldRequest&, const security::Peer&, support::Deadline);
-    HoldResult Release(const HoldRequest&, const security::Peer&, support::Deadline);
-    Ack Input(const InputUpdate&, const security::Peer&, support::Deadline, bool resync);
-    Ack GateInput(const GateUpdate&, const security::Peer&, support::Deadline, bool resync);
-    Ack DisconnectInput(const ReadRequest&, const security::Peer&, support::Deadline, bool gate);
+    ContextResult Read(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
+    HoldsResult List(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
+    HoldResult Acquire(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
+    HoldResult Renew(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
+    HoldResult Release(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
+    Ack Input(const InputUpdate&, const ipccontext::Peer&, support::Deadline, bool resync);
+    Ack GateInput(const GateUpdate&, const ipccontext::Peer&, support::Deadline, bool resync);
+    Ack DisconnectInput(const ReadRequest&, const ipccontext::Peer&, support::Deadline, bool gate);
     void PeerDisconnected(ipc::EndpointId, support::Deadline);
     void Stop(support::Deadline);
 
@@ -28,6 +28,6 @@ class PowerState {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-Status CheckCall(const CallContext&, const security::Peer&, support::Deadline);
-bool CanRead(const security::Peer&);
+Status CheckCall(const CallContext&, const ipccontext::Peer&, support::Deadline);
+bool HasCallerSession(const ipccontext::Peer&);
 } // namespace tcu::power::service

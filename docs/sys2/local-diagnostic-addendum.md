@@ -1,5 +1,7 @@
 # SYS.2 — Local Diagnostic scope addendum v0.1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Date2026-11-22. Status: engineering allocation update for review. Sources: user changed Diagnostic from external-execution client to current-ECU UDS server, selected first scope22/19(01/02/03)/2C and delegated DID/DTC definition. Parent intent SYS.1 STK-011/012 and clarified local route. Profiles/limits chosen by agents remain changeable, not universal ISO claims. This additive document preserves previous IDs/history while giving the local software spec actual parent requirements.
 
 | ID | System requirement for local Diagnostic slice | Verification intent |

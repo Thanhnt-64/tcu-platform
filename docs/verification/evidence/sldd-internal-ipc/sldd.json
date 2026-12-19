@@ -1,0 +1,49 @@
+{
+  "status": "PASS",
+  "cases": [
+    {
+      "id": "SLDD-01",
+      "status": "PASS",
+      "detail": "one daemon publishes four commands before business dependencies exist; no credential configuration",
+      "elapsed_ms": 14.58
+    },
+    {
+      "id": "SLDD-02",
+      "status": "PASS",
+      "detail": "unknown/arity/HEX/addressing/oversize errors rejected with no service available",
+      "elapsed_ms": 41.13
+    },
+    {
+      "id": "SLDD-03",
+      "status": "PASS",
+      "detail": "real Power GetPowerContext/ListHolds; provider missing/restart recovers in same SLDD process",
+      "elapsed_ms": 90.93
+    },
+    {
+      "id": "SLDD-04",
+      "status": "PASS",
+      "detail": "CLI->SLDD->ADA->Remote->Diagnostic real local VIN/NRC/functional suppression; same logical ID",
+      "elapsed_ms": 87.88
+    },
+    {
+      "id": "SLDD-05",
+      "status": "PASS",
+      "detail": "observed ADA active while Diagnostic paused; Power progresses; stop rejects new work and drains in-flight request",
+      "elapsed_ms": 194.72
+    },
+    {
+      "id": "SLDD-06",
+      "status": "PASS",
+      "detail": "all four APIs in one daemon with no roles or credential environment",
+      "elapsed_ms": 58.06
+    },
+    {
+      "id": "SLDD-07",
+      "status": "PASS",
+      "detail": "binary symbol inspection: daemon links public Proxy objects only; business executables exclude SLDD modules",
+      "elapsed_ms": 170.5
+    }
+  ],
+  "review": "main authored/tested/self-reviewed; no independent or target acceptance",
+  "credentials": "none; native caller-session context only"
+}

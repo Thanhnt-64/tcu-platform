@@ -1,5 +1,7 @@
 # SYS.2 addendum — Configuration persistence và owner activation
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Document: SYS-CFM-ADD-001. Version: 0.1. Ngày: 2026-11-24, Asia/Saigon. Status: **Proposed engineering refinement**, chưa user baseline, chưa runtime verification.
 
 ## 1. Nguồn và phạm vi

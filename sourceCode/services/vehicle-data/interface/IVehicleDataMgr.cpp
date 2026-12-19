@@ -1,6 +1,6 @@
 #include "IVehicleDataMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include <stdexcept>
 namespace tcu::vehicle {
 namespace {
@@ -448,19 +448,13 @@ VehicleSnapshot DecodeSnapshot(const ipc::Bytes& bytes) {
 IVehicleDataMgr::~IVehicleDataMgr() = default;
 SnapshotResult VehicleDataMgrProxy::ReadSnapshot(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSnapshotResult(in);
     in.Finish();
@@ -470,19 +464,13 @@ SnapshotResult VehicleDataMgrProxy::ReadSnapshot(const ReadRequest& request) {
 }
 SignalResult VehicleDataMgrProxy::ReadSignal(const SignalRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              2,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSignalResult(in);
     in.Finish();
@@ -492,19 +480,13 @@ SignalResult VehicleDataMgrProxy::ReadSignal(const SignalRequest& request) {
 }
 SnapshotResult VehicleDataMgrProxy::GetStatus(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              3,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(3, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSnapshotResult(in);
     in.Finish();
@@ -514,19 +496,13 @@ SnapshotResult VehicleDataMgrProxy::GetStatus(const ReadRequest& request) {
 }
 Observation VehicleDataMgrProxy::ObserveState(const ObserveRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              4,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(4, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservation(in);
     in.Finish();
@@ -536,19 +512,13 @@ Observation VehicleDataMgrProxy::ObserveState(const ObserveRequest& request) {
 }
 Ack VehicleDataMgrProxy::ActivateObservation(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              5,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(5, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -558,19 +528,13 @@ Ack VehicleDataMgrProxy::ActivateObservation(const ObservationControl& request) 
 }
 Ack VehicleDataMgrProxy::Unobserve(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              6,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(6, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -580,19 +544,13 @@ Ack VehicleDataMgrProxy::Unobserve(const ObservationControl& request) {
 }
 ObservationHealth VehicleDataMgrProxy::CheckObservation(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataMgrApi::id,
-                                              VehicleDataMgrApi::name,
-                                              7,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(7, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservationHealth(in);
     in.Finish();
@@ -604,14 +562,13 @@ ipc::rpc::Reply VehicleDataMgrStub::onTransact(ipc::OperationId operation, const
     try {
         if (wire.size() > 4096)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call =
-            security::DecodeRequest(context(), VehicleDataMgrApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadReadRequest(in);
@@ -658,27 +615,21 @@ ipc::rpc::Reply VehicleDataMgrStub::onTransact(ipc::OperationId operation, const
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 IVehicleDataFixture::~IVehicleDataFixture() = default;
 Ack VehicleDataFixtureProxy::SetSource(const SourceUpdate& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataFixtureApi::id,
-                                              VehicleDataFixtureApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -688,19 +639,13 @@ Ack VehicleDataFixtureProxy::SetSource(const SourceUpdate& request) {
 }
 Ack VehicleDataFixtureProxy::InjectFrame(const FrameRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataFixtureApi::id,
-                                              VehicleDataFixtureApi::name,
-                                              2,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -713,14 +658,13 @@ ipc::rpc::Reply VehicleDataFixtureStub::onTransact(ipc::OperationId operation,
     try {
         if (wire.size() > 4096)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call =
-            security::DecodeRequest(context(), VehicleDataFixtureApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadSourceUpdate(in);
@@ -737,27 +681,21 @@ ipc::rpc::Reply VehicleDataFixtureStub::onTransact(ipc::OperationId operation,
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 IVehicleDataListener::~IVehicleDataListener() = default;
 Ack VehicleDataListenerProxy::OnChanged(const Change& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              VehicleDataListenerApi::id,
-                                              VehicleDataListenerApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -770,14 +708,13 @@ ipc::rpc::Reply VehicleDataListenerStub::onTransact(ipc::OperationId operation,
     try {
         if (wire.size() > 16384)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call =
-            security::DecodeRequest(context(), VehicleDataListenerApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadChange(in);
@@ -788,9 +725,9 @@ ipc::rpc::Reply VehicleDataListenerStub::onTransact(ipc::OperationId operation,
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 } // namespace tcu::vehicle

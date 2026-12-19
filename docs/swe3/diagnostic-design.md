@@ -1,5 +1,7 @@
 # Diagnostic — thiết kế implementation hiện hành
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Đây là engineering design sau review của user đối với mốc7174bc1. Business requirements vẫn nằm trong [ADA](../swe1/ada-requirements.md), [RemoteDiag](../swe1/remote-diagnostic-requirements.md), [MCU ICD](../swe1/mcu-interface-contract.md), [Diagnostic](../swe1/diagnostic-requirements.md) và [DID/DTC catalog](../swe1/diagnostic-data-catalog.md). Tài liệu này thay allocation code/binding của các increment trước; không tự baseline mọi DP hoặc tuyên bố ISO compliance.
 
 ## 1. Một service, một process, một implementation
@@ -26,9 +28,9 @@ Từng `services/<name>/interface/` chứa `Types.h`, `I...Mgr.h` và `I...Mgr.c
 | tcu.mcu /0x1201 | 1 GetCapabilities; 2 GetNetworkState; 3 AcquireNetwork; 4 RenewNetwork; 5 ReleaseNetwork; 6 BeginTransfer; 7 ReadChunk; 8 AckRecords; 9 GetTransfer; 10 CloseTransfer; 11 CancelTransfer; 12 SendMaintenance; 13 GetStats; 14 ConfigureFaults |
 | tcu.diagnostic /0x1301 | 1 Execute; 2 GetCapabilities; 3 GetState; 4 SetLiveFixture; 5 ReplaceDtcDataset; 6 ResetFixture; 7 ConfigureFaults |
 
-Operation IDs là phần native dispatch, không gửi operation string tới generic Invoke. DTO schema1 bắt đầu bằng U16 big-endian; mỗi method có codec riêng, đọc đúng field/order, kiểm enum/length/count và reject trailing bytes. String/blob dùng U32 length; collections có limit theo contract. MCU ReadChunk mang nguyên binary record64+data_len (≤320bytes), không hex/JSON trên IPC. Types.h và binding `.cpp` là source authority cho wire schema.
+Operation IDs là phần native dispatch, không gửi operation string tới generic Invoke. Common payload prefix U16=2; ADA/Remote schema marker U16=2, MCU/local Diagnostic giữ DTO major/layout riêng; mỗi method có codec riêng, đọc đúng field/order, kiểm enum/length/count và reject trailing bytes. String/blob dùng U32 length; collections có limit theo contract. MCU ReadChunk mang nguyên binary record64+data_len (≤320bytes), không hex/JSON trên IPC. Types.h và binding `.cpp` là source authority cho wire schema.
 
-Call path thực: client `Binder::getService<Api>(name, remainingDeadline)` → typed `Proxy::Method` → encode DTO/auth → native `transact(Operation, bytes, remainingDeadline)` → native Driver/Stub → service `Stub::onTransact` decode → manager method → typed result → native reply. [PlantUML source](diagrams/diagnostic-native-binding.puml) thể hiện cả local/external route.
+Call path thực: client `Binder::getService<Api>(name, remainingDeadline)` → typed `Proxy::Method` → encode bounded DTO → native `transact(Operation, bytes, remainingDeadline)` → native Driver/Stub → service `Stub::onTransact` decode → manager method → typed result → native reply. [PlantUML source](diagrams/diagnostic-native-binding.puml) thể hiện cả local/external route.
 
 ## 3. Boundary của middleware và helpers
 
@@ -36,9 +38,9 @@ Native binderSocket sở hữu Process/Binder, endpoints, registry, socket frami
 
 Additive native APIs gồm resolve/transact timeout, protected proxy remote identity/address, protected stub calling Context, optional worker count/concurrent dispatch và optional manager Stop trước Process shutdown. Legacy defaults vẫn serialized/two workers. Các service diagnostic chọn16 workers/concurrent, còn business admission tự giới hạn. TCP_NODELAY tránh stall small nested calls. Đây là downstream adaptation cần review trước khi đề xuất upstream, không được coi pin gốc đã cung cấp các API mới.
 
-`sourceCode/support/` chỉ có primitive bounded Reader/Writer, monotonic clock/UUID/hex/digest và authentication helpers. Không có owning Process, service registry, generic Call/Invoke, dispatcher hoặc alternate socket protocol. Framing của native binder không được tái implement trong production. Python stdlib test client dùng native frames để kiểm độc lập; nó không được link vào service.
+`sourceCode/support/` chỉ có primitive bounded Reader/Writer, monotonic clock/UUID/hex/digest và native caller-session/payload helpers. Không có owning Process, service registry, generic Call/Invoke, dispatcher hoặc alternate socket protocol. Framing của native binder không được tái implement trong production. Python stdlib test client dùng native frames để kiểm độc lập; nó không được link vào service.
 
-Auth helper giữ existing authenticated-channel requirement bằng host OpenSSL. Payload proof được buộc vào caller/callee/service/native operation/deadline/nonce/body. Stub xác minh trước decode business request; trusted role/instance nằm trong thread-local scope đã xác minh, không lấy quyền từ DTO tự khai. Authentication failure map native PermissionDenied. Reply nonce/proof được Proxy kiểm trước decode. Text fixture credential config không commit secrets; đây chưa là TLS hoặc production key distribution design.
+Auth helper/credential registry/HMAC/role ACL đã được gỡ theo user. CallerContext chỉ kiểm bound/payload version và cung cấp native invocation peer từ Stub Context; caller-session không do DTO tự cấp. Native Driver vẫn chịu routing/correlation. Mọi internal caller dùng supported APIs mà không cần role/credential, nhưng token/context/lease vẫn gắn session sở hữu. Common prefix1 cũ bị reject, cần rebuild tất cả client/service cùng nhau. [Profile và change impact](../architecture/internal-ipc-profile.md).
 
 ## 4. Execution, ownership và lỗi
 
@@ -46,7 +48,7 @@ Sync API chạy trên native business workers. ADA giữ FIFO8waiting+1active; R
 
 ADA/Remote InputMgr chỉ nhận external peer events, coalesce bounded notifications và dispatch trên MainLooper; sync request/response không bị chuyển thành event queue. Callback capture weak owner; stop deactivates/drains/joins looper. Stop đánh thức pending work và thực hiện bounded cancel/cleanup trước khi native Process dừng. Filesystem/kernel syscall có thể stall; deadline admission không là hard real-time guarantee của host.
 
-Tester outer deadline, Remote receive window và từng MCU API budget là các giới hạn khác nhau. Downstream calls dùng remaining absolute budget, giữ reply/cleanup reserve. Lost Begin reply được query theo stable operation ID, không resend UDS. Nếu Begin còn có thể admit muộn, Remote giữ slot tới khi signed Begin deadline hết và reconcile/cleanup handle. Cancel không có nghĩa rollback side effect ở ECU.
+Tester outer deadline, Remote receive window và từng MCU API budget là các giới hạn khác nhau. Downstream calls dùng remaining absolute budget, giữ reply/cleanup reserve. Lost Begin reply được query theo stable operation ID, không resend UDS. Nếu Begin còn có thể admit muộn, Remote giữ slot tới khi Begin call deadline hết và reconcile/cleanup handle. Cancel không có nghĩa rollback side effect ở ECU.
 
 MCU decode/source/cursor/ACK bounds vẫn theo ICD. Remote ghép verified chunks, giữ partial prefix khi timeout/integrity/transport error; ADA quyết định SID/DID/NRC và functional policy. CURRENT_TCU route không acquire PN hoặc gọi MCU. ECUReset ngoại vi chỉ mô phỏng response, không thiết kế ECU reboot business.
 

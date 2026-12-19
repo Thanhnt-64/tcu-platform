@@ -1,5 +1,7 @@
 # SYS.3 — Allocation và trạng thái triển khai
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Engineering reconciliation ngày2026-12-19, author/reviewer: main agent self-review. Basis: published diagnostic `a6c1095`, core `9d6f645`, user diagnostic/layer/IPC clarifications. Đây là bản nối các tầng tài liệu; không thay requirement ID, không cấp baseline hoặc tự ghi user acceptance.
 
 ## 1. Cách đọc

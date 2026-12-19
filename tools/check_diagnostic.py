@@ -76,8 +76,6 @@ class FixtureSimulator:
 class DiagnosticSuite(DiagnosticFixtures):
     def __init__(self,args,root):
         super().__init__(args,root)
-        import secrets
-        self.registry['diag']={'role':'SERVICE','instance':str(uuid.uuid4()),'key':secrets.token_hex(32).upper()}
         self.diag_state=root/'diagnostic-state'
         self.report=args.report
         self.started=time.monotonic_ns()
@@ -94,10 +92,10 @@ class DiagnosticSuite(DiagnosticFixtures):
         self.ready(self.local_process,'READY tcu.diagnostic ')
 
     def raw(self,actor):
-        client=RawClient(self.port,actor,self.registry);self.raw_clients.append(client);return client
+        client=RawClient(self.port,actor);self.raw_clients.append(client);return client
 
     def mcu_args(self,actor,operation,arguments=None,deadline_ms=1500):
-        return {'api_major':1,'rpc_id':str(uuid.uuid4()),'caller_instance_id':self.registry[actor]['instance'],
+        return {'api_major':1,'rpc_id':str(uuid.uuid4()),'caller_instance_id':'',
                 'expected_mcu_boot_id':self.boot,'operation':operation,'arguments':arguments or {},
                 'call_deadline_mono_ns':str(time.monotonic_ns()+deadline_ms*1000000)}
 
@@ -183,10 +181,10 @@ class DiagnosticSuite(DiagnosticFixtures):
         result=self.diag('1981FF','CURRENT_TCU')
         self.require_error(result,'OK');require(result.get('suppressed') and result.get('responses')==[],
                                                'ADA invented positive PDU for suppressed response')
-        require(self.local(actor='tester').get('error')=='ACCESS_DENIED','TESTER bypassed local DIAG_BRIDGE boundary')
-        require(self.local('SetLiveFixture',actor='remote',expected_live_revision=1,supply_voltage_mv=10000,boot_counter=42).get('error')=='ACCESS_DENIED',
-                'DIAG_BRIDGE gained test-admin mutation authority')
-        return 'SPRMIB operation+no positive PDU, functional NRC suppression, NRC13 retained, trusted role boundary'
+        require(self.local(actor='tester').get('error')=='OK','Internal caller unable to execute local request')
+        require(self.local('SetLiveFixture',actor='remote',expected_live_revision=self.local('GetState').get('live_revision',0),supply_voltage_mv=12000,boot_counter=42).get('error')=='OK',
+                'Internal fixture API unexpectedly blocked')
+        return 'SPRMIB operation+no positive PDU, functional NRC suppression, NRC13 retained, internal caller access'
 
     def live_quality(self):
         self.reset_local();state=self.local('GetState');revision=state['live']['revision']
@@ -243,25 +241,14 @@ class DiagnosticSuite(DiagnosticFixtures):
         self.wire('1901FF','590109010003')
         return 'corrupt existing bytes preserved/typed unavailable, malformed NRC precedence, explicit confirmed recovery'
 
-    def replay_auth(self):
-        self.configure();client=self.raw('ada');before=self.stats()
-        arguments={'network_id':'PN_CAN_1','acquire_id':str(uuid.uuid4()),'attempt_no':1,'expected_profile_revision':1,'requested_lease_ms':120000}
-        req=self.mcu_args('ada','AcquireNetwork',arguments,2500)
-        endpoint,payload=client.envelope('tcu.mcu',0x1201,req)
-        first=client.send_envelope(endpoint,0x1201,payload)
-        require(first['type']==2 and first['status']==0,'first signed mutation rejected')
-        decoded=client.decode_answer(payload,first);lease=self.ok(decoded)
-        after=self.stats();replay=client.send_envelope(endpoint,0x1201,payload)
-        require(replay['status']==6,'same signed nonce/native new request ID accepted')
-        # Mutate the signed binary payload without recomputing HMAC. Native
-        # request IDs still advance, so this is distinct from frame replay.
-        forged=bytearray(payload)
-        network=forged.index(b'PN_CAN_1');forged[network+7]=ord('2')
-        tamper=client.send_envelope(endpoint,0x1201,bytes(forged),operation=3)
-        require(tamper['status']==6,'payload tamper was accepted')
-        require(self.stats()['leases']==after['leases'] and after['leases']==before['leases']+1,'replay/tamper changed lease count')
-        self.ok(self.rmcu(client,'ReleaseNetwork',{'lease_token':lease['lease_token']}));client.close()
-        return 'raw independent native codec/HMAC: first mutation once, exact wire replay and payload tamper denied'
+    def internal_wire(self):
+        client=self.raw('admin')
+        state=client.call('tcu.diagnostic',0x1301,{'operation':'GetState','api_major':1,'request_id':str(uuid.uuid4()),
+            'call_deadline_mono_ns':str(time.monotonic_ns()+1000000000)})
+        require(state.get('error')=='OK','Native credential-free state read failed')
+        response=client.native(client.resolve('tcu.diagnostic',0x1301),0x1301,3,b'\x00\x01legacy')
+        require(response['status']!=0,'Legacy auth/payload version accepted')
+        return 'plain native profile read with no credentials; legacy payload version rejected'
 
     def raw_acquire(self,client,network='PN_CAN_1'):
         args={'network_id':network,'acquire_id':str(uuid.uuid4()),'attempt_no':1,'expected_profile_revision':1,'requested_lease_ms':120000}
@@ -279,7 +266,7 @@ class DiagnosticSuite(DiagnosticFixtures):
     def control_retention(self):
         self.configure();self.set_simulator('silence');ada=self.raw('ada');remote=self.raw('remote')
         _,lease=self.raw_acquire(ada);_,begin=self.begin_raw(remote,lease)
-        handle=self.ok(begin)['transfer_handle'];blocked=self.raw('remote')
+        handle=self.ok(begin)['transfer_handle'];blocked=remote  # Concurrent calls on the same native owner session
         try:
             with ThreadPoolExecutor(max_workers=1) as pool:
                 pending=pool.submit(self.rmcu,blocked,'ReadChunk',self.handle_args(handle,cursor='0',max_wait_ms=1000),1500)
@@ -421,21 +408,33 @@ class DiagnosticSuite(DiagnosticFixtures):
         self.configure();self.set_simulator('silence');ada=self.raw('ada');remote=self.raw('remote')
         _,lease=self.raw_acquire(ada);_,reply=self.begin_raw(remote,lease,lifetime=15000)
         handle=self.ok(reply)['transfer_handle'];remote.close();start=time.monotonic()
-        while time.monotonic()-start<5.4:
-            count=self.stats()['active_transfers']
-            if time.monotonic()-start<4.6:require(count==1,'owner disconnect cancelled before5s grace')
-            if time.monotonic()-start>=5.15:break
+        # active_transfers counts the occupied main slot, including5s terminal
+        # retention. Observe PN pins to distinguish active IO from retained data.
+        released=self.ok(self.rmcu(ada,'ReleaseNetwork',{'lease_token':lease['lease_token']}))
+        require(released['transfer_holds_remaining']==1,'disconnect bypassed grace/pin ownership')
+        while time.monotonic()-start<4.6:
+            require(self.stats()['live_leases']==1,'owner disconnect released PN pin before5s grace')
             time.sleep(.1)
-        observer=self.raw('remote');view=self.ok(self.rmcu(observer,'GetTransfer',self.handle_args(handle)))
-        require(view.get('state')=='TERMINAL_RETAINED' and view.get('terminal_code')==31,'peer loss did not cancel after5s grace')
-        self.rmcu(observer,'CloseTransfer',self.handle_args(handle));time.sleep(.23)
+        until=start+5.6
+        while time.monotonic()<until and self.stats()['live_leases']!=0:
+            time.sleep(.03)
+        require(self.stats()['live_leases']==0,'disconnect did not release PN pin after5s grace+200ms quiet guard')
+        observer=self.raw('remote')
+        require(self.rmcu(observer,'GetTransfer',self.handle_args(handle)).get('code')==2,'new native session inherited old transfer ownership')
+        # The retained terminal slot closes5s after termination, not at grace end.
+        until=start+10.6
+        while time.monotonic()<until and self.stats()['active_transfers']!=0:
+            time.sleep(.05)
+        require(self.stats()['active_transfers']==0,'terminal slot not reclaimed after5s retention')
+        _,lease=self.raw_acquire(ada)
+        time.sleep(.23)
         _,short=self.begin_raw(observer,lease,lifetime=250)
         handle=self.ok(short)['transfer_handle'];start=time.monotonic();time.sleep(.31)
         terminal=self.ok(self.rmcu(observer,'GetTransfer',self.handle_args(handle)))
         require(terminal.get('terminal_code')==30,'hard lifetime did not expire independently')
         self.rmcu(observer,'CloseTransfer',self.handle_args(handle));self.rmcu(ada,'ReleaseNetwork',{'lease_token':lease['lease_token']})
         observer.close();ada.close();self.set_simulator('none')
-        return 'actual5s disconnected-owner grace then cancellation; independent250ms hard transfer expiry'
+        return 'actual5s disconnect grace preserves PN pin; quiet guard releases pin then5s terminal retention reclaims slot; new native session cannot inherit; own250ms expiry code30. Old terminal cause not observable by replacement session'
 
     def ada_shutdown(self):
         self.configure();self.set_simulator('none')
@@ -472,7 +471,7 @@ class DiagnosticSuite(DiagnosticFixtures):
 
     def tx_shutdown(self):
         self.configure();self.fixture('fc_silence')
-        ada=self.raw('ada');control=self.raw('remote');sender=self.raw('remote')
+        ada=self.raw('ada');sender=self.raw('remote');control=sender  # Multiplex one native owner session
         _,lease=self.raw_acquire(ada)
         operation=str(uuid.uuid4())
         try:
@@ -518,7 +517,7 @@ class DiagnosticSuite(DiagnosticFixtures):
         if not self.report:return
         data={'profile':'DIAGNOSTIC-NATIVE-BINARY + SIMCAN-USERSPACE-V1','started_mono_ns':str(self.started),
               'updated_mono_ns':str(time.monotonic_ns()),'long_enabled':self.args.long,'external_enabled':self.args.external,'case_filter':self.args.only,
-              'results':self.results,'credentials':'ephemeral environment only; no keys/tokens included'}
+              'results':self.results,'internal_profile':'no authentication/credentials; owner is native caller session'}
         if progress:data['progress']=progress
         self.report.parent.mkdir(parents=True,exist_ok=True)
         temporary=self.report.with_suffix('.tmp');temporary.write_text(json.dumps(data,indent=2)+'\n');temporary.replace(self.report)
@@ -626,10 +625,10 @@ class DiagnosticSuite(DiagnosticFixtures):
         actions=[('DV2-LOCAL-22',self.local_catalog),('DV2-DYNAMIC',self.dynamic_dids),
                  ('DV2-SUPPRESS',self.suppression),('DV2-QUALITY',self.live_quality),
                  ('DV2-DTC',self.dtc_persistence),('DV2-CORRUPT',self.corrupt_store),
-                 ('DV2-REPLAY',self.replay_auth),('DV2-RETENTION',self.control_retention),
+                 ('DV2-INTERNAL-WIRE',self.internal_wire),('DV2-RETENTION',self.control_retention),
                  ('DV2-QUOTA-COUNT',lambda:self.quota(False)),('DV2-QUOTA-BYTES',lambda:self.quota(True)),
                  ('DV2-QUOTA-DESCRIPTORS',lambda:self.quota(True,True)),
-                 ('DV2-NET-CAPACITY',self.network_capacity),('DV2-GUARD',self.guard_quarantine),('DV2-DISCONNECT',self.disconnect),
+                 ('DV2-NET-CAPACITY',self.network_capacity),('DV2-GUARD',self.guard_quarantine),('DV2-SESSION-DISCONNECT',self.disconnect),
                  ('DV2-ADA-SHUTDOWN',self.ada_shutdown),('DV2-TX-SHUTDOWN',self.tx_shutdown),('DV2-LONG',self.long_expiry),('DV2-SHUTDOWN',self.shutdown)]
         requested={part.strip() for value in self.args.only for part in value.split(',') if part.strip()}
         available={name for name,_ in actions};require(not requested-available,f'unknown cases {requested-available}')

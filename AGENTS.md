@@ -1,5 +1,7 @@
 # Working agreement
 
+- Latest user direction: implement SLDD for ADA/Power (two APIs each), and remove added internal BinderAuth/HMAC/credential role gates. Follow [current IPC profile](docs/architecture/internal-ipc-profile.md); preserve native-session ownership and business guards, do not reintroduce authentication assumptions from historical specs.
+
 - Trước mọi task code/review, đọc [project SKILL.md](SKILL.md). User review mới nhất yêu cầu native binderSocket typed interfaces/Proxy/Stub, một implementation hiện hành, không nlohmann/generic JSON RPC, format theo root .clang-format. Main agent trực tiếp review compliance trước publish; các draft/version-specific instructions phía dưới là lịch sử và không cho phép giữ duplicate implementation.
 
 - Đọc README, docs/project/status.md, workflow.md, backlog.md và câu hỏi mở đầu phiên.

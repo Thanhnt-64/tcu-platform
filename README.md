@@ -6,7 +6,9 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
-[Power / Connectivity / VehicleData](sourceCode/core-services.md) đã có ba process native typed binderSocket, business state, privileged fixture và reverse callbacks. Có CLI demo để tự chạy; [verification/trace](docs/verification/core-services-verification.md) ghi test thực thi và giới hạn. Linux route backend có implementation nhưng actual namespace acceptance trên Cloud BLOCKED; Config/Lifecycle/Health integration còn các task riêng.
+[SLDD](sourceCode/tools/sldd/README.md): một debug daemon, module ADA/Power riêng, mỗi module hai API. `make -j2 build-sldd`, chạy `sldd-daemon`, rồi `tcu-cli list`. [Internal IPC profile](docs/architecture/internal-ipc-profile.md) đã bỏ Auth/HMAC/credential/role gates theo user; cần rebuild clients và services cùng nhau.
+
+[Power / Connectivity / VehicleData](sourceCode/core-services.md) đã có ba process native typed binderSocket, business state, simulation fixture và reverse callbacks. Có CLI demo để tự chạy; [verification/trace](docs/verification/core-services-verification.md) ghi test thực thi và giới hạn. Linux route backend có implementation nhưng actual namespace acceptance trên Cloud BLOCKED; Config/Lifecycle/Health integration còn các task riêng.
 
 [Diagnostic hiện hành](sourceCode/diagnostic.md) có hai luồng: CLI → ADA → RemoteDiag → Diagnostic cho chính TCU, hoặc → MCU → external ECU simulator. Mỗi service là một process, dùng typed Proxy/Stub của binderSocket. [Correction checkpoint](docs/project/ipc-correction-progress.md) và [verification](docs/verification/ipc-correction-verification.md) ghi trạng thái sau user review; các increment trước lưu trong Git. Kernel backend đã có implementation, actual kernel acceptance trên Cloud còn BLOCKED. [ConfigMgr](sourceCode/services/configuration/README.md) vẫn declaration skeleton.
 

@@ -6,7 +6,7 @@ node "Native binderSocket Driver" as Driver
 node "power-service process" {
  component "IPowerMgr + Proxy/Stub" as PowerAPI
  component "PowerMgr / PowerState" as Power
- component "Privileged PowerFixture API" as PowerFixture
+ component "Power simulation fixture API" as PowerFixture
 }
 node "vehicle-data-service process" {
  component "IVehicleDataMgr + Proxy/Stub" as VehicleAPI
@@ -19,7 +19,7 @@ node "connectivity-service process" {
  component "Scoped Linux adapter\nor explicit policy fixture" as Adapter
 }
 component "ConfigMgr\ndeclaration skeleton" as Config
-User --> Driver : typed authenticated RPC
+User --> Driver : typed native RPC / caller session
 Driver --> PowerAPI
 Driver --> VehicleAPI
 Driver --> NetAPI

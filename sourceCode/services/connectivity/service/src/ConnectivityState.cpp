@@ -20,11 +20,8 @@ bool Identifier(const std::string& text) {
 bool Target(Path path) {
     return path == Path::Wifi || path == Path::Cellular;
 }
-bool ReadRole(const security::Peer& peer) {
-    return peer.role == "TESTER" || peer.role == "TEST_ADMIN" || peer.role == "CORE_CONSUMER" ||
-        peer.role == "SERVICE" || peer.role == "POWER_CLIENT" || peer.role == "POWER_SERVICE" ||
-        peer.role == "VEHICLE_SERVICE" || peer.role == "CONNECTIVITY_SERVICE" ||
-        peer.role == "NETWORK_MANAGER" || peer.role == "DIAG_BRIDGE";
+bool HasCallerSession(const ipccontext::Peer& peer) {
+    return peer.endpoint != 0;
 }
 std::string Fingerprint(const OverrideRequest& request, bool clear) {
     support::Writer out;
@@ -40,8 +37,8 @@ std::string Fingerprint(const OverrideRequest& request, bool clear) {
     return support::Digest(out.bytes);
 }
 } // namespace
-Status CheckCall(const CallContext& ctx, const security::Peer& peer, support::Deadline now) {
-    if (!ReadRole(peer))
+Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
+    if (!HasCallerSession(peer))
         return Result(ctx, Error::AuthDenied, "Caller cannot access Connectivity");
     if (ctx.schema != 1)
         return Result(ctx, Error::UnsupportedVersion, "Expected schema1");
@@ -162,7 +159,7 @@ struct ConnectivityState::Impl {
             Changed();
     }
     OverrideResult Override(const OverrideRequest& request,
-                            const security::Peer& peer,
+                            const ipccontext::Peer& peer,
                             support::Deadline now,
                             bool clear) {
         Evaluate(now);
@@ -176,8 +173,6 @@ struct ConnectivityState::Impl {
         };
         if (result.status.error != Error::Ok)
             return result;
-        if (peer.role != "TEST_ADMIN")
-            return fail(Error::AuthDenied, "Test override privilege required");
         if (request.owner_generation != state.generation)
             return fail(Error::StaleContext, "Connectivity instance changed");
         if (request.boot_id != state.boot_id || request.clock_id != state.clock_id)
@@ -258,7 +253,7 @@ std::uint64_t ConnectivityState::EventRevision() const {
     return impl_->eventRevision;
 }
 StatusResult ConnectivityState::Read(const ReadRequest& request,
-                                     const security::Peer& peer,
+                                     const ipccontext::Peer& peer,
                                      support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
@@ -266,29 +261,27 @@ StatusResult ConnectivityState::Read(const ReadRequest& request,
     return {status, Snapshot(now)};
 }
 Ack ConnectivityState::PreferenceChange(const PreferenceRequest& request,
-                                        const security::Peer& peer,
+                                        const ipccontext::Peer& peer,
                                         support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN")
-        return {Result(request.ctx, Error::AuthDenied, "Configuration writer capability required")};
     return {Result(request.ctx,
                    Error::DependencyUnavailable,
                    "ConfigMgr runtime/CAS adoption not implemented; fixed policy unchanged")};
 }
 OverrideResult ConnectivityState::SetOverride(const OverrideRequest& r,
-                                              const security::Peer& p,
+                                              const ipccontext::Peer& p,
                                               support::Deadline n) {
     return impl_->Override(r, p, n, false);
 }
 OverrideResult ConnectivityState::ClearOverride(const OverrideRequest& r,
-                                                const security::Peer& p,
+                                                const ipccontext::Peer& p,
                                                 support::Deadline n) {
     return impl_->Override(r, p, n, true);
 }
 OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
-                                                const security::Peer& peer,
+                                                const ipccontext::Peer& peer,
                                                 support::Deadline now) {
     impl_->Evaluate(now);
     OverrideResult result;
@@ -296,10 +289,6 @@ OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
     result.status = CheckCall(request.ctx, peer, now);
     if (result.status.error != Error::Ok)
         return result;
-    if (peer.role != "TEST_ADMIN") {
-        result.status = Result(request.ctx, Error::AuthDenied, "Test override privilege required");
-        return result;
-    }
     if (request.owner_generation != impl_->state.generation) {
         result.status = Result(request.ctx, Error::StaleContext, "Connectivity instance changed");
         return result;
@@ -319,15 +308,13 @@ OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
     return result;
 }
 Ack ConnectivityState::GateInput(const GateUpdate& request,
-                                 const security::Peer& peer,
+                                 const ipccontext::Peer& peer,
                                  support::Deadline now,
                                  bool resync) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN")
-        return {Result(request.ctx, Error::AuthDenied, "Lifecycle fixture privilege required")};
     if (state.stopping)
         return {Result(request.ctx, Error::Stopping, "Connectivity stopping")};
     if (request.owner_generation != state.generation)
@@ -382,13 +369,11 @@ Ack ConnectivityState::GateInput(const GateUpdate& request,
     return {status};
 }
 Ack ConnectivityState::GateDisconnected(const ReadRequest& request,
-                                        const security::Peer& peer,
+                                        const ipccontext::Peer& peer,
                                         support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN")
-        return {Result(request.ctx, Error::AuthDenied, "Lifecycle fixture privilege required")};
     ControlUnavailable(now);
     return {status};
 }
@@ -400,12 +385,12 @@ void ConnectivityState::ControlUnavailable(support::Deadline now) {
     }
 }
 Ack ConnectivityState::FixtureSetPath(const FixturePath& request,
-                                      const security::Peer& peer,
+                                      const ipccontext::Peer& peer,
                                       support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN" || impl_->state.linux_backend)
+    if (impl_->state.linux_backend)
         return {Result(
             request.ctx, Error::AuthDenied, "Path injection only in policy-fixture backend")};
     if (impl_->state.stopping)
@@ -418,12 +403,12 @@ Ack ConnectivityState::FixtureSetPath(const FixturePath& request,
     return {status};
 }
 Ack ConnectivityState::FixtureCompleteRound(const FixtureRound& request,
-                                            const security::Peer& peer,
+                                            const ipccontext::Peer& peer,
                                             support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN" || impl_->state.linux_backend)
+    if (impl_->state.linux_backend)
         return {Result(
             request.ctx, Error::AuthDenied, "Round injection only in policy-fixture backend")};
     if (impl_->state.stopping)

@@ -1,32 +1,25 @@
-# Handoff — SYS/SWE sync sau core implementation
+# Handoff — SLDD và internal IPC không Auth
 
-Đọc [SKILL.md](../../SKILL.md), [status](status.md), [checkpoint](core-services-progress.md), [source/demo guide](../../sourceCode/core-services.md) và [verification/trace](../verification/core-services-verification.md).
+Đọc [SKILL](../../SKILL.md), [status](status.md), [checkpoint](sldd-progress.md), [run guide](../../sourceCode/tools/sldd/README.md), [current IPC profile](../architecture/internal-ipc-profile.md) và [evidence/main review](../verification/sldd-verification.md).
 
-User giao tiếp tục ba service sau diagnostic correction a6c1095 đã push. Main tự implement/test/direct review; core9d6f645 đã push sau yêu cầu user. Task tiếp theo chỉ đồng bộ document/spec, không code hoặc rewrite published history. Một business service/process, native typed binderSocket theo ADA, layout/dependencies/format đúng project convention. Submodule vẫn pin085a152 sạch.
+TASK-045 có code/spec/test evidence để user review. Một sldd-daemon link static modules ở services/{ada,power}/sldd; tcu-cli là process riêng. Bốn commands: power get-context, power list-holds, ada request TARGET HEX [PHYSICAL|FUNCTIONAL], ada get-stats. Chỉ public typed Proxies được link, không private managers/RPC runtime mới.
 
-## Tài liệu đã đồng bộ
-
-[SYS→SWE allocation](../sys3/implementation-allocation.md) → [SYS.3 catalog](../sys3/service-catalog.md) → [core ICD](../swe3/core-services-interface-contract.md)/[units](../swe3/core-services-detailed-design.md) → [verification strategy](../verification/strategy.md)/[doc review](../verification/spec-sync-review.md). SYS.3 diagnostic ownership/topology và6PlantUML đã theo current design; original requirement bodies/IDs/timing targets giữ nguyên. Future durable workflow owner/actual Linux/kernel/full management/resources acceptance vẫn mở.
-
-## Có gì để review/chạy
-
-- PowerMgr: canonical source/ignition, quality/origin,60s epoch, finite15s holds/32global/8owner, immutable120s outcomes, advisory eligibility.
-- VehicleData: original CAN speed/fuel decoder, last-valid/ingress freshness, finite ingress bucket; Power typed current-read/cache confidence. CAN input là IPC fixture, chưa SocketCAN ingest.
-- Connectivity: independent path readiness/two-target probes/3failures/30srecovery, bounded override/fences, selected/simulated/verified tách nhau. ScopedLinux có netlink/FIB/unbound UDPcanary/uncertain-ACK reconciliation; chỉ pinned isolated namespace, không host route write.
-- C++CLI, interactive launcher và separate-process test suite. Reverse listener handshake initial→Activate→latest với explicit continuity lease. Không generic RPC, dependency runtime mới hoặc alternate version source tree.
-- Units13groups/ASAN+UBSAN13groups/native9groups và existing diagnosticfast17groups PASS. Actual Linux runner exit77BLOCKED, chưa chạy privileged branch/target UbuntuBBB. Xem reports/hash/limits trong verification; không claim whole-SWE Verified.
+User quyết định bỏ internal xác thực: không BinderAuth/HMAC/credential/role gates hoặc TCU_ID/TCU_AUTH_CONFIG startup. CallerContext chỉ bounded payload/native peer context. Common prefix2 cần rebuild clients/services đồng bộ. Session ownership và business guards giữ nguyên; session mới không claim resource cũ. Existing libcrypto SHA256 chỉ checksums/fingerprints, không dependency mới. Không reintroduce auth từ historical specs/evidence. External TLS requirements là scope app riêng.
 
 ```sh
-make -j2 build-core-services
-python3 tools/run_core_services.py
+make -j2 build-platform build-sldd
+make review-check
+# terminal riêng, chọn port nhất quán:
+build/diagnostic/bin/driver 9000
+build/diagnostic/bin/sldd-daemon 9000
+build/diagnostic/bin/power-service 9000
+# terminal CLI:
+build/diagnostic/bin/tcu-cli list
+build/diagnostic/bin/tcu-cli power get-context
 ```
 
-## Bước tiếp theo
+ADA request cần ADA/Remote/local Diagnostic services; guide giữ diagnostic launcher và isolated state setup. Missing provider trả unavailable/deadline, không fake result. Source hashes/reports chỉ đúng snapshot đã ghi; source đổi cần kiểm tra theo impact, không copy old PASS.
 
-1. User review source/API/business theo source guide; dùng demo `status`, `wifi-down`, `wifi-up`, `hold-test` để quan sát. Giữ fixed profile và callback semantics trong [SWE.2](../swe2/core-services-architecture.md).
-2. Nếu user giao push doc sync, kiểm worktree/commit rồi publish đúng một documentation commit mới trên project-setup. Core9d6f645 đã publish; không amend nó hoặc a6c1095, không merge master. Nếu resume giữa chừng, checkpoint có commands/finding/remaining, đừng dựa vào câu “PASS” để bỏ qua final checks.
-3. TASK-042 cần isolated Ubuntu có NET_ADMIN/NET_RAW/SYS_ADMIN để chạy `python3 tools/check_connectivity_linux.py`. Không nới môi trường Cloud để tự nhận actual route PASS. Thêm fault/ACK/drift/restart/publish timing theo trace; runner cơ bản chưa thay full NET-SIM-1.
-4. TASK-043/028: ConfigMgr runtime rồi real owner adoption, Lifecycle/supervisor và Health integration, measured resource/byte quotas; scope riêng cần được chọn cho increment sau. Không fill Config business ngầm.
-5. TASK-024 giữ broader verification strategy; TASK-039 vẫn MCU kernel acceptance. Chỉ rerun checks theo impact; không tự chạy lại420s diagnostic retention khi old business/wire/hash không đổi.
+Verification: units29groups/local17/core9/SLDD7PASS, external18PASS+5PARTIAL; kernel CAN/Linux actual namespace/UbuntuBBB/aggregate resources/Driver restart và real Config/Lifecycle/Health integration chưa accepted. Config giữ skeleton. App MQTT/NTRIP/SOME-IP và multi-independent-caller/Ethernet business deferred.
 
-Git/checkpoint giữ lịch sử; numeric defaults vẫn engineering proposal, self-review không là independent/user acceptance. Các app MQTT/NTRIP/SOME-IP và DP-015 tiếp tục deferred.
+Main tự author/test/direct self-review; chưa user acceptance hoặc independent review. Không subagents task này. User yêu cầu push SLDD cùng hai log mẫu ADA trên project-setup sau commit fa5dec4. [Hướng dẫn ADA](../../sourceCode/services/ada/README.md) chỉ cách xem hai dòng INFO theo request_id. Checkpoint và Git giữ progress nếu credit reset.

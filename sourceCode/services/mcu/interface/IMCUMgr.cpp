@@ -1,6 +1,6 @@
 #include "IMCUMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "Utilities.h"
 #include <stdexcept>
 #include <type_traits>
@@ -708,15 +708,8 @@ Reply<CapabilitiesResult> MCUProxy::GetCapabilities(const McuCall& call, const E
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetCapabilities;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<CapabilitiesResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<CapabilitiesResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<NetworkStateResult> MCUProxy::GetNetworkState(const McuCall& call,
@@ -725,15 +718,8 @@ Reply<NetworkStateResult> MCUProxy::GetNetworkState(const McuCall& call,
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetNetworkState;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<NetworkStateResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<NetworkStateResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<LeaseResult> MCUProxy::AcquireNetwork(const McuCall& call, const AcquireNetworkArgs& args) {
@@ -741,15 +727,8 @@ Reply<LeaseResult> MCUProxy::AcquireNetwork(const McuCall& call, const AcquireNe
     Put(body, call);
     Put(body, args);
     const auto op = Operation::AcquireNetwork;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<LeaseResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<LeaseResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<LeaseResult> MCUProxy::RenewNetwork(const McuCall& call, const RenewNetworkArgs& args) {
@@ -757,15 +736,8 @@ Reply<LeaseResult> MCUProxy::RenewNetwork(const McuCall& call, const RenewNetwor
     Put(body, call);
     Put(body, args);
     const auto op = Operation::RenewNetwork;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<LeaseResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<LeaseResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<ReleaseNetworkResult> MCUProxy::ReleaseNetwork(const McuCall& call,
@@ -774,15 +746,8 @@ Reply<ReleaseNetworkResult> MCUProxy::ReleaseNetwork(const McuCall& call,
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ReleaseNetwork;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<ReleaseNetworkResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<ReleaseNetworkResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<TransferResult> MCUProxy::BeginTransfer(const McuCall& call, const BeginTransferArgs& args) {
@@ -790,15 +755,8 @@ Reply<TransferResult> MCUProxy::BeginTransfer(const McuCall& call, const BeginTr
     Put(body, call);
     Put(body, args);
     const auto op = Operation::BeginTransfer;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<TransferResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<TransferResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<ReadChunkResult> MCUProxy::ReadChunk(const McuCall& call, const ReadChunkArgs& args) {
@@ -806,15 +764,8 @@ Reply<ReadChunkResult> MCUProxy::ReadChunk(const McuCall& call, const ReadChunkA
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ReadChunk;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<ReadChunkResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<ReadChunkResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<AckRecordsResult> MCUProxy::AckRecords(const McuCall& call, const AckRecordsArgs& args) {
@@ -822,15 +773,8 @@ Reply<AckRecordsResult> MCUProxy::AckRecords(const McuCall& call, const AckRecor
     Put(body, call);
     Put(body, args);
     const auto op = Operation::AckRecords;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<AckRecordsResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<AckRecordsResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<TransferResult> MCUProxy::GetTransfer(const McuCall& call, const TransferSelector& args) {
@@ -838,15 +782,8 @@ Reply<TransferResult> MCUProxy::GetTransfer(const McuCall& call, const TransferS
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetTransfer;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<TransferResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<TransferResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<TransferResult> MCUProxy::CloseTransfer(const McuCall& call, const TransferSelector& args) {
@@ -854,15 +791,8 @@ Reply<TransferResult> MCUProxy::CloseTransfer(const McuCall& call, const Transfe
     Put(body, call);
     Put(body, args);
     const auto op = Operation::CloseTransfer;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<TransferResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<TransferResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<TransferResult> MCUProxy::CancelTransfer(const McuCall& call, const TransferSelector& args) {
@@ -870,15 +800,8 @@ Reply<TransferResult> MCUProxy::CancelTransfer(const McuCall& call, const Transf
     Put(body, call);
     Put(body, args);
     const auto op = Operation::CancelTransfer;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<TransferResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<TransferResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<MaintenanceResult> MCUProxy::SendMaintenance(const McuCall& call,
@@ -887,15 +810,8 @@ Reply<MaintenanceResult> MCUProxy::SendMaintenance(const McuCall& call,
     Put(body, call);
     Put(body, args);
     const auto op = Operation::SendMaintenance;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<MaintenanceResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<MaintenanceResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<StatsResult> MCUProxy::GetStats(const McuCall& call, const EmptyArgs& args) {
@@ -903,15 +819,8 @@ Reply<StatsResult> MCUProxy::GetStats(const McuCall& call, const EmptyArgs& args
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetStats;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<StatsResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<StatsResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 Reply<ConfigureFaultsResult> MCUProxy::ConfigureFaults(const McuCall& call,
@@ -920,21 +829,14 @@ Reply<ConfigureFaultsResult> MCUProxy::ConfigureFaults(const McuCall& call,
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ConfigureFaults;
-    auto outbound = security::EncodeRequest(remote().localIdentity(),
-                                            remote().address().endpoint,
-                                            MCUApi::id,
-                                            MCUApi::name,
-                                            static_cast<ipc::OperationId>(op),
-                                            call.call_deadline_mono_ns,
-                                            body.bytes);
-    return ReadReply<ConfigureFaultsResult>(security::DecodeReply(
-        outbound,
+    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
+    return ReadReply<ConfigureFaultsResult>(ipccontext::ReadReply(
         transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
 }
 ipc::rpc::Reply MCUStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
     try {
-        auto verified = security::DecodeRequest(context(), MCUApi::name, operation, wire);
-        security::CallingPeerScope scope(verified.caller);
+        auto verified = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(verified.caller);
         Reader reader(verified.payload);
         auto call = Get<McuCall>(reader);
         Writer body;
@@ -1026,10 +928,10 @@ ipc::rpc::Reply MCUStub::onTransact(ipc::OperationId operation, const ipc::Bytes
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(verified, body.bytes)};
+        return {ipc::Status::Ok, ipccontext::WriteReply(body.bytes)};
 
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 const char* ErrorName(std::uint32_t code) {

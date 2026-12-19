@@ -4,14 +4,12 @@ import argparse
 import os
 from pathlib import Path
 import queue
-import secrets
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import uuid
 
 
 def main():
@@ -26,15 +24,9 @@ def main():
     if any(not (base/name).is_file() for name in programs):parser.error('run make build-diagnostic first')
     output=root/'build/diagnostic/runs';output.mkdir(parents=True,exist_ok=True)
     artifacts=Path(tempfile.mkdtemp(prefix='demo-',dir=output));children=[]
-    roles={'tester':'TESTER','ada':'NETWORK_MANAGER','remote':'DIAG_BRIDGE','mcu':'SERVICE','diag':'SERVICE'}
-    actors={name:(role,str(uuid.uuid4()),secrets.token_hex(32).upper()) for name,role in roles.items()}
-    trust={'tester':['tester'],'ada':['ada','tester'],'remote':['remote','ada'],'mcu':['mcu','ada','remote'],'diag':['diag','remote']}
     def env(actor=None):
         result={**os.environ,'IPC_LOG_DIR':str(artifacts/'logs'),'IPC_LOG_CONSOLE':'0'}
         result.pop('TCU_ID',None);result.pop('TCU_AUTH_CONFIG',None)
-        if actor:
-            result['TCU_ID']=actor
-            result['TCU_AUTH_CONFIG']='\n'.join(' '.join((name,*actors[name])) for name in trust[actor])
         return result
     def start(command,prefix,actor=None,extra=None):
         proc=subprocess.Popen([str(x) for x in command],cwd=artifacts,env={**env(actor),**(extra or {})},text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)

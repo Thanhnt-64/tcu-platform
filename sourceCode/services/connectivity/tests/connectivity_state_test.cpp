@@ -13,7 +13,7 @@ void Check(bool value, const char* detail) {
 struct Fixture {
     tcu::support::Deadline now = 1000 * ms;
     ConnectivityState state{"boot-A", "network-A"};
-    tcu::security::Peer admin{"TEST_ADMIN", "admin-A", 11};
+    tcu::ipccontext::Peer admin{"admin-A", 11};
     std::uint64_t calls = 0, round = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(++calls), now + 1000 * ms, 1};
@@ -201,10 +201,11 @@ void Overrides() {
     Check(historical.replayed && historical.status.error == Error::Ok &&
               !historical.currently_active,
           "Historical override resurrected");
-    tcu::security::Peer reader{"CORE_CONSUMER", "reader", 22};
+    tcu::ipccontext::Peer reader{"reader", 22};
     auto denied = f.Override(Path::Wifi);
-    Check(f.state.SetOverride(denied, reader, f.now).status.error == Error::AuthDenied,
-          "Read role mutated override");
+    denied.owner_generation = "old-provider";
+    Check(f.state.SetOverride(denied, reader, f.now).status.error == Error::StaleContext,
+          "Old provider context mutated override");
     PreferenceRequest preference;
     preference.ctx = f.Context();
     preference.preference = Preference::CellularFirst;

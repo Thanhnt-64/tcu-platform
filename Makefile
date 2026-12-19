@@ -108,3 +108,5 @@ check-config-declarations:
 -include $(shell find $(BUILD)/obj -name '*.d' 2>/dev/null)
 include tools/quality.mk
 include tools/core-services.mk
+
+include tools/sldd.mk

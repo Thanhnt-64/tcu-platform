@@ -1,5 +1,7 @@
 # ConfigMgr — Function contracts
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 **Document:** SDD-CFG-FUNC-001. **Version:** 0.1 draft, 2026-12-07, Asia/Saigon.
 Đọc từ [SDD-CFG-001](configuration-manager-detailed-design.md). Header là nguồn chuẩn của signatures; tài liệu này định nghĩa intent, pre/postconditions, lỗi và execution cho toàn bộ function groups của declaration skeleton. Business bodies chưa triển khai. Constructors/destructors/copy policy được mô tả chung ở §1; các interfaces dùng cùng contract với concrete adapter/manager tương ứng, không nhân bản mỗi method cho từng lớp.
 
@@ -194,7 +196,7 @@ Post rejection phải tạo terminal completion phù hợp trước effect; khô
 | INotificationTransport / SocketNotificationTransport.Drain | Bounded cleanup retained outbound references; không chờ consumer apply hoặc bảo đảm final network event |
 | IPlatformEventSource / SocketPlatformEventSource.Subscribe | Đăng ký weak sink và current authority snapshot/successors; không dùng cached RUNNING chưa xác thực làm initial truth |
 | UnsubscribeAndDrain | Ngừng new callbacks và drain retained sink tasks trong budget; current root/input còn sống tới boundary này |
-| IAuthorizationPolicy.Authorize | Operation/action/scope kiểm tra trên verified principal/session, distinct READ/WRITE/REPORT rights; failure trước effect |
+| native caller-session association.Authorize | Operation/action/scope kiểm tra trên verified principal/session, distinct READ/WRITE/REPORT rights; failure trước effect |
 
 Source framework đã checkout ở sourceCode/binderSocket theo user ngày 2026-12-14; các adapters này chưa include/link native framework hoặc sửa core source. Required native Handler bridge, endpoint registry authentication, dispatch policy và quotas/drain tiếp tục cần implementation/evidence khi làm template/binding của service cụ thể theo deferred register trong SDD chính.
 

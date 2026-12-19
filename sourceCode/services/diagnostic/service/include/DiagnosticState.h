@@ -5,7 +5,7 @@
 #include <string>
 
 namespace tcu::diagnostic::service {
-// The native manager supplies the verified authentication role. This private
+// Internal debug profile, no authentication/role parameter. This private
 // boundary also permits pure DTO state-machine tests without a fake transport.
 class DiagnosticState {
   public:
@@ -13,13 +13,13 @@ class DiagnosticState {
     ~DiagnosticState();
     DiagnosticState(const DiagnosticState&) = delete;
     DiagnosticState& operator=(const DiagnosticState&) = delete;
-    ExecutionResult Execute(const ExecutionRequest&, const std::string& role);
-    CapabilitiesResult GetCapabilities(const RequestContext&, const std::string& role);
-    StateResult GetState(const RequestContext&, const std::string& role);
-    Result SetLiveFixture(const SetLiveFixtureRequest&, const std::string& role);
-    Result ReplaceDtcDataset(const ReplaceDtcDatasetRequest&, const std::string& role);
-    Result ResetFixture(const ResetFixtureRequest&, const std::string& role);
-    Result ConfigureFaults(const ConfigureFaultsRequest&, const std::string& role);
+    ExecutionResult Execute(const ExecutionRequest&);
+    CapabilitiesResult GetCapabilities(const RequestContext&);
+    StateResult GetState(const RequestContext&);
+    Result SetLiveFixture(const SetLiveFixtureRequest&);
+    Result ReplaceDtcDataset(const ReplaceDtcDatasetRequest&);
+    Result ResetFixture(const ResetFixtureRequest&);
+    Result ConfigureFaults(const ConfigureFaultsRequest&);
     void Stop();
 
   private:

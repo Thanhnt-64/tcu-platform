@@ -1,5 +1,7 @@
 # Đặc tả yêu cầu phần mềm — VehicleData
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 VehicleData cung cấp giá trị và quality mới nhất của speed/fuel, đồng thời chuyển tiếp góc nhìn ignition chuẩn từ Power. Consumer đọc snapshot hoặc theo dõi meaningful changes.
@@ -83,8 +85,8 @@ Cache ceiling khi owner báo FRESH là `min(owner_evaluated_at+500ms, last_valid
 Tại/qua ceiling, phải revalidate trước khi trả `current`; chưa thành công thì current=null, authority UNCONFIRMED/reason CACHE_UNCONFIRMED; giữ last-known record/as_of.
 Canonical STALE chỉ lấy từ current Power assessment. IPC receipt/duplicate old evaluation không gia hạn cache; evaluation mới có thể xác nhận cache nhưng không thay last-valid freshness boundary.
 Valid equal-value input với input revision mới có thể cập nhật origin trong current read dù không có event; Power/input ordering phải được bind tại VD-DP-003.
-Power disconnect làm current authority unconfirmed ngay khi được quan sát. Same-generation reconnect giữ last-known, không tự fresh; authenticated resync quyết định current.
-Authenticated Power/input generation replacement retire old current state; old records chỉ historical. New generation chưa có valid input thể hiện owner UNAVAILABLE/null, không khôi phục cache fresh.
+Power disconnect làm current authority unconfirmed ngay khi được quan sát. Same-generation reconnect giữ last-known, không tự fresh; native-session resync quyết định current.
+Native Power/input generation replacement retire old current state; old records chỉ historical. New generation chưa có valid input thể hiện owner UNAVAILABLE/null, không khôi phục cache fresh.
 Power clock khác domain, future/negative age context hoặc revision/origin tự mâu thuẫn làm projection unavailable với reason; speed/fuel và read API vẫn hoạt động.
 
 ## 4. API, lỗi và observation protocol
@@ -96,15 +98,15 @@ Power clock khác domain, future/negative age context hoặc revision/origin t�
 | `ObserveState()` | Initial/reconnect full latest snapshot và successor stream được establish nguyên tử về ngữ nghĩa; tối đa 8 consumer |
 | `GetStatus()` | Lifecycle/readiness/health/reason độc lập source state, applied config ref, bounded counters/quota/continuity state |
 
-Business read/observe là read-only; simulator control dùng đường test-admin riêng của adapter/Power, không thêm public injection setter ở API này.
+Business read/observe là read-only; simulator control dùng đường fixture riêng của adapter/Power, không thêm public injection setter ở API này.
 Các lỗi ổn định: AUTH_DENIED, INVALID_REQUEST, UNKNOWN_SIGNAL, UNSUPPORTED_VERSION, RESOURCE_LIMIT, NOT_READY, STOPPING và RESYNC_REQUIRED.
 Clock/dependency lỗi là reason trong known signal view; transport timeout/disconnect khác business rejection và không được giả thành value=0/OFF.
 Không trả exception text/payload thô hoặc credential; error detail hữu hạn. Canonical error-to-wire/schema nằm trong VD-DP-002.
 
-1. Authenticate provider/caller, schema, boot/clock và channel/session trước bind active vd_generation hoặc active Power generation.
+1. Associate native provider/caller session; validate schema, boot/clock và channel/session trước bind active vd_generation hoặc active Power generation.
 2. Binding phải thực hiện atomic get-and-observe, hoặc subscribe trước rồi snapshot+buffer/catch-up có fence tương đương; không dùng read-rồi-subscribe trần.
 3. Consumer nhận snapshot R rồi chỉ áp dụng revision >R trong generation đã bind; duplicates/lùi/retired generation bị drop, không refresh tuổi.
-4. Unexpected generation event làm authority/continuity unconfirmed và yêu cầu authenticated resync; không tự chọn generation mới bằng counter lớn.
+4. Unexpected generation event làm authority/continuity unconfirmed và yêu cầu native-session resync; không tự chọn generation mới bằng counter lớn.
 5. Latest-state coalescing được phép nếu vẫn giữ successor/latest semantics; không quảng bá intermediate history lossless.
 6. Overflow, interruption hoặc không chứng minh successor continuity phải phát explicit gap/RESYNC_REQUIRED hoặc đóng stream quan sát được; client resync current snapshot.
 
@@ -272,7 +274,7 @@ Resync không phát backlog cũ như current. Provider restart tạo generation 
 
 **Yêu cầu chính xác.**
 
-- Power/input generation mới chỉ được chọn qua authenticated resync.
+- Power/input generation mới chỉ được chọn qua native-session resync.
 - Retire old context.
 - không phục hồi historical thành current.
 
@@ -441,13 +443,13 @@ Resync không phát backlog cũ như current. Provider restart tạo generation 
 
 
 <a id="swe-vd-028"></a>
-### SWE-VD-028 — Phân quyền đọc và điều khiển test
+### SWE-VD-028 — Tách API đọc và điều khiển test
 
-**Mục đích nghiệp vụ.** Tránh nguồn không xác thực tạo signal hợp lệ giả.
+**Mục đích nghiệp vụ.** Giữ continuity và nguồn signal rõ ràng trong mô phỏng.
 
 **Yêu cầu chính xác.**
 
-- Read/observe/test control cần quyền riêng cùng authenticated provider/session.
+- Read/observe và fixture là typed interfaces riêng; mọi internal caller được gọi. Continuity kiểm native producer session/current generation, không có role ACL.
 - Unsupported schema/clock không được diễn giải như valid signal.
 
 
@@ -588,12 +590,12 @@ Giữ exact revision/build/profile, Ubuntu/kernel, clock seed, input vectors và
 | VVD-15 | Pause1consumer30s,7peer tiếp tục; block gap send |64KiB/1s policy kích hoạt gap/close; ingest/peers đạt budget; resync current thay backlog |
 | VVD-16 | Power nhận same-value valid1Hz nhưng không event; stop input | Bounded revalidation giữ true origin/authority; owner báo STALE ở threshold, cache không tự fake STALE |
 | VVD-17 | Power disconnect/refresh timeout trước/sau cache ceiling | Last-good/owner statuses/as_of còn đọc; current unavailable/UNCONFIRMED với reason, IPC receipt không reset age |
-| VVD-18 | Restart VD; restart Power/input producer; abrupt kill | New generation/current reset; only authenticated current sync restores; historical cache không thành fresh |
+| VVD-18 | Restart VD; restart Power/input producer; abrupt kill | New generation/current reset; only current native-session sync restores; historical cache không thành fresh |
 | VVD-19 | Forged/unexpected generation, retired events high revision, mismatched clock/schema | Reject/unconfirmed/resync; không override current authority bằng event tự nhận source mới |
 | VVD-20 |8+1observers;16+1reads; fill byte quotas/coalescing queues | Explicit RESOURCE_LIMIT/drop/gap, no unbounded allocation; measured transport/kernel shares ghi riêng |
 | VVD-21 | Tải chuẩn với source/Power/channel khỏe; timestamp biên API/state/event | Measure100/100/200/100ms, ready10s và resync1s; lưu failures, không infer Pass từ spec |
 | VVD-22 | Saturate counters/log sink; raw flood và payload oversize | Saturating counters/flag, rate limit và byte caps; RSS/CPU tổng phải đo, không chỉ payload estimate |
-| VVD-23 | Unauthorized read/control, malformed request và leak scan | Auth roles tách; bounded typed errors; không raw secrets hoặc setter từ read |
+| VVD-23 | Credential-free read/control, malformed request và token-output scan | No role gate; bounded typed errors; không raw secrets hoặc setter từ read |
 | VVD-24 | Inspect isolation, CAN original vectors và attempted threshold HOT | SOME/IP/Power writer độc lập; no DBC claim; FIXED-V1 chặn runtime threshold change |
 | VVD-25 | Config session/target race, restart-required whole snapshot, manager outage | Fence/full actual report theo owner contract; no fake APPLIED hoặc silent reset; adoption chưa gate-closed |
 | VVD-26 | Stop trong ingest/read/Observe rồi abrupt loss trước cleanup | New admission STOPPING; local release<=500ms target; không guarantee final event/flush hoặc tăng stop deadline |
@@ -606,7 +608,7 @@ Các case VVD-01..26 là kế hoạch, chưa chạy; không dùng self-check đ�
 | Gate | Owner / phải hoàn tất trước affected code |
 |---|---|
 | VD-DP-001 | User + BA/Architect: review VD-SIM-1 mapping/profile/default budgets; xác nhận các lựa chọn mới, không mở lại quality agreement đã chốt |
-| VD-DP-002 | Architect/Developer: SocketDesignService binding/IDL/auth roles, byte ownership, snapshot+Observe fence, gap/deadline/session/boot encoding; IPC-001..005 còn mở |
+| VD-DP-002 | Architect/Developer: SocketDesignService binding/IDL/native sessions, byte ownership, snapshot+Observe fence, gap/deadline/session/boot encoding; IPC-001..005 còn mở |
 | VD-DP-003 | Power/VehicleData owners: bind exact current-read/revision/input-generation semantics, equal-input origin refresh, cache ceiling và owner stale timing; review PP-003/004, LC-POWER-1 không là runtime proof |
 | VD-DP-004 | Developer/integrator/verification: Ubuntu/BBB inventory, CAN endpoint/filter/drop limits, effective kernel/Driver quotas, latency và total RSS/CPU allocation; chạy VVD/evidence trước acceptance |
 | VD-DP-005 | Config/VehicleData owners: CP-006 adoption của real schema/full snapshot/RESTART_REQUIRED/fencing; fixture catalog không tự cấp key cho VehicleData |

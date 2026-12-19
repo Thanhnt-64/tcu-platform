@@ -16,7 +16,7 @@ void Check(bool ok, const char* text) {
 struct Fixture {
     tcu::support::Deadline now = 1000 * ms;
     VehicleDataState state{"boot-A", "vehicle-A"};
-    tcu::security::Peer admin{"TEST_ADMIN", "admin-A", 11};
+    tcu::ipccontext::Peer admin{"admin-A", 11};
     std::uint64_t sequence = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(sequence), now + 1000 * ms, 1};
@@ -224,10 +224,10 @@ void BoundsAndReadOnly() {
     auto current = f.Request(0x321, {0, 0, 0, 0, 0, 0, 0, 0});
     Check(f.state.Frame(current, f.admin, f.now, f.now).status.error == Error::ResourceExhausted,
           "Reordered ingress moved refill clock backwards and minted capacity");
-    tcu::security::Peer reader{"CORE_CONSUMER", "reader", 21};
+    tcu::ipccontext::Peer reader{"reader", 21};
     auto request = f.Request(0x321, {0, 0, 0, 0, 0, 0, 0, 0});
-    Check(f.state.Frame(request, reader, f.now, f.now).status.error == Error::AuthDenied,
-          "Read-only caller injected frame");
+    Check(f.state.Frame(request, reader, f.now, f.now).status.error == Error::StaleContext,
+          "Foreign native adapter session injected frame");
     SignalRequest signal;
     signal.ctx = f.Context();
     signal.signal = SignalId::Unknown;
@@ -240,7 +240,7 @@ void BoundsAndReadOnly() {
     request.ctx = f.Context();
     Check(f.state.Frame(request, f.admin, f.now, f.now).status.error == Error::Stopping,
           "Stop admitted new input");
-    std::cout << "PASS Vehicle bounded ingress/read-only authorization/disconnect/stop\n";
+    std::cout << "PASS Vehicle bounded ingress/native session ownership/disconnect/stop\n";
 }
 } // namespace
 int main() {

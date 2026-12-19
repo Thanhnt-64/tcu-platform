@@ -1,4 +1,4 @@
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "HostIdentity.h"
 #include "Log.h"
 #include "services/connectivity/interface/IConnectivityMgr.h"
@@ -273,10 +273,6 @@ class PowerListener final : public p::IPowerListener {
     p::Ack OnChanged(const p::Change& event) override {
         p::Ack result;
         result.status.request_id = event.ctx.request_id;
-        if (tcu::security::CurrentCaller().role != "POWER_SERVICE") {
-            result.status.error = p::Error::AuthDenied;
-            return result;
-        }
         std::lock_guard<std::mutex> lock(records_->mutex);
         if (!records_->Accept(event.subscription_id, event.snapshot.revision))
             result.status.error = p::Error::ResyncRequired;
@@ -292,10 +288,6 @@ class NetworkListener final : public n::IConnectivityListener {
     n::Ack OnChanged(const n::Change& event) override {
         n::Ack result;
         result.status.request_id = event.ctx.request_id;
-        if (tcu::security::CurrentCaller().role != "CONNECTIVITY_SERVICE") {
-            result.status.error = n::Error::AuthDenied;
-            return result;
-        }
         std::lock_guard<std::mutex> lock(records_->mutex);
         if (!records_->Accept(event.subscription_id, event.snapshot.revision))
             result.status.error = n::Error::ResyncRequired;
@@ -312,10 +304,6 @@ class VehicleListener final : public v::IVehicleDataListener {
     v::Ack OnChanged(const v::Change& event) override {
         v::Ack result;
         result.status.request_id = event.ctx.request_id;
-        if (tcu::security::CurrentCaller().role != "VEHICLE_SERVICE") {
-            result.status.error = v::Error::AuthDenied;
-            return result;
-        }
         if (pause)
             std::this_thread::sleep_for(std::chrono::milliseconds(120));
         std::lock_guard<std::mutex> lock(records_->mutex);
@@ -395,26 +383,26 @@ void VehicleStatus(Client& client) {
               << "\nvehicle.ignition_history=" << vehicle.ignition.last_known.has_value()
               << "\nvehicle.ignition_reason=" << vehicle.ignition.reason << '\n';
 }
-void TestReadOnly(Client& client) {
+void TestInputApi(Client& client) {
     Status(client);
     const auto p = client.PowerFixture().InputDisconnected({Context<p::CallContext>()});
-    Check(p.status.error == p::Error::AuthDenied, "Read role changed Power input");
+    Check(p.status.error == p::Error::Ok, "Internal Power input fixture failed");
     v::SourceUpdate source;
     source.ctx = Context<v::CallContext>();
-    source.generation = "unauthorized";
+    source.generation = "input-fixture";
     source.connected = true;
-    Check(client.VehicleFixture().SetSource(source).status.error == v::Error::AuthDenied,
-          "Read role changed CAN source");
+    Check(client.VehicleFixture().SetSource(source).status.error == v::Error::Ok,
+          "Internal CAN source fixture failed");
     n::FixturePath path;
     path.ctx = Context<n::CallContext>();
     path.path = n::Path::Wifi;
-    Check(client.NetworkFixture().SetPath(path).status.error == n::Error::AuthDenied,
-          "Read role changed network layer");
+    Check(client.NetworkFixture().SetPath(path).status.error == n::Error::Ok,
+          "Internal network fixture failed");
     p::ReadRequest unsupported{Context<p::CallContext>()};
     unsupported.ctx.schema = 99;
     Check(client.Power().GetPowerContext(unsupported).status.error == p::Error::UnsupportedVersion,
           "Unsupported schema accepted");
-    std::cout << "PASS native three-service reads / fixture role separation / unsupported schema\n";
+    std::cout << "PASS native three-service reads / internal fixture access / unsupported schema\n";
 }
 void TestOwner(Client& client, bool leave) {
     auto snapshot = client.PowerSnapshot();
@@ -477,7 +465,7 @@ void TestOwner(Client& client, bool leave) {
 void TestObservers(Client& client, unsigned short port) {
     auto records = std::make_shared<Records>();
     auto vehicleListener = std::make_shared<VehicleListener>(records);
-    const auto instance = tcu::security::InstanceId();
+    const auto instance = tcu::ipccontext::InstanceId(client.binder.identity());
     const auto pn = std::string(p::PowerListenerApi::name) + "." + instance;
     const auto vn = std::string(v::VehicleDataListenerApi::name) + "." + instance;
     const auto nn = std::string(n::ConnectivityListenerApi::name) + "." + instance;
@@ -585,7 +573,7 @@ int main(int argc, char** argv) {
         if (argc != 3)
             throw std::invalid_argument(
                 "usage: core-services-cli DRIVER_PORT "
-                "status|fixture|test-readonly|test-owner|leave-hold|test-observers");
+                "status|fixture|test-input-api|test-owner|leave-hold|test-observers");
         const auto port = std::stoul(argv[1]);
         if (!port || port > 65535)
             throw std::invalid_argument("Invalid Driver port");
@@ -606,8 +594,8 @@ int main(int argc, char** argv) {
             client.process.waitForSignal();
         } else if (mode == "vehicle-status")
             VehicleStatus(client);
-        else if (mode == "test-readonly")
-            TestReadOnly(client);
+        else if (mode == "test-input-api")
+            TestInputApi(client);
         else if (mode == "test-owner" || mode == "leave-hold")
             TestOwner(client, mode == "leave-hold");
         else if (mode == "test-observers")

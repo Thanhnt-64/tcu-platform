@@ -1,5 +1,5 @@
 #include "RemoteDiagMgr.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "IDiagnosticMgr.h"
 #include "IMCUMgr.h"
 #include "RemoteDiagInputMgr.h"
@@ -48,7 +48,7 @@ struct Assembly {
 };
 struct Context {
     std::string id, request, operation, boot;
-    security::Peer owner;
+    ipccontext::Peer owner;
     std::optional<mcu::TransferHandle> handle;
     std::vector<DispatchOutcome> tx;
     std::uint32_t profile = 1, maxBytes = maxResultBytes, maxPduCount = maxPdus;
@@ -113,7 +113,7 @@ struct RemoteDiagMgr::Impl {
             throw std::runtime_error("MCU call budget exhausted");
         mcu::McuCall call;
         call.rpc_id = support::Uuid();
-        call.caller_instance_id = security::InstanceId();
+        call.caller_instance_id = ipccontext::InstanceId(binder.identity());
         call.expected_mcu_boot_id = context.boot;
         call.call_deadline_mono_ns = deadline;
         return call;
@@ -175,7 +175,7 @@ struct RemoteDiagMgr::Impl {
         Finish(context);
         return uncertainty;
     }
-    std::shared_ptr<Context> Find(const ControlRequest& request, const security::Peer& owner) {
+    std::shared_ptr<Context> Find(const ControlRequest& request, const ipccontext::Peer& owner) {
         if (!Identifier(request.request_id) ||
             (!request.context_id.empty() && !Identifier(request.context_id)))
             throw std::invalid_argument("Invalid context identity");
@@ -191,8 +191,7 @@ struct RemoteDiagMgr::Impl {
                 return {};
             context = found->second;
         }
-        if (context->request != request.request_id || context->owner.instance != owner.instance ||
-            context->owner.role != owner.role)
+        if (context->request != request.request_id || context->owner.instance != owner.instance)
             throw std::runtime_error("ACCESS_DENIED");
         context->owner.endpoint = owner.endpoint;
         context->disconnectedAt = 0;
@@ -242,7 +241,7 @@ struct RemoteDiagMgr::Impl {
                 Cleanup(*context, true, support::NowNs() + 100 * ms);
         }
     }
-    std::shared_ptr<Context> Admit(const ExecutionRequest& input, const security::Peer& owner) {
+    std::shared_ptr<Context> Admit(const ExecutionRequest& input, const ipccontext::Peer& owner) {
         auto context = std::make_shared<Context>();
         context->id = support::Uuid();
         context->operation = support::Uuid();
@@ -582,7 +581,7 @@ struct RemoteDiagMgr::Impl {
                                                       : "MCU read/ACK failed");
         }
     }
-    ExecutionResult Execute(const ExecutionRequest& input, const security::Peer& owner) {
+    ExecutionResult Execute(const ExecutionRequest& input, const ipccontext::Peer& owner) {
         if (input.route == Route::Local)
             return ExecuteLocal(input);
         if (input.route != Route::External)
@@ -713,10 +712,8 @@ struct RemoteDiagMgr::Impl {
         }
     }
     ExecutionResult Control(const ControlRequest& input, bool cancel) {
-        if (security::CurrentCaller().role != "NETWORK_MANAGER")
-            return Result(input.request_id, Error::AccessDenied, "ADA authority required");
         try {
-            auto context = Find(input, security::CurrentCaller());
+            auto context = Find(input, ipccontext::CurrentCaller());
             if (!context)
                 return Result(input.request_id, Error::UnknownContext, "Context not retained");
             if (context->closed)
@@ -754,7 +751,6 @@ struct RemoteDiagMgr::Impl {
     }
 };
 std::shared_ptr<RemoteDiagMgr> RemoteDiagMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId(); // Validate trusted configuration before publication.
 
     auto service = std::make_shared<RemoteDiagMgr>(binder);
     binder.onDisconnect([weak = std::weak_ptr<RemoteDiagMgr>(service)](ipc::EndpointId peer) {
@@ -779,14 +775,12 @@ void RemoteDiagMgr::Stop() {
         main_thread_.join();
 }
 ExecutionResult RemoteDiagMgr::Execute(const ExecutionRequest& input) {
-    if (security::CurrentCaller().role != "NETWORK_MANAGER")
-        return Result(input.request_id, Error::AccessDenied, "ADA authority required");
     if (!Identifier(input.request_id))
         return Result(input.request_id, Error::InvalidArgument, "Invalid request identity");
     if (impl_->stopped)
         return Result(input.request_id, Error::Unavailable, "RemoteDiag is stopping");
     try {
-        return impl_->Execute(input, security::CurrentCaller());
+        return impl_->Execute(input, ipccontext::CurrentCaller());
     } catch (const std::invalid_argument&) {
         return Result(input.request_id, Error::InvalidArgument, "Invalid execution bounds");
     } catch (const std::exception& error) {
@@ -799,13 +793,11 @@ ExecutionResult RemoteDiagMgr::Execute(const ExecutionRequest& input) {
     }
 }
 ExecutionResult RemoteDiagMgr::ContinueReceive(const ReceiveRequest& input) {
-    if (security::CurrentCaller().role != "NETWORK_MANAGER")
-        return Result(input.request_id, Error::AccessDenied, "ADA authority required");
     if (!Identifier(input.context_id))
         return Result(input.request_id, Error::InvalidArgument, "Context identity required");
     try {
         auto context = impl_->Find({input.request_id, input.context_id, input.caller_deadline},
-                                   security::CurrentCaller());
+                                   ipccontext::CurrentCaller());
         if (!context)
             return Result(input.request_id, Error::UnknownContext, "Context not retained");
         if (context->closed)

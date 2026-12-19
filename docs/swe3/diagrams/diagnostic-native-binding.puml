@@ -10,7 +10,7 @@ participant "MCUProxy / Stub\nMCUMgr process" as MCU
 participant "DiagnosticProxy / Stub\nDiagnosticMgr process" as DIAG
 participant "External ECU\nsimulator" as ECU
 Tester -> CLI : target, addressing, UDS, deadline
-CLI -> IPC : Execute native operation1\nDTO + authenticated payload
+CLI -> IPC : Execute native operation1\nDTO + bounded plain payload / schema2
 IPC -> ADA : ADAStub decode -> Execute
 ADA -> ADA : validate, queue, resolve policy
 alt CURRENT_TCU

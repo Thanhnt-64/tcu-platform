@@ -1,5 +1,7 @@
 # LifecycleMgr ↔ PowerMgr — semantic contract LC-POWER-1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 Hợp đồng này xác định cách Lifecycle cấp operating gate cho Power và các consumer, cùng cách giữ stop identity/deadline qua lỗi kết nối và restart.

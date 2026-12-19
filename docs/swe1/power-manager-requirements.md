@@ -1,5 +1,7 @@
 # Đặc tả yêu cầu phần mềm — PowerMgr
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 PowerMgr giữ trạng thái nguồn và ignition chuẩn, đồng thời đánh giá khi nào hệ thống đủ điều kiện idle. Nó cấp các hold có thời hạn để công việc được phép giữ hoạt động trong parking epoch.
@@ -74,7 +76,7 @@ Input hợp lệ cùng giá trị vẫn làm mới age; riêng age tăng không 
 Trong deployment Ubuntu này, owner và PowerMgr dùng chung host boot/monotonic clock domain.
 Boot identity cùng Power service generation phân biệt restart với counter wrap hoặc process ID được tái sử dụng.
 Input-producer generation, snapshot revision, epoch identity và owner instance có ý nghĩa riêng, không thay thế lẫn nhau.
-Generation là identity, không có thứ tự số hoặc từ điển. Authenticated resync chọn một active producer generation và một active Lifecycle gate generation; event thông thường không được tự thay lựa chọn này.
+Generation là identity, không có thứ tự số hoặc từ điển. Native-session resync chọn một active producer generation và một active Lifecycle gate generation; event thông thường không được tự thay lựa chọn này.
 Sau resync, chỉ nhận revision tăng trong active generation; revision nhỏ hơn hoặc bằng là obsolete/duplicate, không đổi state, tạo epoch hoặc làm mới freshness. Mỗi ignition sample mới phải có producer revision mới dù giá trị không đổi.
 Packet thuộc generation đã retired bị loại, kể cả khi revision lớn; snapshot resync giữ origin time thay vì biến dữ liệu cũ thành sample vừa nhận.
 Gate disconnect hoặc thay generation làm gate UNKNOWN đến khi đồng bộ current snapshot; RUNNING cũ không mở lại STOPPING đã quan sát. Quy tắc này không làm API đọc nguồn phụ thuộc vào gate.
@@ -104,7 +106,7 @@ Tên operation xác định business behavior; chưa lựa chọn IDL, encoding,
 | GetPowerContext | Snapshot nhất quán gồm Power/input generation, revision, evaluation time, nguồn, ignition quality/origin time, epoch, eligibility và reason |
 | ObservePowerContext | Initial/reconnect resync và latest-state changes hữu hạn; phát hiện stream interruption; không cam kết history lossless |
 | ListHolds | Owner/work identity hữu hạn, public debug hold_id, Power generation/epoch, effective deadline và remaining lifetime; không lộ mutation token hoặc credential |
-| AcquireHold | Owner instance đã xác thực, work key, TTL và immutable operation envelope; một hold/owner/work key; không phát sinh hardware action |
+| AcquireHold | Owner native session, work key, TTL và immutable operation envelope; một hold/owner/work key; không phát sinh hardware action |
 | RenewHold | Token hiện hữu và owner, operation envelope mới; chỉ gia hạn trong TTL từng lần và epoch end gốc |
 | ReleaseHold | Token hiện hữu và owner, operation envelope mới; bỏ hold còn hiệu lực hoặc báo token đã hết hiệu lực khi còn biết identity |
 | ObserveLifecycleGate | Context RUNNING/STOPPING có thứ tự generation/revision; gate unknown/disconnected chặn acquire/renew, không chặn source read API |
@@ -122,8 +124,8 @@ Nếu cache đầy thì release mới cũng không mutation; hold vẫn hết h�
 
 Envelope gồm operation kind, content-bound operation ID, owner instance, host clock/Power generation, epoch, `not_after` tuyệt đối và payload.
 Content binding gồm deadline và token/work parameters. Giữ operation ID nhưng thay các trường này là invalid.
-Canonical encoding, authenticated identity mapping và content-binding mechanism là gate PP-003.
-Thứ tự xử lý bắt buộc: (1) xác thực owner, kiểm tra current Power generation, clock domain và content-bound envelope; (2) tìm exact cached operation; (3) chỉ khi operation chưa biết mới xét admission hiện tại.
+Canonical encoding, native caller-session mapping và content-binding mechanism là gate PP-003.
+Thứ tự xử lý bắt buộc: (1) xác định native owner session, kiểm tra current Power generation, clock domain và content-bound envelope; (2) tìm exact cached operation; (3) chỉ khi operation chưa biết mới xét admission hiện tại.
 Exact retry còn cache trả historical outcome mà không mutation, kể cả khi token đã hết hạn, epoch đã đóng hoặc gate đã STOPPING/UNKNOWN; response đánh giá riêng current token validity. Power generation cũ luôn bị loại trước cache lookup.
 Operation chưa biết chỉ được admission nếu `now < not_after <= now + 1000 ms`; acquire/renew còn phải có current epoch và các điều kiện hiện tại. Release kiểm tra epoch gắn với token nhưng không đòi epoch vẫn mở hoặc idle eligibility còn đúng.
 Response phân biệt original outcome với current token validity; grant thành công cũ không được giả thành hold đang sống. Không tìm thấy cache record không chứng minh operation chưa từng được thực hiện.
@@ -149,7 +151,7 @@ Restart vô hiệu envelope/token cũ bằng Power generation; không tự acqui
 | STOPPING | Đã quan sát stop gate từ chối acquire/renew |
 | GATE_UNAVAILABLE | Chưa có authoritative RUNNING gate hiện hành |
 | RESOURCE_EXHAUSTED | Chạm giới hạn hold/owner/result cache trước mutation |
-| TOKEN_OWNER_MISMATCH | Caller đã xác thực không sở hữu token |
+| TOKEN_OWNER_MISMATCH | Caller session không sở hữu token |
 | TOKEN_EXPIRED / TOKEN_UNKNOWN | Không còn hold hiện hữu có hiệu lực; không phải grant mới thành công |
 
 Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại và giải thích hữu hạn phục vụ recovery.
@@ -181,7 +183,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 
 **Yêu cầu chính xác.**
 
-- Source phải giữ harness-latched AVAILABLE/LOST chỉ từ producer generation được authenticated resync chọn và revisions tăng.
+- Source phải giữ harness-latched AVAILABLE/LOST chỉ từ producer generation được native-session resync chọn và revisions tăng.
 - Retired generations và duplicate/obsolete revisions không gây effect.
 - Startup/disconnect phải current UNKNOWN, không suy LOST hoặc AVAILABLE.
 
@@ -252,7 +254,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 
 **Yêu cầu chính xác.**
 
-- Observation phải authenticated current-generation resync, giữ origin timestamps, nhận biết stream interruption và bỏ retired-generation/duplicate/obsolete events.
+- Observation phải native current-generation resync, giữ origin timestamps, nhận biết stream interruption và bỏ retired-generation/duplicate/obsolete events.
 - Latest-state delivery phải hữu hạn.
 - client chậm không chặn ownership logic hoặc tạo queue vô hạn.
 
@@ -301,7 +303,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 
 **Yêu cầu chính xác.**
 
-- Hold identity phải liên kết authenticated owner instance, work key, Power generation và epoch.
+- Hold identity phải liên kết native owner session, work key, Power generation và epoch.
 - Mỗi owner/work key chỉ một effective hold.
 - owner khác không được đổi.
 - Owner mutation token phải khác public diagnostic hold identifier.
@@ -375,7 +377,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 
 **Yêu cầu chính xác.**
 
-- Mutation phải xác thực và validate current Power generation, clock domain cùng content-bound immutable envelope trước.
+- Mutation phải lấy owner từ native session và validate current Power generation, clock domain cùng content-bound immutable envelope trước.
 - sau đó lookup exact cached outcome.
 - Cùng ID mà đổi payload/deadline phải reject.
 
@@ -469,7 +471,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 **Yêu cầu chính xác.**
 
 - Khi thấy STOPPING phải từ chối acquire/renew mới.
-- Disconnect/generation replacement làm gate UNKNOWN tới authenticated resync.
+- Disconnect/generation replacement làm gate UNKNOWN tới native-session resync.
 - retired/duplicate/obsolete revisions không mở admission.
 - Stop không globally atomic giữa process.
 - prior grants không trì hoãn stop hoặc cấp quyền làm việc sau stop.
@@ -604,7 +606,7 @@ Lỗi kèm operation identity khi hợp lệ, generation/revision hiện tại v
 |---|---|
 | Ignition stale boundary | 3000 ms from existing signal catalog; comparison is >= |
 | Shared parking epoch / per-grant TTL | 60000 ms / positive requested TTL <=15000 ms; proposed learning defaults |
-| Hold capacity | 32 globally,8 per authenticated owner; owner-instance tracking must be bounded within implementation resource review |
+| Hold capacity | 32 globally,8 per native owner session; owner-instance tracking must be bounded within implementation resource review |
 | Mutation admission / result retention | Unknown-operation not_after within1000 ms;256 cached outcomes retained120000 ms |
 | Supply | Explicit harness-latched input, no heartbeat, no voltage range |
 | Software stop | Existing Lifecycle system deadline5000 ms; not a new PowerMgr grace extension |
@@ -629,7 +631,7 @@ Normal ignition fixtures must continue valid samples at the catalog cadence when
 | VPWR-01 | Start with no input; read; inject source AVAILABLE and ignition ON then OFF | Initial source UNKNOWN/value null/UNAVAILABLE/NONE; reads work; source and ignition remain independent; mode not written by PowerMgr |
 | VPWR-02 | Valid OFF, then attributable invalid ignition; compare before/at3000ms; recover with valid OFF | Last good value/time unchanged, last-input INVALID blocks idle immediately; STALE at boundary; recovery refreshes quality without resetting epoch |
 | VPWR-03 | Repeat equal valid values; stop input; change UTC both ways; project through delayed Vehicle Data | Age follows origin monotonic valid reception; no age reset at projection; UTC never moves deadlines |
-| VPWR-04 | Subscribe/reconnect while input/hold changes; queue retired-generation and duplicate/out-of-order revision events; repeat an equal-value sample with a new revision; slow one reader | Authenticated resync selects current generation, origin age preserved; retired/obsolete events have no effect and do not refresh freshness; genuinely new sample can refresh it; no mixed snapshot or unbounded history/owner blockage |
+| VPWR-04 | Subscribe/reconnect while input/hold changes; queue retired-generation and duplicate/out-of-order revision events; repeat an equal-value sample with a new revision; slow one reader | Native-session resync selects current generation, origin age preserved; retired/obsolete events have no effect and do not refresh freshness; genuinely new sample can refresh it; no mixed snapshot or unbounded history/owner blockage |
 | VPWR-05 | Disconnect input adapter while last source AVAILABLE; lose Lifecycle gate; try release with valid owner/envelope/cache; reconnect same producer; separately latch LOST | Disconnect gives current UNKNOWN, not LOST; idle/acquire/renew blocked; release remains allowed without source/gate eligibility; explicit LOST distinct; authority restored only through valid resync |
 | VPWR-06 | Startup OFF; then valid ON, input gap, valid OFF; repeated OFF and disconnect/reconnect | Startup has zero hold budget; observed active->OFF establishes one epoch at OFF reception; later repeats/gaps do not replenish it |
 | VPWR-07 | At epoch start acquire15s; duplicate acquire; release; acquire with requested0/>15s; renew near expiry | At most one effective owner/work hold; duplicate acquire no extension; expiry clamped; invalid TTL rejected; release has no new grant |
@@ -638,9 +640,9 @@ Normal ignition fixtures must continue valid samples at the catalog cadence when
 | VPWR-10 | Restart PowerMgr or input producer during OFF; replay old token and queued old-generation active/OFF; try acquire; then current-generation valid active->OFF | Old Power token/envelope rejected before cache lookup; retired input cannot alter state/open epoch; no recovered budget/hold; initial OFF cannot grant; legitimate new transition can open a new epoch |
 | VPWR-11 | Lose grant reply; exact retry after token expiry, active ignition closes epoch, STOPPING and gate outage; retry after120s and Power restart; alter deadline keeping ID; intentional release with unavailable source/gate | One original effect; retained historical result returned with current ineffective token despite old epoch/gate; old Power generation always rejected; absent expired record is uncertainty, not proof of no send; deadline/content checks reject replay; valid new release does not reacquire |
 | VPWR-12 | Independently remove each eligibility precondition; expire all holds with quality still bad | Precise blockers; invalid/stale never inferred OFF/LOST;60s cap does not force eligibility when authority remains missing |
-| VPWR-13 | Race acquire with Lifecycle STOPPING; delay gate IPC; disconnect/replace gate generation; send queued retired-generation RUNNING and duplicate/lower current revisions; exact-retry retained pre-stop grant | Pre-observation grant cannot delay stop; new admission denied after STOPPING or while UNKNOWN; authenticated resync required; old events cannot reopen admission; exact retry returns historical outcome without new effects; total Lifecycle deadline unchanged |
+| VPWR-13 | Race acquire with Lifecycle STOPPING; delay gate IPC; disconnect/replace gate generation; send queued retired-generation RUNNING and duplicate/lower current revisions; exact-retry retained pre-stop grant | Pre-observation grant cannot delay stop; new admission denied after STOPPING or while UNKNOWN; native-session resync required; old events cannot reopen admission; exact retry returns historical outcome without new effects; total Lifecycle deadline unchanged |
 | VPWR-14 | Source LOST harness action kills workloads before notification/flush; restore model and restart | No final-event/durable-write guarantee; restart starts current signals unavailable; host BBB remains powered and no real suspend/reboot occurs |
-| VPWR-15 | Unauthorized input setter; other owner token; forged generation/clock/content binding; compare owner-authorized reply with aggregate CLI/ListHolds/log output | Typed rejection before effects; only owner API may return own opaque token; aggregate views use non-authorizing debug hold_id with no mutation token/credential; no invented UDS NRC |
+| VPWR-15 | Credential-free input setter; other owner token; invalid generation/clock/content binding; compare owner-authorized reply with aggregate CLI/ListHolds/log output | Setter accepted; invalid/foreign-owner request rejected before effects; only owner API may return own opaque token; aggregate views use non-authorizing debug hold_id with no mutation token/credential; no invented UDS NRC |
 | VPWR-16 | Fill32global/8owner holds; fill256unexpired result records; attempt new acquire/renew/release while cache full, including source/gate outage; slow observers/log sink | Admission rejection without partial mutation/early cache eviction; rejected release does not extend hold, which still expires by prior deadline; exact retained retries need no new slot; byte/performance budgets remain a gate |
 | VPWR-17 | Inspect profile/apply plan and proposed future sleep integration | Profile/user review outstanding; active-policy change cannot silently reset budget; no class/thread/binding or hardware capability inferred from document existence |
 
@@ -661,7 +663,7 @@ Normal ignition fixtures must continue valid samples at the catalog cadence when
 |---|---|
 | PP-001 | User + simulated Customer: review proposed hold/epoch recovery policy,60s/15s/capacity defaults; no user approval inferred from agent agreement |
 | PP-002 | Specified as proposed semantics in [Lifecycle–Power contract v1](lifecycle-power-contract.md): authority, fields, generation/revision/UNKNOWN/resync and nonblocking stop. Not user baseline or runtime verified; authentication/binding remain PP-003 and Lifecycle LP-002/003, timing clarification LP-001 must be reviewed before integration |
-| PP-003 | Architect + Developer, SWE.2: IPC/identity authentication, canonical content-bound envelope, clock-domain encoding, bounded owner/token history and retry representation |
+| PP-003 | Architect + Developer, SWE.2: IPC/native session association, canonical content-bound envelope, clock-domain encoding, bounded owner/token history and retry representation |
 | PP-004 | Developer + platform: Ubuntu/kernel inventory, finite byte/observer/log budgets, API/event latency and RSS/CPU allocation, measured verification; product tests NOT RUN |
 | PP-005 | Future system change: physical sleep/wake, battery/voltage, board-power/MCU scope and action commit/recovery protocol; re-review OFF-after-restart tradeoff before any actual action |
 

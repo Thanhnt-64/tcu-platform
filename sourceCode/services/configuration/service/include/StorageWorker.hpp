@@ -15,7 +15,7 @@ class StorageWorker {
     Provision(const StoreOpenOptions&, const CatalogPtr&, const ProvisioningContext&);
     std::future<StorageCommitOutcome> Submit(const CommitWork&);
     std::future<Result<std::optional<CommitReceipt>>> ReadReceipt(const OperationRef&,
-                                                                  const std::string& principal);
+                                                                  const std::string& owner_session);
     std::future<Status> CloseAfterDrain(const DrainBudget&);
 
   private:
@@ -34,7 +34,7 @@ class SqliteConfigStorage final : public IConfigStorageBackend {
     Provision(const StoreOpenOptions&, const Catalog&, const ProvisioningContext&) override;
     StorageCommitOutcome Commit(const CommitWork&, const AdmissionTicket&) override;
     Result<std::optional<CommitReceipt>> ReadReceipt(const OperationRef&,
-                                                     const std::string& principal) override;
+                                                     const std::string& owner_session) override;
     Status Close() override;
 
   private:

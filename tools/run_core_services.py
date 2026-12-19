@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive native three-service demo with ephemeral test identities."""
+"""Interactive native three-service demo without credential configuration."""
 import argparse
 from pathlib import Path
 import tempfile
@@ -24,7 +24,7 @@ def main():
                       'fixture', ready='READY core-fixture')
         print('Native core demo ready. Policy fixture mode; no Linux route changes.')
         print('Commands: status | wifi-down | wifi-up | hold-test | quit')
-        print('Logs:', folder, '(credentials/tokens are not printed)')
+        print('Logs:', folder, '(mutation tokens are not printed)')
         while True:
             try:
                 mode = input('core> ').strip()

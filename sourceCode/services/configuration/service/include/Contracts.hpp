@@ -58,21 +58,14 @@ struct StorageStateChanged {
 };
 using MainEvent = std::variant<LifecycleGate, PeerDisconnected, TimerExpired, StorageStateChanged>;
 
-// Server-internal context supplied by a verified IPC binding, never decoded as caller claims.
+// Server-internal native caller-session context; no credentials or role policy.
+// The binding derives peer_session from the native connection, never a DTO claim.
 struct TrustedCallContext {
-    std::string principal;
     std::string peer_session;
     std::string endpoint_generation;
     ClockStamp received_at;
     ClockStamp rpc_deadline;
 };
-enum class AccessAction { Read, Validate, Write, Observe, Unobserve, Report };
-class IAuthorizationPolicy {
-  public:
-    virtual ~IAuthorizationPolicy() = default;
-    virtual Status Authorize(const TrustedCallContext&, AccessAction, const ReadScope&) const = 0;
-};
-
 struct ListenerRoute {
     std::string peer_session;
     std::string binding_id;
@@ -82,7 +75,7 @@ struct ObserveBindingRequest {
     ListenerRoute listener;
 };
 struct ProvisioningContext {
-    std::string verified_authority;
+    std::string provisioning_source;
     std::string fresh_install_marker;
 };
 struct AdmissionTicket {
@@ -91,7 +84,7 @@ struct AdmissionTicket {
 };
 struct CandidateChange {
     ChangeRequest request;
-    std::string authenticated_principal;
+    std::string owner_session;
     std::string content_fingerprint;
     SnapshotPtr candidate;
 };
@@ -127,7 +120,7 @@ class IConfigStorageBackend {
     Provision(const StoreOpenOptions&, const Catalog&, const ProvisioningContext&) = 0;
     virtual StorageCommitOutcome Commit(const CommitWork&, const AdmissionTicket&) = 0;
     virtual Result<std::optional<CommitReceipt>> ReadReceipt(const OperationRef&,
-                                                             const std::string& principal) = 0;
+                                                             const std::string& owner_session) = 0;
     virtual Status Close() = 0;
 };
 

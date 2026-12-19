@@ -1,6 +1,6 @@
 #include "IADAMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include <stdexcept>
 
 namespace tcu::ada {
@@ -176,20 +176,14 @@ const char* ToString(Error error) {
 }
 Result ADAProxy::Execute(const Request& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              ADAApi::id,
-                                              ADAApi::name,
-                                              static_cast<ipc::OperationId>(Operation::Execute),
-                                              request.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.call_deadline, body.bytes);
     const auto wire =
         transact(Operation::Execute, call.wire, support::Remaining(request.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadResult(in);
     in.Finish();
@@ -199,20 +193,14 @@ Result ADAProxy::Execute(const Request& request) {
 }
 Stats ADAProxy::GetStats(const StatsRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              ADAApi::id,
-                                              ADAApi::name,
-                                              static_cast<ipc::OperationId>(Operation::GetStats),
-                                              request.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.call_deadline, body.bytes);
     const auto wire =
         transact(Operation::GetStats, call.wire, support::Remaining(request.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadStats(in);
     in.Finish();
@@ -220,13 +208,13 @@ Stats ADAProxy::GetStats(const StatsRequest& request) {
 }
 ipc::rpc::Reply ADAStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
     try {
-        const auto call = security::DecodeRequest(context(), ADAApi::name, operation, wire);
-        security::CallingPeerScope caller(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope caller(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported service payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (static_cast<Operation>(operation)) {
         case Operation::Execute: {
             const auto request = ReadRequest(in);
@@ -243,10 +231,10 @@ ipc::rpc::Reply ADAStub::onTransact(ipc::OperationId operation, const ipc::Bytes
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
 
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 } // namespace tcu::ada

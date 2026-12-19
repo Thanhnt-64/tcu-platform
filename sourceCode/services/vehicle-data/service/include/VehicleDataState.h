@@ -1,20 +1,20 @@
 #pragma once
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "IVehicleDataMgr.h"
 #include <memory>
 namespace tcu::vehicle::service {
-Status CheckCall(const CallContext&, const security::Peer&, support::Deadline);
+Status CheckCall(const CallContext&, const ipccontext::Peer&, support::Deadline);
 class VehicleDataState {
   public:
     VehicleDataState(std::string boot, std::string generation);
     ~VehicleDataState();
     VehicleSnapshot Snapshot(support::Deadline);
     std::uint64_t EventRevision() const;
-    SnapshotResult Read(const ReadRequest&, const security::Peer&, support::Deadline);
-    SignalResult Signal(const SignalRequest&, const security::Peer&, support::Deadline);
-    Ack Source(const SourceUpdate&, const security::Peer&, support::Deadline);
+    SnapshotResult Read(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
+    SignalResult Signal(const SignalRequest&, const ipccontext::Peer&, support::Deadline);
+    Ack Source(const SourceUpdate&, const ipccontext::Peer&, support::Deadline);
     Ack Frame(const FrameRequest&,
-              const security::Peer&,
+              const ipccontext::Peer&,
               support::Deadline ingress,
               support::Deadline now);
     bool AcceptPower(const tcu::power::PowerSnapshot&, support::Deadline observed);

@@ -1,6 +1,6 @@
 #include "IPowerMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include <stdexcept>
 namespace tcu::power {
 namespace {
@@ -521,19 +521,13 @@ PowerSnapshot DecodeSnapshot(const ipc::Bytes& bytes) {
 IPowerMgr::~IPowerMgr() = default;
 ContextResult PowerMgrProxy::GetPowerContext(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadContextResult(in);
     in.Finish();
@@ -543,19 +537,13 @@ ContextResult PowerMgrProxy::GetPowerContext(const ReadRequest& request) {
 }
 HoldsResult PowerMgrProxy::ListHolds(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              2,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadHoldsResult(in);
     in.Finish();
@@ -565,19 +553,13 @@ HoldsResult PowerMgrProxy::ListHolds(const ReadRequest& request) {
 }
 HoldResult PowerMgrProxy::AcquireHold(const HoldRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              3,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(3, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadHoldResult(in);
     in.Finish();
@@ -587,19 +569,13 @@ HoldResult PowerMgrProxy::AcquireHold(const HoldRequest& request) {
 }
 HoldResult PowerMgrProxy::RenewHold(const HoldRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              4,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(4, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadHoldResult(in);
     in.Finish();
@@ -609,19 +585,13 @@ HoldResult PowerMgrProxy::RenewHold(const HoldRequest& request) {
 }
 HoldResult PowerMgrProxy::ReleaseHold(const HoldRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              5,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(5, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadHoldResult(in);
     in.Finish();
@@ -631,19 +601,13 @@ HoldResult PowerMgrProxy::ReleaseHold(const HoldRequest& request) {
 }
 Observation PowerMgrProxy::ObservePowerContext(const ObserveRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              6,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(6, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservation(in);
     in.Finish();
@@ -653,19 +617,13 @@ Observation PowerMgrProxy::ObservePowerContext(const ObserveRequest& request) {
 }
 Ack PowerMgrProxy::ActivateObservation(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              7,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(7, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -675,19 +633,13 @@ Ack PowerMgrProxy::ActivateObservation(const ObservationControl& request) {
 }
 Ack PowerMgrProxy::Unobserve(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              8,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(8, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -697,19 +649,13 @@ Ack PowerMgrProxy::Unobserve(const ObservationControl& request) {
 }
 ObservationHealth PowerMgrProxy::CheckObservation(const ObservationControl& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerMgrApi::id,
-                                              PowerMgrApi::name,
-                                              9,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(9, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservationHealth(in);
     in.Finish();
@@ -721,13 +667,13 @@ ipc::rpc::Reply PowerMgrStub::onTransact(ipc::OperationId operation, const ipc::
     try {
         if (wire.size() > 4096)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call = security::DecodeRequest(context(), PowerMgrApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadReadRequest(in);
@@ -786,27 +732,21 @@ ipc::rpc::Reply PowerMgrStub::onTransact(ipc::OperationId operation, const ipc::
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 IPowerFixture::~IPowerFixture() = default;
 Ack PowerFixtureProxy::ResyncInput(const InputUpdate& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -816,19 +756,13 @@ Ack PowerFixtureProxy::ResyncInput(const InputUpdate& request) {
 }
 Ack PowerFixtureProxy::PushInput(const InputUpdate& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              2,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -838,19 +772,13 @@ Ack PowerFixtureProxy::PushInput(const InputUpdate& request) {
 }
 Ack PowerFixtureProxy::InputDisconnected(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              3,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(3, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -860,19 +788,13 @@ Ack PowerFixtureProxy::InputDisconnected(const ReadRequest& request) {
 }
 Ack PowerFixtureProxy::ResyncGate(const GateUpdate& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              4,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(4, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -882,19 +804,13 @@ Ack PowerFixtureProxy::ResyncGate(const GateUpdate& request) {
 }
 Ack PowerFixtureProxy::PushGate(const GateUpdate& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              5,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(5, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -904,19 +820,13 @@ Ack PowerFixtureProxy::PushGate(const GateUpdate& request) {
 }
 Ack PowerFixtureProxy::GateDisconnected(const ReadRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerFixtureApi::id,
-                                              PowerFixtureApi::name,
-                                              6,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(6, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -928,14 +838,13 @@ ipc::rpc::Reply PowerFixtureStub::onTransact(ipc::OperationId operation, const i
     try {
         if (wire.size() > 4096)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call =
-            security::DecodeRequest(context(), PowerFixtureApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadInputUpdate(in);
@@ -976,27 +885,21 @@ ipc::rpc::Reply PowerFixtureStub::onTransact(ipc::OperationId operation, const i
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 IPowerListener::~IPowerListener() = default;
 Ack PowerListenerProxy::OnChanged(const Change& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              PowerListenerApi::id,
-                                              PowerListenerApi::name,
-                                              1,
-                                              request.ctx.call_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
     const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
     in.Finish();
@@ -1008,14 +911,13 @@ ipc::rpc::Reply PowerListenerStub::onTransact(ipc::OperationId operation, const 
     try {
         if (wire.size() > 16384)
             return {ipc::Status::InvalidRequest, {}};
-        const auto call =
-            security::DecodeRequest(context(), PowerListenerApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (operation) {
         case 1: {
             const auto request = ReadChange(in);
@@ -1026,9 +928,9 @@ ipc::rpc::Reply PowerListenerStub::onTransact(ipc::OperationId operation, const 
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 } // namespace tcu::power

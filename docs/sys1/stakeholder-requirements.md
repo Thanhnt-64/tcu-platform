@@ -1,5 +1,7 @@
 # SYS.1 — Stakeholder requirements v0.2
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Status: Consolidated for final review. Các nhóm nhu cầu đã được User đồng ý qua hội thoại ngày 2026-11-17 và các clarification 2026-11-18; bản tổng hợp này chưa được review toàn văn/baseline. Author: Assistant; stakeholder/reviewer: User. Không tuyên bố ASPICE compliance.
 
 ## Mục tiêu, stakeholder và boundary

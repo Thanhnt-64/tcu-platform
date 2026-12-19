@@ -195,10 +195,7 @@ struct DiagnosticState::Impl {
         if (support::NowNs() >= deadline)
             throw Failure(Error::ApiDeadlineExceeded, "Local call deadline exhausted");
     }
-    support::Deadline Admit(const RequestContext& request,
-                            const std::string& role,
-                            bool execute = false,
-                            bool capabilities = false) const {
+    support::Deadline Admit(const RequestContext& request) const {
         Require(request.api_major == 1 && !request.request_id.empty() &&
                     request.request_id.size() <= 64 &&
                     std::all_of(request.request_id.begin(),
@@ -207,9 +204,6 @@ struct DiagnosticState::Impl {
                 "Invalid API version/request identifier");
         const auto deadline = std::min(request.call_deadline_mono_ns, support::NowNs() + 100000000);
         Check(deadline);
-        if (execute ? (role != "DIAG_BRIDGE")
-                    : (role != "TEST_ADMIN" && !(capabilities && role == "DIAG_BRIDGE")))
-            throw Failure(Error::AccessDenied, "Caller lacks local diagnostic permission");
         return deadline;
     }
     std::uint64_t Revision() const {
@@ -235,15 +229,11 @@ struct DiagnosticState::Impl {
         return result;
     }
     template <class Response, class Action>
-    Response Handle(const RequestContext& request,
-                    const std::string& role,
-                    bool execute,
-                    bool capabilities,
-                    Action action) {
+    Response Handle(const RequestContext& request, Action action) {
         std::lock_guard<std::mutex> lock(mutex);
         Response result;
         try {
-            const auto deadline = Admit(request, role, execute, capabilities);
+            const auto deadline = Admit(request);
             action(result, deadline);
             static_cast<Result&>(result) = Reply(request);
         } catch (const Failure& failure) {
@@ -578,52 +568,47 @@ DiagnosticState::~DiagnosticState() = default;
 void DiagnosticState::Stop() {
     impl_->stopped = true;
 }
-ExecutionResult DiagnosticState::Execute(const ExecutionRequest& request, const std::string& role) {
-    return impl_->Handle<ExecutionResult>(
-        request, role, true, false, [&](auto& result, auto deadline) {
-            Require(request.target == "CURRENT_TCU", "Only CURRENT_TCU accepted");
-            Require(request.addressing == Addressing::Physical ||
-                        request.addressing == Addressing::Functional,
-                    "Invalid addressing");
-            const auto& uds = request.uds_request;
-            Require(!uds.empty() && uds.size() <= 64, "Request PDU outside1..64 byte bound");
-            const bool functional = request.addressing == Addressing::Functional;
-            const auto sid = uds[0];
-            if (sid != 0x22 && sid != 0x19 && sid != 0x2c)
-                impl_->Wire(result, {0x7f, sid, 0x11}, functional, false);
-            else if (sid == 0x22)
-                impl_->Wire(result, impl_->ReadDid(uds), functional, false);
-            else if (uds.size() < 2)
-                impl_->Wire(result, {0x7f, sid, 0x13}, functional, false);
-            else {
-                const auto subfunction = uds[1] & 0x7f;
-                const auto pdu = sid == 0x19 ? impl_->DtcRequest(uds, subfunction)
-                                             : impl_->Dynamic(uds, subfunction, deadline);
-                impl_->Wire(result, pdu, functional, (uds[1] & 0x80) != 0);
-            }
-            impl_->Check(deadline);
-        });
+ExecutionResult DiagnosticState::Execute(const ExecutionRequest& request) {
+    return impl_->Handle<ExecutionResult>(request, [&](auto& result, auto deadline) {
+        Require(request.target == "CURRENT_TCU", "Only CURRENT_TCU accepted");
+        Require(request.addressing == Addressing::Physical ||
+                    request.addressing == Addressing::Functional,
+                "Invalid addressing");
+        const auto& uds = request.uds_request;
+        Require(!uds.empty() && uds.size() <= 64, "Request PDU outside1..64 byte bound");
+        const bool functional = request.addressing == Addressing::Functional;
+        const auto sid = uds[0];
+        if (sid != 0x22 && sid != 0x19 && sid != 0x2c)
+            impl_->Wire(result, {0x7f, sid, 0x11}, functional, false);
+        else if (sid == 0x22)
+            impl_->Wire(result, impl_->ReadDid(uds), functional, false);
+        else if (uds.size() < 2)
+            impl_->Wire(result, {0x7f, sid, 0x13}, functional, false);
+        else {
+            const auto subfunction = uds[1] & 0x7f;
+            const auto pdu = sid == 0x19 ? impl_->DtcRequest(uds, subfunction)
+                                         : impl_->Dynamic(uds, subfunction, deadline);
+            impl_->Wire(result, pdu, functional, (uds[1] & 0x80) != 0);
+        }
+        impl_->Check(deadline);
+    });
 }
-CapabilitiesResult DiagnosticState::GetCapabilities(const RequestContext& request,
-                                                    const std::string& role) {
-    return impl_->Handle<CapabilitiesResult>(
-        request, role, false, true, [&](auto& result, auto deadline) {
-            impl_->Capabilities(result);
-            impl_->Check(deadline);
-        });
+CapabilitiesResult DiagnosticState::GetCapabilities(const RequestContext& request) {
+    return impl_->Handle<CapabilitiesResult>(request, [&](auto& result, auto deadline) {
+        impl_->Capabilities(result);
+        impl_->Check(deadline);
+    });
 }
-StateResult DiagnosticState::GetState(const RequestContext& request, const std::string& role) {
-    return impl_->Handle<StateResult>(
-        request, role, false, false, [&](auto& result, auto deadline) {
-            impl_->Capabilities(result);
-            if (impl_->ready)
-                result.dataset = impl_->dataset;
-            impl_->Check(deadline);
-        });
+StateResult DiagnosticState::GetState(const RequestContext& request) {
+    return impl_->Handle<StateResult>(request, [&](auto& result, auto deadline) {
+        impl_->Capabilities(result);
+        if (impl_->ready)
+            result.dataset = impl_->dataset;
+        impl_->Check(deadline);
+    });
 }
-Result DiagnosticState::SetLiveFixture(const SetLiveFixtureRequest& request,
-                                       const std::string& role) {
-    return impl_->Handle<Result>(request, role, false, false, [&](auto&, auto deadline) {
+Result DiagnosticState::SetLiveFixture(const SetLiveFixtureRequest& request) {
+    return impl_->Handle<Result>(request, [&](auto&, auto deadline) {
         if (request.expected_live_revision != impl_->live.revision)
             throw Failure(Error::RevisionConflict, "Live fixture revision changed");
         Require(request.quality == Quality::Good || request.quality == Quality::NotReady,
@@ -636,20 +621,17 @@ Result DiagnosticState::SetLiveFixture(const SetLiveFixtureRequest& request,
         ++impl_->live.revision;
     });
 }
-Result DiagnosticState::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& request,
-                                          const std::string& role) {
-    return impl_->Handle<Result>(request, role, false, false, [&](auto&, auto deadline) {
-        impl_->Replace(request, deadline, false, false);
-    });
+Result DiagnosticState::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& request) {
+    return impl_->Handle<Result>(
+        request, [&](auto&, auto deadline) { impl_->Replace(request, deadline, false, false); });
 }
-Result DiagnosticState::ResetFixture(const ResetFixtureRequest& request, const std::string& role) {
-    return impl_->Handle<Result>(request, role, false, false, [&](auto&, auto deadline) {
+Result DiagnosticState::ResetFixture(const ResetFixtureRequest& request) {
+    return impl_->Handle<Result>(request, [&](auto&, auto deadline) {
         impl_->Replace(request, deadline, true, request.confirm_reinitialize);
     });
 }
-Result DiagnosticState::ConfigureFaults(const ConfigureFaultsRequest& request,
-                                        const std::string& role) {
-    return impl_->Handle<Result>(request, role, false, false, [&](auto&, auto deadline) {
+Result DiagnosticState::ConfigureFaults(const ConfigureFaultsRequest& request) {
+    return impl_->Handle<Result>(request, [&](auto&, auto deadline) {
         impl_->Check(deadline);
         impl_->failNextCommit = request.fail_next_commit;
     });

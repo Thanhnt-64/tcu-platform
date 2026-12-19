@@ -249,7 +249,7 @@ def encode_request(service, request):
         put(out, MCU_CALL, request)
         put(out, args_schema, mcu_arguments(operation, request))
     elif service == 'tcu.ada':
-        out.number('H', 1)
+        out.number('H', 2)
         method = {'Execute': 1, 'GetStats': 2}[operation]
         if method == 1:
             put(out, fields([('request_id', SHORT_TEXT), ('addressing', U8), ('target', SHORT_TEXT), ('uds', UDS), ('deadline', I64)]),
@@ -257,7 +257,7 @@ def encode_request(service, request):
         else:
             out.number('q', request.get('call_deadline_mono_ns', 0))
     elif service == 'tcu.remotediag':
-        out.number('H', 1)
+        out.number('H', 2)
         method = {'Execute': 1, 'ContinueReceive': 2, 'Cancel': 3, 'Close': 4}[operation]
         out.text(request.get('request_id', ''))
         if method == 1:
@@ -311,7 +311,7 @@ def decode_reply(service, operation, payload):
     if service == 'tcu.mcu':
         result = get(reader, fields([('rpc_id', TEXT), ('mcu_boot_id', TEXT), ('code', U32), ('error', TEXT), ('detail', DETAIL), ('result', optional(MCU_METHODS[operation][2]))]))
     elif service in ('tcu.ada', 'tcu.remotediag'):
-        if reader.number('H') != 1:
+        if reader.number('H') != 2:
             raise ValueError('unsupported service payload schema')
         if service == 'tcu.ada' and operation == 'GetStats':
             result = get(reader, fields([('error', U8), ('active', BOOL), ('queued', U32), ('dispatch_count', U64)]))

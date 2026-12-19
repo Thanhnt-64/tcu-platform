@@ -6,6 +6,7 @@ Trạng thái cập nhật2026-12-19: có working architecture cho core/diagnost
 |---|---|
 | Power / Connectivity / VehicleData | [Architecture/components/execution](core-services-architecture.md), [ICD](../swe3/core-services-interface-contract.md), [units](../swe3/core-services-detailed-design.md), [reports](../verification/core-services-verification.md) |
 | Diagnostic ADA / RemoteDiag / local server / MCU | [Current native design](../swe3/diagnostic-design.md) chứa architecture/binding/execution allocation; [trace](../verification/ipc-correction-trace.md), [reports](../verification/ipc-correction-verification.md). Kiến trúc và detail hiện collocated, không tạo bản SWE.2 competing |
+| SLDD debug tooling | [Architecture/commands](sldd-architecture.md), [verification](../verification/sldd-verification.md); một daemon, ADA/Power modules; [internal IPC user change](../architecture/internal-ipc-profile.md) |
 | ConfigMgr | [Architecture](configuration-manager-architecture.md), [detailed skeleton](../swe3/configuration-manager-detailed-design.md); business bodies/runtime để sau theo user |
 | Lifecycle / Health / Positioning và4apps | Service SRS hoặc SYS.2 intent; detailed architecture/implementation chưa trong current increment |
 

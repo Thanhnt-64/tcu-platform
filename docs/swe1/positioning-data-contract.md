@@ -1,5 +1,7 @@
 # POS-DATA-1 — Positioning semantic data contract
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 Đây là quy ước dữ liệu giữa simulator, Positioning, NTRIP tương lai và receiver sink. Nó định nghĩa fix nào dùng được, tuổi dữ liệu và context/quota của correction frame.

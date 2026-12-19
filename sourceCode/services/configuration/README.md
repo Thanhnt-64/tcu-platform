@@ -1,5 +1,7 @@
 # Configuration service module
 
+Internal IPC hiện hành không dùng Auth/HMAC/credential/role ACL theo user. [Profile](../../../docs/architecture/internal-ipc-profile.md) giữ native-session ownership và business guards; rebuild clients/services cùng nhau. Các report lịch sử bên dưới chỉ áp dụng revision được ghi.
+
 - [interface](interface/IConfigMgr.hpp): IConfigMgr/IConfigListenMgr, DTOs, Proxy và codec/binding contracts dùng bởi consumer.
 - [service](service/README.md): root/sáu component, storage worker, server Stub và runtime adapters.
 - [SWE.3 detailed design](../../../docs/swe3/configuration-manager-detailed-design.md) và [function contracts](../../../docs/swe3/configuration-function-contracts.md): ownership, method intent, flows và phần refine khi implement.

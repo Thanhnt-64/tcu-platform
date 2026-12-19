@@ -1,10 +1,12 @@
 # MCU service
 
+Internal IPC hiện hành không dùng Auth/HMAC/credential/role ACL theo user. [Profile](../../../docs/architecture/internal-ipc-profile.md) giữ native-session ownership và business guards; rebuild clients/services cùng nhau. Các report lịch sử bên dưới chỉ áp dụng revision được ghi.
+
 MCU cung cấp partial-network leases và diagnostic transport cho ADA/RemoteDiag. Mỗi MCU service là một process. [Hướng dẫn build/chạy](../../diagnostic.md), [SWE.1/ICD](../../../docs/swe1/mcu-interface-contract.md), [thiết kế increment](../../../docs/swe3/diagnostic-v1-design.md), [evidence](../../../docs/verification/diagnostic-v1-verification.md).
 
-`interface/Types.h` định nghĩa DTO C++ và schema record64-byte; `interface/IMCUMgr.h/.cpp` công bố và implement14 business methods với native `ServiceProxy<IMCUMgr>`/`ServiceStub<IMCUMgr>`, authenticated bounded binary codecs; `service/include` giữ MCUMgr/CanTransport; `service/src` chứa implementation hiện hành và native Application entry point `main.cpp`. Không dùng JSON dispatcher hoặc Runtime riêng. [Checkpoint hiện hành](../../../docs/project/ipc-correction-progress.md) ghi rõ trạng thái review/test. MCUMgr không validate UDS SID/DID: nó kiểm route/profile/lease/transport bounds, trả complete ISO-TP PDU qua API records có source/cursor/ACK. RemoteDiag mới ghép các API chunks, ADA mới quyết định positive/negative/validation result.
+`interface/Types.h` định nghĩa DTO C++ và schema record64-byte; `interface/IMCUMgr.h/.cpp` công bố và implement14 business methods với native `ServiceProxy<IMCUMgr>`/`ServiceStub<IMCUMgr>`, bounded plain binary codecs/native caller context; `service/include` giữ MCUMgr/CanTransport; `service/src` chứa implementation hiện hành và native Application entry point `main.cpp`. Không dùng JSON dispatcher hoặc Runtime riêng. [Checkpoint hiện hành](../../../docs/project/ipc-correction-progress.md) ghi rõ trạng thái review/test. MCUMgr không validate UDS SID/DID: nó kiểm route/profile/lease/transport bounds, trả complete ISO-TP PDU qua API records có source/cursor/ACK. RemoteDiag mới ghép các API chunks, ADA mới quyết định positive/negative/validation result.
 
-Default backend là **SocketCAN/CAN_ISOTP**; `TCU_MCU_TRANSPORT=simcan` chọn engineering profile **SIMCAN-USERSPACE-V1** rõ ràng; default backend báo NOT_READY khi capability gates không đạt. Cloud chưa chạy được kernel wire acceptance. Các API test admin chỉ dành fixture có authenticated TEST_ADMIN, không phải API của tester tool.
+Default backend là **SocketCAN/CAN_ISOTP**; `TCU_MCU_TRANSPORT=simcan` chọn engineering profile **SIMCAN-USERSPACE-V1** rõ ràng; default backend báo NOT_READY khi capability gates không đạt. Cloud chưa chạy được kernel wire acceptance. Fixture methods dùng được từ internal callers, không đòi TEST_ADMIN; các giới hạn inactive state/bounds/native owner-session vẫn giữ.
 
 ## V2 — kernel transport
 

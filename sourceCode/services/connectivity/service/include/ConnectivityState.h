@@ -1,25 +1,26 @@
 #pragma once
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "IConnectivityMgr.h"
 #include "NetworkAdapter.h"
 #include <memory>
 namespace tcu::connectivity::service {
-Status CheckCall(const CallContext&, const security::Peer&, support::Deadline);
+Status CheckCall(const CallContext&, const ipccontext::Peer&, support::Deadline);
 class ConnectivityState {
   public:
     ConnectivityState(std::string boot, std::string generation);
     ~ConnectivityState();
     NetworkSnapshot Snapshot(support::Deadline);
     std::uint64_t EventRevision() const;
-    StatusResult Read(const ReadRequest&, const security::Peer&, support::Deadline);
-    Ack PreferenceChange(const PreferenceRequest&, const security::Peer&, support::Deadline);
-    OverrideResult SetOverride(const OverrideRequest&, const security::Peer&, support::Deadline);
-    OverrideResult ClearOverride(const OverrideRequest&, const security::Peer&, support::Deadline);
-    OverrideResult QueryOverride(const OverrideQuery&, const security::Peer&, support::Deadline);
-    Ack GateInput(const GateUpdate&, const security::Peer&, support::Deadline, bool resync);
-    Ack GateDisconnected(const ReadRequest&, const security::Peer&, support::Deadline);
-    Ack FixtureSetPath(const FixturePath&, const security::Peer&, support::Deadline);
-    Ack FixtureCompleteRound(const FixtureRound&, const security::Peer&, support::Deadline);
+    StatusResult Read(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
+    Ack PreferenceChange(const PreferenceRequest&, const ipccontext::Peer&, support::Deadline);
+    OverrideResult SetOverride(const OverrideRequest&, const ipccontext::Peer&, support::Deadline);
+    OverrideResult
+    ClearOverride(const OverrideRequest&, const ipccontext::Peer&, support::Deadline);
+    OverrideResult QueryOverride(const OverrideQuery&, const ipccontext::Peer&, support::Deadline);
+    Ack GateInput(const GateUpdate&, const ipccontext::Peer&, support::Deadline, bool resync);
+    Ack GateDisconnected(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
+    Ack FixtureSetPath(const FixturePath&, const ipccontext::Peer&, support::Deadline);
+    Ack FixtureCompleteRound(const FixtureRound&, const ipccontext::Peer&, support::Deadline);
     void ObservePath(const PathObservation&, support::Deadline);
     bool CompleteRound(const FixtureRound&, support::Deadline);
     void BackendMode(bool linux_backend);

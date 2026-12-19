@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """Separate-process verification using the real C++ native typed client.
 
-Only the Python standard library is used. Keys stay in child environments;
-reports contain case summaries and public status, never mutation tokens/logs.
+Only the Python standard library is used. No credentials or role setup is required. Reports contain case summaries
+and public status, never mutation tokens or raw logs.
 """
 import argparse
 import json
 import os
 from pathlib import Path
 import queue
-import secrets
 import signal
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -32,13 +30,6 @@ class Harness:
         self.output = output
         self.children = []
         self.results = []
-        self.registry = {actor: (role, str(uuid.uuid4()), secrets.token_hex(32).upper())
-                         for actor, role in {'power': 'POWER_SERVICE',
-                                            'network': 'CONNECTIVITY_SERVICE',
-                                            'vehicle': 'VEHICLE_SERVICE',
-                                            'fixture': 'TEST_ADMIN',
-                                            'reader': 'CORE_CONSUMER',
-                                            'owner': 'POWER_CLIENT'}.items()}
         self.port = None
 
     def env(self, actor=None, folder=None, extra=None):
@@ -47,10 +38,6 @@ class Harness:
         result.pop('TCU_AUTH_CONFIG', None)
         result.update(IPC_LOG_CONSOLE='0', IPC_LOG_LEVEL='INFO',
                       IPC_LOG_DIR=str((folder or self.output)/'logs'))
-        if actor:
-            result['TCU_ID'] = actor
-            result['TCU_AUTH_CONFIG'] = '\n'.join(' '.join((name, *record))
-                                                 for name, record in self.registry.items())
         result.update(extra or {})
         return result
 
@@ -153,15 +140,15 @@ class Harness:
         self.stop(fixture)
         self.case('CORE-IPC-07', lambda: self.shutdown(vehicle, network))
         self.case('CORE-IPC-08', lambda: self.linux_scope_guard())
-        self.case('CORE-IPC-09', lambda: self.missing_credentials())
+        self.case('CORE-IPC-09', lambda: self.no_credentials())
 
     def readonly(self):
         status = self.status()
         require(status['power.input_connected'] == '0' and status['vehicle.speed'] == 'UNAVAILABLE',
                 'Startup fabricated current signal')
-        output = self.cli('test-readonly')
-        require('PASS native three-service reads' in output, 'Read-only fixture assertion absent')
-        return 'real three native services; startup unavailable, read roles, forbidden fixture writes and schema rejection'
+        output = self.cli('test-input-api')
+        require('PASS native three-service reads' in output, 'Internal fixture assertion absent')
+        return 'real three native services; startup unavailable, internal fixture calls and schema rejection'
 
     def observers(self):
         output = self.cli('test-observers', 'fixture')
@@ -232,12 +219,10 @@ class Harness:
         self.stop(power)
         return 'Linux backend outside pinned scope fails closed; host route bytes unchanged, no fallback to fake route'
 
-    def missing_credentials(self):
-        completed = subprocess.run([str(self.build/'power-service'), str(self.port)],
-                                   cwd=self.output, env=self.env(), capture_output=True, text=True, timeout=5)
-        require(completed.returncode != 0 and 'READY tcu.power' not in completed.stdout,
-                'Missing credentials published service')
-        return 'no trusted identity: startup rejected before publication'
+    def no_credentials(self):
+        power = self.start('credential-free-power', [self.build/'power-service', self.port], ready='READY tcu.power ')
+        self.stop(power)
+        return 'no TCU_ID or TCU_AUTH_CONFIG required for startup/publication'
 
     def cleanup(self):
         for child in reversed(self.children):
@@ -269,7 +254,7 @@ def main():
         harness.cleanup()
         data = dict(profile='PWR-SIM-1 + VD-SIM-1 + NET-POLICY-FIXTURE',
                     tests=harness.results, status='FAIL' if code else 'PASS',
-                    credential_policy='ephemeral environment only; no key/token values in report',
+                    internal_profile='no authentication or credential configuration',
                     review='main-authored tests/self-review; not independent verification',
                     linux_route_acceptance='NOT_RUN by this fixture suite; use the capability-gated host runner')
         args.report.parent.mkdir(parents=True, exist_ok=True)

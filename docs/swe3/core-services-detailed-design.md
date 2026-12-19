@@ -1,12 +1,14 @@
 # Power / VehicleData / Connectivity — units và function contracts
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Working design bổ sung [SWE.2 architecture](../swe2/core-services-architecture.md). Stable business requirements vẫn ở từng SWE.1; technical APIs được refine để triển khai và kiểm thử. Không gắn nhãn accepted/baseline cho engineering defaults.
 
-Basis published `9d6f645`. [Native interface contract](core-services-interface-contract.md) là entry cho signatures/operation IDs/DTO/roles/errors; [SYS.3 allocation](../sys3/implementation-allocation.md) giữ parent scope. Header/source là exact C++ declaration/codec layout; tài liệu này giải thích unit algorithms, invariants và những test tương ứng, không tạo implementation song song.
+Basis published `9d6f645`. [Native interface contract](core-services-interface-contract.md) là entry cho signatures/operation IDs/DTO/caller-session/errors; [SYS.3 allocation](../sys3/implementation-allocation.md) giữ parent scope. Header/source là exact C++ declaration/codec layout; tài liệu này giải thích unit algorithms, invariants và những test tương ứng, không tạo implementation song song.
 
 | Unit | Ownership / function contract |
 |---|---|
-| I...Mgr.h/.cpp +Types.h | Public business/fixture/listener interfaces, typed Proxy/Stub/Api, schema1 explicit codecs/auth, no alternate RPC runtime |
+| I...Mgr.h/.cpp +Types.h | Public business/fixture/listener interfaces, typed Proxy/Stub/Api, schema2 explicit codecs/native context, no alternate RPC runtime |
 | ...Mgr | Composition root, synchronous API dispatch trên native workers, publication/state lock, bounded observer slots, stop/drain, dependency I/O outside lock |
 | ...InputMgr | Native peer-loss callback → bounded/coalesced Handler/MainLooper → owner authority/subscription update; overflow conservatively invalidates, no sync RPC converted to event |
 | PowerState | Pure deadline-driven domain state; Snapshot reevaluates quality/expiry, Input/GateInput fenced revisions, Acquire/Renew/Release history-before-admission; no I/O or own thread |
@@ -18,7 +20,7 @@ Basis published `9d6f645`. [Native interface contract](core-services-interface-c
 
 ## Function invariants
 
-All public calls have bounded request identity/schema/absolute RPC deadline. Mutation not_after is separate and immutable across logical retry. Verified native caller controls owner/fixture rights. Raw API errors are platform enums, not UDS NRC; dependent RPC timeout is not business rejection/no-effect proof.
+All public calls have bounded request identity/schema/absolute RPC deadline. Mutation not_after is separate and immutable across logical retry. Native session xác định resource owner; không role gate cho fixture. Raw API errors are platform enums, not UDS NRC; dependent RPC timeout is not business rejection/no-effect proof.
 
 Power snapshots read source even without gate/input. Source/producer replacement invalidates prior epoch/tokens; same-generation current resync may restore connectivity without changing origin. Cache receipt slot is reserved before mutation, expires120s from original outcome, and exact lookup precedes new eligibility checks. Effective token expiry is evaluated from now on every path. No token appears in aggregate holds/observer snapshots.
 
@@ -34,7 +36,7 @@ Observer record: caller native endpoint/instance, listener name, subscription ID
 
 ## Verification allocation
 
-Pure state tests use explicit now values for exact500ms/3000ms/15s/60s/120s/30s boundaries. Separate native process tests must exercise actual typed Proxy→Driver→Stub→manager, reverse callbacks/initial race, unauthorized fixture access, owner hold replay, dependency loss and graceful stop. Linux namespace route/packet proof uses a capability-gated host harness; blocked privilege is recorded BLOCKED, not substituted with policy fixture PASS. Memory/CPU and Ubuntu/BBB targets stay open until measured on the stated deployment.
+Pure state tests use explicit now values for exact500ms/3000ms/15s/60s/120s/30s boundaries. Separate native process tests must exercise actual typed Proxy→Driver→Stub→manager, reverse callbacks/initial race, credential-free fixture access/foreign-owner rejection, owner hold replay, dependency loss and graceful stop. Linux namespace route/packet proof uses a capability-gated host harness; blocked privilege is recorded BLOCKED, not substituted with policy fixture PASS. Memory/CPU and Ubuntu/BBB targets stay open until measured on the stated deployment.
 
 ## PowerState — data và algorithms
 
@@ -43,7 +45,7 @@ Pure state tests use explicit now values for exact500ms/3000ms/15s/60s/120s/30s 
 | Unit/function | Precondition và algorithm | State/result invariant |
 |---|---|---|
 | Snapshot / Evaluate | Explicit monotonic now; reevaluate freshness, holds/history expiry, epoch-open, eligibility/blockers và next reevaluate hint | Một evaluated_at; stale tại age≥3000ms, expired quyền không effective dù callback/tick trễ |
-| Input(resync=false) | Current authenticated producer endpoint/instance/generation, increasing revision; valid source/ignition assessment | Invalid ignition giữ origin/value; source availability độc lập; active→OFF trong cùng live generation mở epoch60s, repeatedOFF không reset |
+| Input(resync=false) | Current native producer endpoint/instance/generation, increasing revision; valid source/ignition assessment | Invalid ignition giữ origin/value; source availability độc lập; active→OFF trong cùng live generation mở epoch60s, repeatedOFF không reset |
 | Input(resync=true) | Expected-current generation fence; reject retired/older/inconsistent snapshot; current equal-revision resync giữ origin | New producer reset ignition/epoch/tokens, startupOFF budget0; same current snapshot chỉ restore connectivity |
 | GateInput / disconnect | Same generation/revision/owner fencing; STOPPING latch; source/read không đòi gate online | UNKNOWN blocks hold/idle; same-generation RUNNING không mở STOPPING; resync không biến stale snapshot thành live authority |
 | Acquire / Renew / Release → Mutation | Validate caller/current provider/boot/clock/body; exact receipt trước new admission; reserve slot trước effect, execute domain branch, commit outcome | One owner/work,32effective global/8owner; TTL≤15s, original epoch end; release không đòi source/gate eligibility |
@@ -66,7 +68,7 @@ Eligibility là conjunction sourceAVAILABLE/input connected/OFF/FRESH/lastinputV
 | AcceptPower | Validate boot/clock/generation/revision/evaluation/origin/quality consistency; reject rollback/inconsistent same revision | Preserve exact owner record; cache≤owner evaluated+500ms vàfresh origin+3000ms; reception không freshen sample |
 | PowerUnavailable / cache expiry / peer loss | Clear current/authority, giữ last_known vàobservation age | UNCONFIRMED không là canonical STALE/UNAVAILABLE/OFF; future current read từ owner mới có quyền xác nhận |
 
-Source ingress sequence không nằm trên CAN wire, không giải được stale replay của ECU. Current frame ingress là authenticated fixture; SocketCAN adapter là future work. Vectors/state tests proof decoder/clock behavior; actual kernel/load/latency campaigns chưa có.
+Source ingress sequence không nằm trên CAN wire, không giải được stale replay của ECU. Current frame ingress là native-session fixture; SocketCAN adapter là future work. Vectors/state tests proof decoder/clock behavior; actual kernel/load/latency campaigns chưa có.
 
 ## ConnectivityState và INetworkAdapter
 

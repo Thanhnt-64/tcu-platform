@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Test-only native Binder client and JSON stdin/stdout fixture facade.
 
-The wire contains native 44-byte Binder frames and authenticated bounded DTOs.
+The wire contains native 44-byte Binder frames and bounded internal-profile DTOs.
 This deliberately independent test client is not a production RPC helper.
 """
-import hashlib
-import hmac
 import json
 import os
 import socket
@@ -13,6 +11,8 @@ import struct
 import sys
 import time
 import uuid
+import queue
+import threading
 from diagnostic_payload import Writer, Reader, encode_request, decode_reply
 
 HEADER = struct.Struct('!2sBBIQQIIQI')
@@ -25,19 +25,25 @@ def require(condition, message):
 
 
 class NativeStatusError(AssertionError):
-    """An actual native error frame, distinct from malformed DTO/proof failures."""
+    """An actual native error frame, distinct from malformed DTO failures."""
     def __init__(self, kind, status):
         self.kind, self.status = kind, status
         super().__init__(f'raw Binder native status={status}')
 
 
 class RawClient:
-    def __init__(self, port, actor, registry):
-        self.actor, self.credential = actor, registry[actor]
+    def __init__(self, port, actor):
+        self.actor = actor
         self.socket = socket.create_connection(('127.0.0.1', port), timeout=60)
         self.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.request, self.endpoint, self.services = 0, 0, {}
         self.calls = {}
+        self._send_lock = threading.Lock()
+        self._pending = {}
+        self._closed = False
+        self.socket.settimeout(None)
+        self._receiver = threading.Thread(target=self._receive, daemon=True)
+        self._receiver.start()
         name = ('diagnostic-test-' + str(uuid.uuid4())).encode()
         reply = self.native(0, 0, 1, struct.pack('!IH', 0x1f10, len(name)) + name)
         require(reply['type'] == 2 and reply['status'] == 0 and len(reply['payload']) == 12,
@@ -45,7 +51,14 @@ class RawClient:
         self.endpoint, _ = struct.unpack('!QI', reply['payload'])
 
     def close(self):
+        self._closed = True
+        try:
+            self.socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.socket.close()
+        self._receiver.join(timeout=2)
+
 
     def receive_exact(self, count):
         data = bytearray()
@@ -56,21 +69,44 @@ class RawClient:
             data.extend(chunk)
         return bytes(data)
 
+    def _receive(self):
+        try:
+            while not self._closed:
+                magic, version, kind, size, source, destination, api, op, request, status = HEADER.unpack(self.receive_exact(44))
+                require(magic == b'\xff\xfe' and version == 1 and size <= 1048532, 'malformed native response')
+                data = self.receive_exact(size)
+                if kind == 3:
+                    continue
+                with self._send_lock:
+                    pending = self._pending.pop(request, None)
+                if pending:
+                    output, expected_api, expected_op = pending
+                    if api != expected_api or op != expected_op:
+                        output.put(AssertionError('native correlation mismatch'))
+                    else:
+                        output.put(dict(type=kind, status=status, source=source, destination=destination, payload=data))
+        except Exception as error:
+            with self._send_lock:
+                pending, self._pending = self._pending, {}
+            for output, _, _ in pending.values():
+                output.put(error)
+
     def native(self, endpoint, service, operation, payload):
-        self.request += 1
-        self.socket.sendall(HEADER.pack(b'\xff\xfe', 1, 1, len(payload), self.endpoint,
-                                       endpoint, service, operation, self.request, 0) + payload)
-        while True:
-            magic, version, kind, size, source, destination, api, op, request, status = HEADER.unpack(self.receive_exact(44))
-            require(magic == b'\xff\xfe' and version == 1 and size <= 1048532,
-                    'malformed native response')
-            data = self.receive_exact(size)
-            if kind == 3:
-                continue
-            require(request == self.request and api == service and op == operation,
-                    'native correlation mismatch')
-            return {'type': kind, 'status': status, 'source': source,
-                    'destination': destination, 'payload': data}
+        output = queue.Queue(maxsize=1)
+        with self._send_lock:
+            require(not self._closed, 'native client closed')
+            self.request += 1
+            request = self.request
+            self._pending[request] = output, service, operation
+            self.socket.sendall(HEADER.pack(b'\xff\xfe', 1, 1, len(payload), self.endpoint,
+                endpoint, service, operation, request, 0) + payload)
+        try:
+            result = output.get(timeout=65)
+        except queue.Empty:
+            raise TimeoutError('native test call did not complete')
+        if isinstance(result, Exception):
+            raise result
+        return result
 
     def resolve(self, name, api):
         if name not in self.services:
@@ -84,24 +120,20 @@ class RawClient:
         return self.services[name]
 
     def envelope(self, name, api, args, timeout_ms=5000):
+        self.services.pop(name, None)  # Re-resolve after provider restart, retaining caller session.
         endpoint = self.resolve(name, api)
+        if name == 'tcu.mcu':
+            args = dict(args)
+            if not args.pop('_preserve_caller_for_test', False):
+                args['caller_instance_id'] = 'endpoint-'+str(self.endpoint)
         operation, body = encode_request(name, args)
-        return self.sign_payload(name, api, operation, body, timeout_ms, args.get('operation', 'Execute'))
+        return self.prepare_payload(name, api, operation, body, timeout_ms, args.get('operation', 'Execute'))
 
-    def sign_payload(self, name, api, operation, body, timeout_ms=5000, operation_name='Execute'):
+    def prepare_payload(self, name, api, operation, body, timeout_ms=5000, operation_name='Execute'):
         endpoint = self.resolve(name, api)
-        nonce = str(uuid.uuid4())
-        expiry = time.monotonic_ns() + timeout_ms * 1000000
-        require(0 < timeout_ms <= 60000, 'invalid test authentication expiry')
-        out = Writer()
-        out.number('H', 1); out.text(self.actor); out.number('Q', self.endpoint)
-        out.number('Q', endpoint); out.number('I', api); out.text(name)
-        out.number('I', operation); out.number('q', expiry); out.text(nonce, 36)
-        out.blob(body, 64000)
-        proof = hmac.new(bytes.fromhex(self.credential['key']), out.data, hashlib.sha256).digest()
-        out.blob(proof, 32)
-        payload = bytes(out.data)
-        self.calls[payload] = (name, operation_name, operation, nonce, proof)
+        require(0 < timeout_ms <= 60000, 'invalid test timeout')
+        payload = b'\x00\x02' + body
+        self.calls[payload] = (name, operation_name, operation)
         return endpoint, payload
 
     def send_envelope(self, endpoint, api, payload, operation=None):
@@ -110,20 +142,13 @@ class RawClient:
         return self.native(endpoint, api, operation, payload)
 
     def decode_answer(self, request, answer):
-        name, operation, _, nonce, request_proof = self.calls[request]
+        name, operation, _ = self.calls[request]
         if answer['status'] != 0:
             raise NativeStatusError(answer['type'], answer['status'])
         require(answer['type'] == 2, 'raw Binder unexpected response type')
-        reader = Reader(answer['payload'])
-        received_nonce, body, actual = reader.text(36), reader.blob(64000), reader.blob(32)
-        reader.finish()
-        require(received_nonce == nonce, 'response nonce mismatch')
-        proof_input = Writer()
-        proof_input.text('binder-response'); proof_input.blob(request_proof, 32)
-        proof_input.blob(body, 64000)
-        expected = hmac.new(bytes.fromhex(self.credential['key']), proof_input.data, hashlib.sha256).digest()
-        require(hmac.compare_digest(actual, expected), 'response HMAC mismatch')
-        return decode_reply(name, operation, body)
+        payload = answer['payload']
+        require(payload[:2] == b'\x00\x02', 'native payload schema mismatch')
+        return decode_reply(name, operation, payload[2:])
 
     def call(self, name, api, args, timeout_ms=5000):
         endpoint, payload = self.envelope(name, api, args, timeout_ms)
@@ -133,17 +158,13 @@ class RawClient:
 def main():
     if len(sys.argv) != 4:
         raise ValueError('test facade requires PORT SERVICE API_ID')
-    registry = {}
-    for line in os.environ['TCU_AUTH_CONFIG'].splitlines():
-        actor, role, instance, key = line.split()
-        registry[actor] = {'role': role, 'instance': instance, 'key': key}
-    actor = os.environ['TCU_ID']
+    actor = 'internal-client'
     request = json.load(sys.stdin)
     # Stats requests historically omitted their own deadline. Supply only that
     # DTO default; explicitly expired business deadlines must reach the service.
     if request.get('operation') == 'GetStats' and 'call_deadline_mono_ns' not in request:
         request['call_deadline_mono_ns'] = time.monotonic_ns() + 1500000000
-    client = RawClient(int(sys.argv[1]), actor, registry)
+    client = RawClient(int(sys.argv[1]), actor)
     try:
         result = client.call(sys.argv[2], int(sys.argv[3]), request,
                              int(os.environ.get('TCU_CALL_TIMEOUT_MS', '20000')))

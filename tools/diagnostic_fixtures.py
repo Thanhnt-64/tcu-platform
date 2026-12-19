@@ -186,23 +186,15 @@ class DiagnosticFixtures:
         self.port = None
         self.sim_port = None
         self.trace = root / 'can-frames.jsonl'
-        self.registry = {}
-        roles = {'mcu': 'SERVICE', 'remote': 'DIAG_BRIDGE', 'ada': 'NETWORK_MANAGER',
-                 'admin': 'TEST_ADMIN', 'tester': 'TESTER', 'other_ada': 'NETWORK_MANAGER'}
-        for actor, role in roles.items():
-            self.registry[actor] = {'role': role, 'instance': str(uuid.uuid4()),
-                                    'key': secrets.token_hex(32).upper()}
-
-    @staticmethod
-    def auth_config(registry):
-        return ''.join(f'{actor} {peer["role"]} {peer["instance"]} {peer["key"]}\n'
-                       for actor, peer in registry.items())
+        self._clients = {}
+        self._client_lock = threading.Lock()
 
     def env(self, actor, server=False):
-        registry = self.registry if server else {actor: self.registry[actor]}
-        return {**os.environ, 'TCU_ID': actor,
-                'TCU_AUTH_CONFIG': self.auth_config(registry),
-                'IPC_LOG_LEVEL': 'DEBUG', 'IPC_LOG_CONSOLE': '0'}
+        result = dict(os.environ)
+        result.pop('TCU_ID', None)
+        result.pop('TCU_AUTH_CONFIG', None)
+        result.update(IPC_LOG_LEVEL='DEBUG', IPC_LOG_CONSOLE='0')
+        return result
 
     def start(self, name, command, actor=None, extra=None):
         folder = self.root / f'{len(self.children):02d}-{name}'
@@ -291,43 +283,25 @@ class DiagnosticFixtures:
                                       'TCU_SIMCAN_PORT': str(self.sim_port)})
         self.ready(self.mcu_process, 'READY tcu.mcu ')
 
-    def call(self, actor, service, api_id, request, timeout=22, wrong_key=False):
-        self.counter += 1
-        folder = self.root / 'clients'
-        folder.mkdir(exist_ok=True)
-        env = self.env(actor)
-        env['IPC_LOG_DIR'] = str(folder/'logs')
-        env['TCU_CALL_TIMEOUT_MS'] = str(min(60000, max(500, int(timeout*1000)-1000)))
-        if wrong_key:
-            bad = dict(self.registry[actor])
-            bad['key'] = secrets.token_hex(32).upper()
-            env['TCU_AUTH_CONFIG'] = self.auth_config({actor: bad})
-        started = time.monotonic()
-        result = subprocess.run([str(self.cli), str(self.port), service, str(api_id)],
-                                input=json.dumps(request), cwd=folder, env=env, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
-        elapsed = time.monotonic()-started
-        if wrong_key:
-            require(result.returncode != 0, 'tampered key was accepted')
-            return {'transport_rejected': True, 'elapsed_ms': elapsed*1000}
-        require(result.returncode == 0,
-                f'{actor}->{service} transport failed rc={result.returncode}: {result.stderr[-500:]}')
-        try:
-            value = json.loads(result.stdout)
-        except json.JSONDecodeError as error:
-            raise IntegrationFailure(f'CLI did not emit exactly one JSON document: {result.stdout[-500:]}') from error
-        require(isinstance(value, dict), 'CLI result is not a JSON object')
-        return value
+    def call(self, actor, service, api_id, request, timeout=22):
+        from diagnostic_test_client import RawClient
+        with self._client_lock:
+            if actor not in self._clients:
+                self._clients[actor] = RawClient(int(self.port), actor)
+            client = self._clients[actor]
+        request = dict(request)
+        if request.get('operation') == 'GetStats' and 'call_deadline_mono_ns' not in request:
+            request['call_deadline_mono_ns'] = time.monotonic_ns()+1500000000
+        return client.call(service, api_id, request, min(60000, max(500, int(timeout*1000)-1000)))
 
-    def mcu(self, operation, arguments=None, actor='admin', deadline_ms=1500, boot=None,
-            wrong_key=False):
+    def mcu(self, operation, arguments=None, actor='admin', deadline_ms=1500, boot=None):
         envelope = {'api_major': 1, 'rpc_id': str(uuid.uuid4()),
-                    'caller_instance_id': self.registry[actor]['instance'],
+                    'caller_instance_id': '',
                     'call_deadline_mono_ns': str(time.monotonic_ns()+deadline_ms*1_000_000),
                     'operation': operation, 'arguments': arguments or {}}
         if operation != 'GetCapabilities' or boot:
             envelope['expected_mcu_boot_id'] = boot or self.boot
-        return self.call(actor, 'tcu.mcu', 0x1201, envelope, wrong_key=wrong_key)
+        return self.call(actor, 'tcu.mcu', 0x1201, envelope)
 
     def capabilities(self):
         reply = self.mcu('GetCapabilities', actor='ada')
@@ -672,11 +646,10 @@ class DiagnosticFixtures:
             if handle:self.close(handle)
             for lease in reversed(leases):self.release(lease)
 
-    def auth_deadline(self):
+    def owner_deadline(self):
         self.configure()
-        require(self.mcu('GetStats', actor='tester').get('code') == 2, 'TESTER acquired TEST_ADMIN privileges')
-        self.mcu('GetStats', wrong_key=True)
-        request = {'api_major':1,'rpc_id':str(uuid.uuid4()), 'caller_instance_id':self.registry['ada']['instance'],
+        self.ok(self.mcu('GetStats', actor='tester'))
+        request = {'api_major':1,'rpc_id':str(uuid.uuid4()), 'caller_instance_id':'',
                    'expected_mcu_boot_id':self.boot,'operation':'AcquireNetwork',
                    'call_deadline_mono_ns':str(time.monotonic_ns()-1),
                    'arguments':{'network_id':'PN_CAN_1','acquire_id':str(uuid.uuid4()),'attempt_no':1,
@@ -687,10 +660,10 @@ class DiagnosticFixtures:
         require(self.stats().get('leases', 0) == before, 'expired request changed lease state')
         _, lease = self.acquire()
         try:
-            require(self.release(lease, 'other_ada').get('code') == 2, 'wrong NETWORK_MANAGER owner released another lease')
+            require(self.release(lease, 'other_ada').get('code') == 2, 'different native session released another lease')
         finally:
             self.release(lease)
-        return 'wrong role/key/owner and expired call rejected before resource side effect; wire replay not exercised'
+        return 'internal stats allowed without credentials; foreign native owner and expired call rejected before resource side effects'
 
     def cancel_progress(self):
         self.configure()
@@ -789,7 +762,7 @@ class DiagnosticFixtures:
             require(self.uds_count('3E80')-before==1,'maintenance did not transmit exactly one3E80 SF')
             require(self.stats().get('active_transfers',0)==0,'maintenance created a main transfer')
             require(self.mcu('SendMaintenance',args,actor='remote',deadline_ms=100).get('code')==2,
-                    'DIAG_BRIDGE acquired maintenance privilege')
+                    'foreign native session used another owner lease')
             immediate=self.mcu('SendMaintenance',args,actor='ada',deadline_ms=100)
             require(immediate.get('code')==5,'maintenance rate limit not enforced')
             require(self.uds_count('3E80')-before==1,'rate-limited call transmitted another frame')
@@ -798,7 +771,7 @@ class DiagnosticFixtures:
                     'generic maintenance payload accepted')
         finally:
             self.release(lease)
-        return 'authorized exact3E80, no main transfer, wrongrole/wrongpayload/rate denied'
+        return 'owner exact3E80, no main transfer, foreign lease/wrong payload/rate denied'
 
     def lease_capacity(self):
         self.configure()
@@ -852,6 +825,7 @@ class DiagnosticFixtures:
         return f'fresh MCU boot/generation and old token rejection; profile={cap.get("profile_id")}'
 
     def shutdown_case(self):
+        from diagnostic_test_client import NativeStatusError
         self.configure()
         self.set_simulator('none')
         _,lease=self.acquire()
@@ -878,9 +852,12 @@ class DiagnosticFixtures:
             stop_ms=(time.monotonic()-started)*1000
             try:
                 reply=pending.result(timeout=2)
-            except IntegrationFailure as error:
-                require('transport failed rc=' in str(error),'pending Read failed for an unrelated reason')
-                read_outcome='transport disconnected'
+            except NativeStatusError as error:
+                require(error.kind == 4 and error.status == 4,
+                        'pending Read failed for an unrelated native error')
+                read_outcome='native UNAVAILABLE after provider stop'
+            except (ConnectionError, OSError):
+                read_outcome='transport disconnected after provider stop'
             else:
                 if reply.get('code')==0:
                     terminal=decode_record(reply['result']['record_hex'])
@@ -920,7 +897,7 @@ class DiagnosticFixtures:
                  ('DV1-11',self.partial_data,True),('DV1-12',self.isotp_failure,True),
                  ('DV1-13',self.corrupt_record,True),('DV1-14',self.timeout_no_replay,True),
                  ('DV1-15/16',self.direct_idempotence_cursor,True),
-                 ('DV1-17',self.cancel_progress,False),('DV1-19',self.auth_deadline,False),
+                 ('DV1-17',self.cancel_progress,False),('IPC-OWNER-DEADLINE',self.owner_deadline,False),
                  ('DV1-21',self.lease_idempotence,False),('DV1-20',self.queue_saturation,True),
                  ('DV1-22',self.lease_capacity,False),('DV1-23',self.maintenance,True),
                  ('DV1-18',self.restart_stale,True),
@@ -944,6 +921,9 @@ class DiagnosticFixtures:
         return not any(result['status']=='FAIL' for result in self.results)
 
     def cleanup(self):
+        for client in self._clients.values():
+            client.close()
+        self._clients.clear()
         for child in reversed(self.children):
             try:
                 self.stop(child,False)

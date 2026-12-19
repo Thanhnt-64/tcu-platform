@@ -1,5 +1,7 @@
 # SYS.2 — Platform, lifecycle và connectivity requirements v0.1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Status: Proposed engineering specification, author: platform agent, 2026-11-18. Chưa baseline, chưa user review từng giá trị, chưa kiểm chứng trên BBB. Nguồn stakeholder: [SYS.1](../sys1/stakeholder-requirements.md). File này đặc tả hành vi bên ngoài; service/process/IPC và cơ chế Linux cụ thể thuộc SYS.3/SWE.2.
 
 ## 1. Agreement, engineering default và môi trường xác minh
@@ -76,9 +78,9 @@ Quy tắc owner-specific ưu tiên hơn ví dụ generic ở SYS-CFG-007. No glo
 | SYS-OPS-003 | Logs có UTC nếu sẵn sàng, monotonic-relative time, capability, severity, reason và correlation/request ID khi có. Payload/password/token/private key/seed-key secret không xuất plaintext; invalid-input floods phải được rate-limit, giữ counter tổng | 010/019 | V-OPS-03 |
 | SYS-OPS-004 | Mọi deadline/backoff/age dùng monotonic; UTC chỉ phục vụ external timestamps, kèm `UNSYNCHRONIZED/SYNCHRONIZED` theo trạng thái time source được tin cậy. Không suy từ timestamp trông hợp lệ thành synchronized | 020 | V-OPS-04 |
 | SYS-OPS-005 | Clock UTC nhảy ±1 giờ không đổi kết quả timeout/freshness/retry deadline đang chạy. Sau restart monotonic epoch mới phải được phân biệt, không so trực tiếp age với epoch cũ | 002/020 | V-OPS-04 |
-| SYS-OPS-006 | Local control/fault injection chỉ cho user/group vận hành được cấp quyền; remote commands xác thực source/device, kiểm tra role và schema trước admission. Read-only, diagnostic-modify và test-admin là quyền riêng | 010/019 | V-SEC-01 |
+| SYS-OPS-006 | Internal control/fault injection dùng typed API không authentication/role ACL theo user IPC profile; native owner-session, schema/size/deadline/generation/domain checks vẫn bắt buộc. External remote-command source/device/auth policy là scope riêng khi triển khai app | 010/019 | V-SEC-01 |
 | SYS-OPS-007 | MQTT ngoài isolated test profile phải dùng TLS với server identity validation; không tự fallback plaintext hoặc bỏ certificate check. Caster secret chỉ gửi trên encrypted transport; nếu caster không hỗ trợ TLS thì dùng mountpoint anonymous hoặc báo unsupported secure-auth, không tự gửi credential plaintext | 010/015/019 | V-SEC-02 |
-| SYS-OPS-008 | Secrets dùng reference/runtime secret file ngoài tracked config, quyền đọc tối thiểu; authorization deny có audit không lộ secret. Test profile plaintext chỉ cho fixture local cô lập và phải hiển thị test-only flag | 010/019 | V-SEC-03 |
+| SYS-OPS-008 | External secrets dùng reference/runtime secret file ngoài tracked config, không ghi vào Git/log. Internal IPC không yêu cầu secret/credential; simulation profile phải tách fake input/effect khỏi verified Linux route, không tự đổi external TLS policy | 010/019 | V-SEC-03 |
 | SYS-OPS-009 | Proposed envelope tải chuẩn trên BBB: tổng RSS workloads TCU ≤256 MiB, CPU trung bình ≤60% một core trong cửa sổ 60 giây, excluding OS/laptop simulators; log persistent quota 32 MiB, business-data quota tổng 128 MiB. Đo thực tế ghi version và tải | 020 | V-RES-01 |
 | SYS-OPS-010 | Mỗi business có quota/admission/drop behavior riêng trong budget tổng; diagnostic request quá tải bị reject với lỗi, không tự map sang NRC. Chạm quota không làm disk host đầy hoặc app khác mất quota đã cấp; lỗi ghi phải quan sát được | 009/013/020 | V-RES-02 |
 | SYS-OPS-011 | Consumer/request payload quá giới hạn phải bị reject trước unbounded allocation. Default local control payload tối đa 64 KiB; app-specific protocol payload limits nhỏ hơn hoặc lớn hơn phải công bố trong app spec và nằm trong tổng budget | 010/020 | V-RES-03 |
@@ -106,7 +108,7 @@ Resource envelope là **target được chọn, chưa được đo trên BBB**, 
 | V-NET-07 | Restart với persisted path không còn tồn tại; đối chiếu OS và chọn path usable, local status vẫn trả |
 | V-CFG-01..06 | Read/redaction; invalid fields; stale expected revision; persistence/apply failure; multi-owner partial; invalid startup config; mọi outcome theo từng requirement |
 | V-OPS-01..05 | Slow capability status, heartbeat loss, log flood/secret pattern scan, UTC jump, crash loop; không treo toàn CLI hoặc unbounded retry |
-| V-SEC-01..03 | Unauthorized CLI/remote modify denied; invalid certificate rejected; no implicit plaintext fallback; runtime secrets không trong Git/log |
+| V-SEC-01..03 | Internal CLI không cần credential; wrong owner/schema/deadline reject. External certificate/TLS/secret tests chờ app increment, không đổi thành internal auth tests |
 | V-RES-01..03 | Chạy tải chuẩn ≥10 phút đo RSS/CPU; từng queue/disk quota đầy; malformed/oversized input; admission/drop outcome đúng business |
 | V-TEST-01 | Chạy hai lần cùng seed/config/fault schedule; business outcomes xác định, thời gian so bằng tolerance đã cấu hình |
 

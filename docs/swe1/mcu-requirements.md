@@ -1,5 +1,7 @@
 # Software Requirements Specification — MCU Communication Service
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
 
 ## Vai trò của tài liệu
@@ -67,7 +69,7 @@ Network/transfer state công bố là dữ liệu quản lý tài nguyên tầng
 
 ## 4. Operating environment and profile constants
 
-BBB/Ubuntu chạy MCU/RemoteDiag/ADA chung Linux monotonic clock. Harness tạo isolated vcan0/vcan1 và ECU responders cùng network namespace/kernel. ADA/Remote là authenticated process roles riêng; binding setup kiểm filesystem/group privileges. Normal profile không cho code/call flag bypass identity. Thiếu kernel support/privilege phải NOT_READY hoặc test BLOCKED, không giả transport success.
+BBB/Ubuntu chạy MCU/RemoteDiag/ADA chung Linux monotonic clock. Harness tạo isolated vcan0/vcan1 và ECU responders cùng network namespace/kernel. ADA/Remote là process riêng; native binding cấp caller-session, không authentication/role ACL. Resource owner do native session quyết định, không lấy từ flag/identity trong DTO. Thiếu kernel support/privilege phải NOT_READY hoặc test BLOCKED, không giả transport success.
 
 Các hằng số chính:
 
@@ -88,7 +90,7 @@ Reference workload thường:3 ECU peers A/B CAN_1 vàC CAN_2; một main physic
 
 **Yêu cầu chính xác.**
 
-- MCU phải là adaptation service riêng, chỉ nhận major1 methods, authorized roles và advertised capabilities.
+- MCU phải là adaptation service riêng, chỉ nhận major1 methods và advertised capabilities.
 
 **Giới hạn và xử lý lỗi.**
 
@@ -337,7 +339,7 @@ Reference workload thường:3 ECU peers A/B CAN_1 vàC CAN_2; một main physic
 
 **Yêu cầu chính xác.**
 
-- SendMaintenance chỉ nhận configured authenticated functional3E80 khi PN ready, với bus TX/rate hữu hạn.
+- SendMaintenance chỉ nhận configured owner-session functional3E80 khi PN ready, với bus TX/rate hữu hạn.
 
 **Giới hạn và xử lý lỗi.**
 
@@ -379,14 +381,14 @@ Reference workload thường:3 ECU peers A/B CAN_1 vàC CAN_2; một main physic
 
 
 <a id="swe-mcu-026"></a>
-### SWE-MCU-026 — Cấp quyền riêng cho fault injection
+### SWE-MCU-026 — Tách fault injection khỏi API truyền UDS
 
-**Mục đích nghiệp vụ.** Cho phép tái hiện lỗi mà normal caller không điều khiển bus tùy ý.
+**Mục đích nghiệp vụ.** Cho phép tái hiện lỗi trong fixture có giới hạn, không mở raw bus/board-control API.
 
 **Yêu cầu chính xác.**
 
 - Phải có fixture controls cho network startfail/linkdown, FC-CFfault, chunk client delay và restart tests.
-- Normal role không được gửi rawCAN tùy ý hoặc board power command thật.
+- Không có public API rawCAN tùy ý hoặc board power command thật; fixture methods không đòi role/credential.
 
 
 <a id="swe-mcu-027"></a>

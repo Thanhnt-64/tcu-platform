@@ -1,6 +1,6 @@
 #include "IDiagnosticMgr.h"
 #include "support/BinaryCodec.h"
-#include "support/BinderAuth.h"
+#include "support/CallerContext.h"
 #include <stdexcept>
 #include <utility>
 
@@ -245,15 +245,9 @@ Dataset DecodeDataset(const ipc::Bytes& bytes) {
 
 ExecutionResult DiagnosticProxy::Execute(const ExecutionRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::Execute);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<ExecutionResult>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<ExecutionResult>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -261,15 +255,9 @@ ExecutionResult DiagnosticProxy::Execute(const ExecutionRequest& request) {
 }
 CapabilitiesResult DiagnosticProxy::GetCapabilities(const RequestContext& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::GetCapabilities);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<CapabilitiesResult>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<CapabilitiesResult>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -277,15 +265,9 @@ CapabilitiesResult DiagnosticProxy::GetCapabilities(const RequestContext& reques
 }
 StateResult DiagnosticProxy::GetState(const RequestContext& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::GetState);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<StateResult>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<StateResult>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -293,15 +275,9 @@ StateResult DiagnosticProxy::GetState(const RequestContext& request) {
 }
 Result DiagnosticProxy::SetLiveFixture(const SetLiveFixtureRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::SetLiveFixture);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<Result>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<Result>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -309,15 +285,9 @@ Result DiagnosticProxy::SetLiveFixture(const SetLiveFixtureRequest& request) {
 }
 Result DiagnosticProxy::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ReplaceDtcDataset);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<Result>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<Result>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -325,15 +295,9 @@ Result DiagnosticProxy::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& reques
 }
 Result DiagnosticProxy::ResetFixture(const ResetFixtureRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ResetFixture);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<Result>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<Result>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -341,15 +305,9 @@ Result DiagnosticProxy::ResetFixture(const ResetFixtureRequest& request) {
 }
 Result DiagnosticProxy::ConfigureFaults(const ConfigureFaultsRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ConfigureFaults);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              DiagnosticApi::id,
-                                              DiagnosticApi::name,
-                                              operation,
-                                              request.call_deadline_mono_ns,
-                                              Encode(request));
-    auto result = Decode<Result>(security::DecodeReply(
-        call, transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
+    auto result = Decode<Result>(ipccontext::ReadReply(
+        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -358,8 +316,8 @@ Result DiagnosticProxy::ConfigureFaults(const ConfigureFaultsRequest& request) {
 
 ipc::rpc::Reply DiagnosticStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
     try {
-        const auto call = security::DecodeRequest(context(), DiagnosticApi::name, operation, wire);
-        security::CallingPeerScope scope(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope scope(call.caller);
         ipc::Bytes result;
         switch (static_cast<Operation>(operation)) {
         case Operation::Execute:
@@ -388,10 +346,10 @@ ipc::rpc::Reply DiagnosticStub::onTransact(ipc::OperationId operation, const ipc
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, result)};
+        return {ipc::Status::Ok, ipccontext::WriteReply(result)};
 
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 } // namespace tcu::diagnostic

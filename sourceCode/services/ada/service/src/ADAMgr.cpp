@@ -1,6 +1,7 @@
+#define IPC_LOG_CLASS "ADAMgr"
 #include "ADAMgr.h"
 #include "ADAInputMgr.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "IMCUMgr.h"
 #include "IRemoteDiagMgr.h"
 #include "UdsValidation.h"
@@ -8,6 +9,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <deque>
+#include <ipc/log/Log.h>
 #include <map>
 #include <mutex>
 #include <set>
@@ -222,7 +224,7 @@ struct ADAMgr::Impl {
             throw Failure(Error::ResponseTimeout, "MCU operation deadline reached");
         mcu::McuCall call;
         call.rpc_id = support::Uuid();
-        call.caller_instance_id = security::InstanceId();
+        call.caller_instance_id = ipccontext::InstanceId(binder.identity());
         call.call_deadline_mono_ns = end;
         if (!resources.boot.empty())
             call.expected_mcu_boot_id = resources.boot;
@@ -699,7 +701,6 @@ struct ADAMgr::Impl {
     }
 };
 std::shared_ptr<ADAMgr> ADAMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId(); // Validate trusted configuration before publication.
 
     auto service = std::make_shared<ADAMgr>(binder);
     binder.onDisconnect([weak = std::weak_ptr<ADAMgr>(service)](ipc::EndpointId peer) {
@@ -724,11 +725,7 @@ void ADAMgr::Stop() {
         main_thread_.join();
 }
 Result ADAMgr::Execute(const Request& request) {
-    const auto peer = security::CurrentCaller();
-    if (peer.role != "TESTER")
-        return ResultFor(request.request_id,
-                         Error::AccessDenied,
-                         "Only authenticated tester callers may execute diagnostics");
+    const auto peer = ipccontext::CurrentCaller();
     try {
         auto plan = Resolve(request);
         const auto outer = request.call_deadline, now = support::NowNs();
@@ -782,6 +779,7 @@ Result ADAMgr::Execute(const Request& request) {
         impl_->activePeer = peer.endpoint;
         impl_->ownerLost = false;
         lock.unlock();
+        IPC_LOG_INFO("Started request_id=" << request.request_id << " target=" << request.target);
         Result result;
         try {
             result = impl_->Work(request, std::move(plan));
@@ -795,6 +793,9 @@ Result ADAMgr::Execute(const Request& request) {
         impl_->requestKeys.erase(key);
         lock.unlock();
         impl_->changed.notify_all();
+        IPC_LOG_INFO("Completed request_id=" << request.request_id
+                                             << " error=" << ToString(result.error)
+                                             << " responses=" << result.responses.size());
         return result;
     } catch (const Failure& error) {
         return ResultFor(request.request_id, error.code, error.what());
@@ -803,8 +804,6 @@ Result ADAMgr::Execute(const Request& request) {
     }
 }
 Stats ADAMgr::GetStats(const StatsRequest&) {
-    if (security::CurrentCaller().role != "TEST_ADMIN")
-        return {Error::AccessDenied, false, 0, 0};
     std::lock_guard<std::mutex> lock(impl_->mutex);
     return {Error::Ok,
             impl_->active,

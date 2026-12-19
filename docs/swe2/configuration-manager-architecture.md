@@ -1,5 +1,7 @@
 # ConfigMgr — Software architecture working draft
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 **Document:** SAD-CFG-001. **Version:** 0.5 working draft. **Ngày cập nhật:** 2026-12-07, Asia/Saigon.
 **Status:** Draft / Q&A in progress; chưa chốt architecture, user baseline hoặc implementation.
 **Participants:** user và assistant; chưa có peer review riêng cho SWE.2 này.

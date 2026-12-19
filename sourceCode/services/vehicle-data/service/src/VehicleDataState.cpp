@@ -16,16 +16,13 @@ bool Identifier(const std::string& text) {
         std::all_of(
             text.begin(), text.end(), [](unsigned char c) { return c >= 0x21 && c <= 0x7e; });
 }
-bool ReadRole(const security::Peer& peer) {
-    return peer.role == "TESTER" || peer.role == "TEST_ADMIN" || peer.role == "CORE_CONSUMER" ||
-        peer.role == "SERVICE" || peer.role == "POWER_CLIENT" || peer.role == "POWER_SERVICE" ||
-        peer.role == "VEHICLE_SERVICE" || peer.role == "CONNECTIVITY_SERVICE" ||
-        peer.role == "DIAG_BRIDGE" || peer.role == "NETWORK_MANAGER";
+bool HasCallerSession(const ipccontext::Peer& peer) {
+    return peer.endpoint != 0;
 }
 } // namespace
-Status CheckCall(const CallContext& ctx, const security::Peer& peer, support::Deadline now) {
-    if (!ReadRole(peer))
-        return Result(ctx, Error::AuthDenied, "Caller cannot read VehicleData");
+Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
+    if (!HasCallerSession(peer))
+        return Result(ctx, Error::InvalidRequest, "Native caller session required");
     if (ctx.schema != 1)
         return Result(ctx, Error::UnsupportedVersion, "Expected schema1");
     if (!Identifier(ctx.request_id) || ctx.call_deadline <= now ||
@@ -117,7 +114,7 @@ std::uint64_t VehicleDataState::EventRevision() const {
     return impl_->eventRevision;
 }
 SnapshotResult VehicleDataState::Read(const ReadRequest& request,
-                                      const security::Peer& peer,
+                                      const ipccontext::Peer& peer,
                                       support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
@@ -125,7 +122,7 @@ SnapshotResult VehicleDataState::Read(const ReadRequest& request,
     return {status, Snapshot(now)};
 }
 SignalResult VehicleDataState::Signal(const SignalRequest& request,
-                                      const security::Peer& peer,
+                                      const ipccontext::Peer& peer,
                                       support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
@@ -135,14 +132,12 @@ SignalResult VehicleDataState::Signal(const SignalRequest& request,
     return {status, Snapshot(now)};
 }
 Ack VehicleDataState::Source(const SourceUpdate& request,
-                             const security::Peer& peer,
+                             const ipccontext::Peer& peer,
                              support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN")
-        return {Result(request.ctx, Error::AuthDenied, "CAN fixture privilege required")};
     if (state.stopping)
         return {Result(request.ctx, Error::Stopping, "VehicleData stopping")};
     if (!Identifier(request.generation))
@@ -169,15 +164,13 @@ Ack VehicleDataState::Source(const SourceUpdate& request,
     return {status};
 }
 Ack VehicleDataState::Frame(const FrameRequest& request,
-                            const security::Peer& peer,
+                            const ipccontext::Peer& peer,
                             support::Deadline ingress,
                             support::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
     if (status.error != Error::Ok)
         return {status};
-    if (peer.role != "TEST_ADMIN")
-        return {Result(request.ctx, Error::AuthDenied, "CAN fixture privilege required")};
     if (state.stopping)
         return {Result(request.ctx, Error::Stopping, "VehicleData stopping")};
     if (state.endpoint != EndpointState::Connected ||

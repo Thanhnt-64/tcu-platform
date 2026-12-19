@@ -1,5 +1,5 @@
 #include "PowerMgr.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "HostIdentity.h"
 #include "PowerInputMgr.h"
 #include "PowerState.h"
@@ -155,7 +155,7 @@ struct PowerMgr::Impl {
             }
         }
     }
-    Observation Observe(const ObserveRequest& request, const security::Peer& peer) {
+    Observation Observe(const ObserveRequest& request, const ipccontext::Peer& peer) {
         Observation result;
         result.status = CheckCall(request.ctx, peer, support::NowNs());
         if (result.status.error != Error::Ok)
@@ -211,7 +211,7 @@ struct PowerMgr::Impl {
         return result;
     }
     Ack ObservationControlCall(const ObservationControl& request,
-                               const security::Peer& peer,
+                               const ipccontext::Peer& peer,
                                bool activate) {
         auto status = CheckCall(request.ctx, peer, support::NowNs());
         if (status.error != Error::Ok)
@@ -240,7 +240,6 @@ struct PowerMgr::Impl {
     }
 };
 std::shared_ptr<PowerMgr> PowerMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId();
     auto owner = std::make_shared<PowerMgr>(binder);
     binder.onDisconnect([weak = std::weak_ptr<PowerMgr>(owner)](ipc::EndpointId peer) {
         if (auto owner = weak.lock())
@@ -270,85 +269,85 @@ void PowerMgr::PublishFixture(unsigned short port) {
 }
 ContextResult PowerMgr::GetPowerContext(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 HoldsResult PowerMgr::ListHolds(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.List(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.List(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 HoldResult PowerMgr::AcquireHold(const HoldRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Acquire(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Acquire(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 HoldResult PowerMgr::RenewHold(const HoldRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Renew(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Renew(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 HoldResult PowerMgr::ReleaseHold(const HoldRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Release(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Release(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixtureResyncInput(const InputUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Input(request, security::CurrentCaller(), support::NowNs(), true);
+    auto result = impl_->state.Input(request, ipccontext::CurrentCaller(), support::NowNs(), true);
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixturePushInput(const InputUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Input(request, security::CurrentCaller(), support::NowNs(), false);
+    auto result = impl_->state.Input(request, ipccontext::CurrentCaller(), support::NowNs(), false);
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixtureInputDisconnected(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.DisconnectInput(request, security::CurrentCaller(), support::NowNs(), false);
+        impl_->state.DisconnectInput(request, ipccontext::CurrentCaller(), support::NowNs(), false);
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixtureResyncGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, security::CurrentCaller(), support::NowNs(), true);
+        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), true);
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixturePushGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, security::CurrentCaller(), support::NowNs(), false);
+        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), false);
     impl_->changed.notify_all();
     return result;
 }
 Ack PowerMgr::FixtureGateDisconnected(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.DisconnectInput(request, security::CurrentCaller(), support::NowNs(), true);
+        impl_->state.DisconnectInput(request, ipccontext::CurrentCaller(), support::NowNs(), true);
     impl_->changed.notify_all();
     return result;
 }
 Observation PowerMgr::ObservePowerContext(const ObserveRequest& request) {
-    return impl_->Observe(request, security::CurrentCaller());
+    return impl_->Observe(request, ipccontext::CurrentCaller());
 }
 Ack PowerMgr::ActivateObservation(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), true);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), true);
 }
 Ack PowerMgr::Unobserve(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), false);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), false);
 }
 ObservationHealth PowerMgr::CheckObservation(const ObservationControl& request) {
-    const auto peer = security::CurrentCaller();
+    const auto peer = ipccontext::CurrentCaller();
     auto status = CheckCall(request.ctx, peer, support::NowNs());
     if (status.error != Error::Ok)
         return {status, 0, 0};

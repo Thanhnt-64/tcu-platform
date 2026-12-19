@@ -1,5 +1,7 @@
 # ConfigMgr — Detailed design và C++ declaration skeleton
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 **Document:** SDD-CFG-001. **Version:** 0.4 working draft. **Ngày cập nhật:** 2026-12-14, Asia/Saigon.
 **Authority:** user yêu cầu define toàn bộ khung ConfigMgr và để business function triển khai sau; CFG-AQ-011 trong [Q&A](../proposals/configuration/swe2-discussion.md). Assistant soạn/self-review; chưa independent review hoặc baseline implementation.
 

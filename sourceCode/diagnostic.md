@@ -22,13 +22,13 @@ python3 tools/run_diagnostic.py --target ECU_A --uds 22F190
 python3 tools/run_diagnostic.py --target GROUP_ALL --functional --uds 1901FF
 ```
 
-Launcher tạo từng process riêng: native Driver, ADA, RemoteDiag, MCU, Diagnostic và ECU simulator. Nó cấp test credentials tạm qua environment, chờ READY và dừng các process khi xong. CLI C++ thật gọi `ADAProxy::Execute`, in text dễ đọc; exit0 khi business thành công, exit2 khi có business error/NRC và exit1 khi lỗi launcher/transport.
+Launcher tạo từng process riêng: native Driver, ADA, RemoteDiag, MCU, Diagnostic và ECU simulator. Nó không tạo/cấp credential; chờ READY và dừng các process khi xong. CLI C++ thật gọi `ADAProxy::Execute`, in text dễ đọc; exit0 khi business thành công, exit2 khi có business error/NRC và exit1 khi lỗi launcher/transport.
 
 CURRENT_TCU đi ADA → RemoteDiag → Diagnostic, không mở PN/CAN. ECU_A/B/C và functional groups đi ADA → RemoteDiag → MCU → ECU simulator. Launcher chọn explicit SIMCAN userspace, truyền CAN SF/FF/CF/FC qua UDP loopback. Đây không phải bằng chứng kernel SocketCAN.
 
 Dynamic DID chỉ sống trong RAM của Diagnostic; nhiều `--uds` trong cùng launcher giữ definitions. Durable DTC snapshot nằm tại `diagnostic.bin` trong artifacts directory được launcher in ra.
 
-Khi chạy riêng từng executable, argv1 là Driver port. Tất cả actor cần `TCU_ID` và `TCU_AUTH_CONFIG`: từng dòng `actor role instance key64hex`. Xem launcher để tạo fixture hợp lệ; không có credential mặc định trong Git. Authenticated payload xác minh caller/reply, chưa mã hóa TCP. MCU mặc định chọn kernel backend; chỉ dùng SIMCAN khi khai báo `TCU_MCU_TRANSPORT=simcan` và simulator port.
+Khi chạy riêng từng executable, argv1 là Driver port. User đã gỡ internal authentication: không cần TCU_ID/TCU_AUTH_CONFIG, không HMAC/role gate. [Current IPC profile](../docs/architecture/internal-ipc-profile.md) quy định native caller-session ownership và wire prefix2, phải rebuild các binaries/clients cùng nhau; existing persisted checksum format giữ nguyên. MCU mặc định kernel; SIMCAN cần TCU_MCU_TRANSPORT=simcan và simulator port.
 
 ## Source map
 
@@ -41,7 +41,7 @@ Khi chạy riêng từng executable, argv1 là Driver port. Tất cả actor c�
 
 `interface/Types.h` của từng module công bố DTO của chính API đó; Proxy/Stub có implementation thật trong `.cpp`. `service/src/main.cpp` chỉ bootstrap bằng native `runService`. Client link public interface objects, không link manager của service khác.
 
-[Thiết kế binding hiện hành](../docs/swe3/diagnostic-design.md) mô tả operation IDs, dispatch và downstream native API additions. `support/` chỉ chứa bounded primitive codec, clock/UUID/hex và authentication helpers; Process, registry, framing, routing, executor và correlation vẫn thuộc binderSocket.
+[Thiết kế binding hiện hành](../docs/swe3/diagnostic-design.md) mô tả operation IDs, dispatch và downstream native API additions. `support/` chỉ chứa bounded primitive codec, clock/UUID/hex/digest và native caller-session helpers; Process, registry, framing, routing, executor và correlation vẫn thuộc binderSocket.
 
 ## Kiểm tra
 

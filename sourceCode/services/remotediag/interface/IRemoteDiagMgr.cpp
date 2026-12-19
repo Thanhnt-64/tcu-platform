@@ -1,6 +1,6 @@
 #include "IRemoteDiagMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include <stdexcept>
 
 namespace tcu::remotediag {
@@ -323,20 +323,14 @@ const char* ToString(Error error) {
 }
 ExecutionResult RemoteDiagProxy::Execute(const ExecutionRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              RemoteDiagApi::id,
-                                              RemoteDiagApi::name,
-                                              static_cast<ipc::OperationId>(Operation::Execute),
-                                              request.caller_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.caller_deadline, body.bytes);
     const auto wire =
         transact(Operation::Execute, call.wire, support::Remaining(request.caller_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadExecutionResult(in);
     in.Finish();
@@ -346,21 +340,14 @@ ExecutionResult RemoteDiagProxy::Execute(const ExecutionRequest& request) {
 }
 ExecutionResult RemoteDiagProxy::ContinueReceive(const ReceiveRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call =
-        security::EncodeRequest(remote().localIdentity(),
-                                remote().address().endpoint,
-                                RemoteDiagApi::id,
-                                RemoteDiagApi::name,
-                                static_cast<ipc::OperationId>(Operation::ContinueReceive),
-                                request.caller_deadline,
-                                body.bytes);
+    const auto call = ipccontext::PrepareCall(request.caller_deadline, body.bytes);
     const auto wire = transact(
         Operation::ContinueReceive, call.wire, support::Remaining(request.caller_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadExecutionResult(in);
     in.Finish();
@@ -370,20 +357,14 @@ ExecutionResult RemoteDiagProxy::ContinueReceive(const ReceiveRequest& request) 
 }
 ExecutionResult RemoteDiagProxy::Cancel(const ControlRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              RemoteDiagApi::id,
-                                              RemoteDiagApi::name,
-                                              static_cast<ipc::OperationId>(Operation::Cancel),
-                                              request.caller_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.caller_deadline, body.bytes);
     const auto wire =
         transact(Operation::Cancel, call.wire, support::Remaining(request.caller_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadExecutionResult(in);
     in.Finish();
@@ -393,20 +374,14 @@ ExecutionResult RemoteDiagProxy::Cancel(const ControlRequest& request) {
 }
 ExecutionResult RemoteDiagProxy::Close(const ControlRequest& request) {
     Writer body;
-    body.U16(1);
+    body.U16(2);
     Write(body, request);
-    const auto call = security::EncodeRequest(remote().localIdentity(),
-                                              remote().address().endpoint,
-                                              RemoteDiagApi::id,
-                                              RemoteDiagApi::name,
-                                              static_cast<ipc::OperationId>(Operation::Close),
-                                              request.caller_deadline,
-                                              body.bytes);
+    const auto call = ipccontext::PrepareCall(request.caller_deadline, body.bytes);
     const auto wire =
         transact(Operation::Close, call.wire, support::Remaining(request.caller_deadline));
-    const auto payload = security::DecodeReply(call, wire);
+    const auto payload = ipccontext::ReadReply(wire);
     Reader in(payload);
-    if (in.U16() != 1)
+    if (in.U16() != 2)
         throw std::invalid_argument("Unsupported service payload schema");
     auto result = ReadExecutionResult(in);
     in.Finish();
@@ -416,13 +391,13 @@ ExecutionResult RemoteDiagProxy::Close(const ControlRequest& request) {
 }
 ipc::rpc::Reply RemoteDiagStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
     try {
-        const auto call = security::DecodeRequest(context(), RemoteDiagApi::name, operation, wire);
-        security::CallingPeerScope caller(call.caller);
+        const auto call = ipccontext::ReadCall(context(), wire);
+        ipccontext::CallingPeerScope caller(call.caller);
         Reader in(call.payload);
-        if (in.U16() != 1)
+        if (in.U16() != 2)
             throw std::invalid_argument("Unsupported service payload schema");
         Writer out;
-        out.U16(1);
+        out.U16(2);
         switch (static_cast<Operation>(operation)) {
         case Operation::Execute: {
             const auto request = ReadExecutionRequest(in);
@@ -451,10 +426,10 @@ ipc::rpc::Reply RemoteDiagStub::onTransact(ipc::OperationId operation, const ipc
         default:
             return {ipc::Status::NotFound, {}};
         }
-        return {ipc::Status::Ok, security::EncodeReply(call, out.bytes)};
+        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
 
-    } catch (const security::AuthenticationError&) {
-        return {ipc::Status::PermissionDenied, {}};
+    } catch (const ipccontext::PayloadError&) {
+        return {ipc::Status::InvalidRequest, {}};
     }
 }
 } // namespace tcu::remotediag

@@ -1,5 +1,5 @@
 #include "VehicleDataMgr.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "HostIdentity.h"
 #include "VehicleDataInputMgr.h"
 #include "VehicleDataState.h"
@@ -146,7 +146,7 @@ struct VehicleDataMgr::Impl {
             }
         }
     }
-    Observation Observe(const ObserveRequest& request, const security::Peer& peer) {
+    Observation Observe(const ObserveRequest& request, const ipccontext::Peer& peer) {
         Observation result;
         result.status = CheckCall(request.ctx, peer, support::NowNs());
         if (result.status.error != Error::Ok)
@@ -203,7 +203,7 @@ struct VehicleDataMgr::Impl {
         return result;
     }
     Ack ObservationControlCall(const ObservationControl& request,
-                               const security::Peer& peer,
+                               const ipccontext::Peer& peer,
                                bool activate) {
         auto status = CheckCall(request.ctx, peer, support::NowNs());
         if (status.error != Error::Ok)
@@ -232,7 +232,6 @@ struct VehicleDataMgr::Impl {
     }
 };
 std::shared_ptr<VehicleDataMgr> VehicleDataMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId();
     auto owner = std::make_shared<VehicleDataMgr>(binder);
     binder.onDisconnect([weak = std::weak_ptr<VehicleDataMgr>(owner)](ipc::EndpointId peer) {
         if (auto owner = weak.lock())
@@ -263,33 +262,33 @@ void VehicleDataMgr::PublishFixture(unsigned short port) {
 SnapshotResult VehicleDataMgr::ReadSnapshot(const ReadRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 SignalResult VehicleDataMgr::ReadSignal(const SignalRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Signal(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Signal(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 SnapshotResult VehicleDataMgr::GetStatus(const ReadRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack VehicleDataMgr::FixtureSetSource(const SourceUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Source(request, security::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Source(request, ipccontext::CurrentCaller(), support::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack VehicleDataMgr::FixtureInjectFrame(const FrameRequest& request) {
     const auto ingress = support::NowNs();
-    const auto peer = security::CurrentCaller();
+    const auto peer = ipccontext::CurrentCaller();
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result = impl_->state.Frame(request, peer, ingress, support::NowNs());
     impl_->changed.notify_all();
@@ -297,16 +296,16 @@ Ack VehicleDataMgr::FixtureInjectFrame(const FrameRequest& request) {
 }
 Observation VehicleDataMgr::ObserveState(const ObserveRequest& request) {
     impl_->RefreshPower(false);
-    return impl_->Observe(request, security::CurrentCaller());
+    return impl_->Observe(request, ipccontext::CurrentCaller());
 }
 Ack VehicleDataMgr::ActivateObservation(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), true);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), true);
 }
 Ack VehicleDataMgr::Unobserve(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, security::CurrentCaller(), false);
+    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), false);
 }
 ObservationHealth VehicleDataMgr::CheckObservation(const ObservationControl& request) {
-    const auto peer = security::CurrentCaller();
+    const auto peer = ipccontext::CurrentCaller();
     auto status = CheckCall(request.ctx, peer, support::NowNs());
     if (status.error != Error::Ok)
         return {status, 0, 0};

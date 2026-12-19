@@ -1,5 +1,7 @@
 # Local Diagnostic service
 
+Internal IPC hiện hành không dùng Auth/HMAC/credential/role ACL theo user. [Profile](../../../docs/architecture/internal-ipc-profile.md) giữ native-session ownership và business guards; rebuild clients/services cùng nhau. Các report lịch sử bên dưới chỉ áp dụng revision được ghi.
+
 Diagnostic là UDS server của chính TCU, chạy một process riêng. Luồng CLI → ADA → RemoteDiag → Diagnostic không mở partial network hoặc CAN. Implementation hiện hành theo [LOCAL-DIAG-1](../../../docs/swe1/diagnostic-requirements.md) và [catalog](../../../docs/swe1/diagnostic-data-catalog.md); values là simulated fixtures, chưa claim ISO conformance.
 
 | File | Trách nhiệm |
@@ -11,7 +13,7 @@ Diagnostic là UDS server của chính TCU, chạy một process riêng. Luồng
 | [diagnostic_state_test.cpp](tests/diagnostic_state_test.cpp) | Pure DTO goldens, persistence, corruption, concurrent read/write và resource limits |
 | [diagnostic_sync_fault_test.cpp](tests/diagnostic_sync_fault_test.cpp) | Actual syscall failure positions bằng linker fsync wrapper, không production test hook |
 
-Public headers đặt trực tiếp trong interface/. Không có transport/registry/dispatcher thứ hai. Native binderSocket giữ framing/routing/correlation/executor/lifecycle; Stub xác thực payload bằng support/BinderAuth.h rồi gọi đúng business method. Role lấy từ verified CallingPeerScope, không nằm trong DTO caller-supplied. Composition root là service/src/main.cpp, bootstrap native `ipc::rpc::runService` với16 business threads và concurrent dispatch; business state vẫn đồng bộ bằng một mutex.
+Public headers đặt trực tiếp trong interface/. Không có transport/registry/dispatcher thứ hai. Native binderSocket giữ framing/routing/correlation/executor/lifecycle; Stub decode bounded plain payload và lấy native caller context qua support/CallerContext.h rồi gọi business method. Authentication/role gate đã gỡ theo user; business/schema/CAS/deadline checks giữ nguyên. Composition root là service/src/main.cpp, bootstrap native `ipc::rpc::runService` với16 business threads và concurrent dispatch; business state vẫn đồng bộ bằng một mutex.
 
 ## Contract và quyền
 

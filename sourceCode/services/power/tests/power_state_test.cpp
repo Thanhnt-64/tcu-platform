@@ -14,7 +14,7 @@ void Check(bool value, const char* text) {
 struct Fixture {
     tcu::support::Deadline now = 1000 * ms;
     PowerState state{"boot-A", "power-A"};
-    tcu::security::Peer admin{"TEST_ADMIN", "admin-A", 11}, owner{"POWER_CLIENT", "owner-A", 22};
+    tcu::ipccontext::Peer admin{"admin-A", 11}, owner{"owner-A", 22};
     std::uint64_t revision = 0, operation = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(++operation), now + 1000 * ms, 1};
@@ -154,7 +154,7 @@ void HoldsAndRetries() {
     wrong.token = granted.token;
     wrong.work_key.clear();
     wrong.ttl_ms = 0;
-    tcu::security::Peer other{"POWER_CLIENT", "other-owner", 33};
+    tcu::ipccontext::Peer other{"other-owner", 33};
     Check(f.state.Release(wrong, other, f.now).status.error == Error::TokenOwnerMismatch,
           "Other owner released hold");
     ReadRequest read{f.Context()};
@@ -242,7 +242,7 @@ void CapacityAndEpoch() {
     f.Park();
     std::vector<HoldResult> grants;
     for (unsigned owner = 0; owner < 4; ++owner) {
-        tcu::security::Peer peer{"POWER_CLIENT", "owner-" + std::to_string(owner), 100 + owner};
+        tcu::ipccontext::Peer peer{"owner-" + std::to_string(owner), 100 + owner};
         for (unsigned work = 0; work < 8; ++work) {
             auto r = f.Request("work-" + std::to_string(work));
             auto result = f.state.Acquire(r, peer, f.now);

@@ -6,7 +6,7 @@ import sys
 
 ROOT=Path(__file__).resolve().parents[1]
 errors=[]
-owned=[*Path(ROOT/'sourceCode/services').rglob('*'),*Path(ROOT/'sourceCode/support').rglob('*')]
+owned=[*Path(ROOT/'sourceCode/services').rglob('*'),*Path(ROOT/'sourceCode/support').rglob('*'),*Path(ROOT/'sourceCode/tools').rglob('*')]
 for path in owned:
     if not path.is_file() or path.suffix not in ('.h','.hpp','.cpp','.cc'):
         continue
@@ -17,7 +17,8 @@ for path in owned:
     for pattern,reason in [
         (r'nlohmann|#\s*include\s*[<"](?:v1/Rpc|.*json)', 'JSON dependency/generic RPC include'),
         (r'IJsonService|\bRuntime::Call\b|\btcu::v[12]\b', 'superseded generic runtime'),
-        (r'\bsqlite3?\b', 'unapproved SQLite implementation dependency')]:
+        (r'\bsqlite3?\b', 'unapproved SQLite implementation dependency'),
+        (r'BinderAuth|\bHMAC\b|TCU_AUTH_CONFIG|TCU_ID|IAuthorizationPolicy', 'removed internal credential/auth implementation')]:
         if re.search(pattern,text):errors.append(f'{relative}: {reason}')
 if (ROOT/'sourceCode/common').exists():
     errors.append('sourceCode/common: superseded RPC tree must be removed')

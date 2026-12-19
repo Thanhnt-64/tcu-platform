@@ -1,16 +1,18 @@
 # Power, Connectivity và VehicleData — kiến trúc implementation
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Working engineering design cho user request tiếp tục ba service sau a6c1095. Đây là allocation để implement/review, không là user baseline hay xác nhận toàn bộ SWE.1 đã Verified. Input gốc: [Power](../swe1/power-manager-requirements.md), [LC–Power](../swe1/lifecycle-power-contract.md), [Connectivity](../swe1/connectivity-manager-requirements.md), [network profile](../swe1/connectivity-network-profile.md), [VehicleData](../swe1/vehicle-data-requirements.md), [CAN profile](../swe1/vehicle-data-signal-profile.md).
 
 Source/evidence revision `9d6f645`; [SYS.3 allocation](../sys3/implementation-allocation.md) giữ parents và cross-service gaps. [Native ICD](../swe3/core-services-interface-contract.md) định nghĩa operation IDs/DTO/error/retry/observation cụ thể; [SWE.3](../swe3/core-services-detailed-design.md) giữ function/state algorithms. Không dùng overview này thay exact consumer contract.
 
 ## 1. Deployment và ownership
 
-Ba business owner là ba process: `power-service`, `connectivity-service`, `vehicle-data-service`. Cùng dùng native binderSocket Driver hiện có; application/driver simulation tách khỏi business. Mỗi owner có public read/business API và một privileged fixture interface trong cùng process. Fixture endpoint không là business service/process mới.
+Ba business owner là ba process: `power-service`, `connectivity-service`, `vehicle-data-service`. Cùng dùng native binderSocket Driver hiện có; application/driver simulation tách khỏi business. Mỗi owner có public read/business API và một simulation fixture interface trong cùng process. Fixture endpoint không là business service/process mới.
 
 | Owner | Canonical facts / business | Dependencies |
 |---|---|---|
-| PowerMgr | Source/ignition split quality, epochs, finite holds, idempotent outcomes, advisory idle eligibility | Authenticated input/gate fixture; không đợi Vehicle, Health hoặc Config để API đọc hoạt động |
+| PowerMgr | Source/ignition split quality, epochs, finite holds, idempotent outcomes, advisory idle eligibility | Native input/gate fixture; không đợi Vehicle, Health hoặc Config để API đọc hoạt động |
 | VehicleDataMgr | Speed/fuel decode/quality, coherent snapshots, read-only ignition projection | Bounded typed current read từ Power; Power down không chặn speed/fuel/status |
 | ConnectivityMgr | Per-path knowledge, policy/override, serialized scoped route effect và status | Trusted network manifest/adapter, Lifecycle fixture gate; Config convenience API chưa có live provider |
 
@@ -18,7 +20,7 @@ Ba business owner là ba process: `power-service`, `connectivity-service`, `vehi
 
 ## 2. Contracts và native binding
 
-Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}`. Types.h định nghĩa typed DTO; I...Mgr.h/.cpp chứa main/fixture/listener Interface, Proxy, Stub, Api và concrete codecs. Native endpoints/routing/correlation/executors thuộc binderSocket; không generic Invoke, operation string, JSON DOM hoặc library mới. support chỉ primitive codec, host identity, clock và auth helpers.
+Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}`. Types.h định nghĩa typed DTO; I...Mgr.h/.cpp chứa main/fixture/listener Interface, Proxy, Stub, Api và concrete codecs. Native endpoints/routing/correlation/executors thuộc binderSocket; không generic Invoke, operation string, JSON DOM hoặc library mới. support chỉ primitive codec, host identity, clock và native caller context helpers.
 
 | Namespace / API family | Native names / IDs |
 |---|---|
@@ -26,11 +28,11 @@ Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}
 | tcu::connectivity | tcu.connectivity/0x1501; fixture/0x1502; listener/0x1503 |
 | tcu::vehicle | tcu.vehicle/0x1601; fixture/0x1602; listener/0x1603 |
 
-Operation IDs theo thứ tự business methods trong concrete binding .cpp; schema1 bounded binary, explicit enum/string/blob/count validation và trailing-byte rejection. Numeric quantities dùng finite IEEE754 binary64; CAN decode vẫn validate integer raw domain trước conversion. Old diagnostic encoding giữ nguyên; primitive F64 được thêm mới, không thay U16/U32/I64/Blob behavior.
+Operation IDs theo thứ tự business methods trong concrete binding .cpp; common prefix2 + service schema2 bounded binary, explicit enum/string/blob/count validation và trailing-byte rejection. Numeric quantities dùng finite IEEE754 binary64; CAN decode vẫn validate integer raw domain trước conversion. MCU/local Diagnostic DTO layouts giữ nguyên; outer profile đổi2 cần rebuild consumers; primitive F64 được thêm mới, không thay U16/U32/I64/Blob behavior.
 
 Main/fixture request wire ceiling4KiB; reverse callback16KiB. Những cap này không tự chứng minh native Driver aggregate pending bytes/allocations hoặc process RSS targets, vẫn cần measurements tại deployment gate.
 
-Auth reuse existing BinderAuth: proof bind caller/callee/service/native operation/deadline/body; role/instance lấy từ verified scope. Read roles gồm TESTER/CORE_CONSUMER và known service roles. Hold owner dùng POWER_CLIENT hoặc authorized service role; owner instance không lấy từ payload. Chỉ TEST_ADMIN được input/gate/CAN/path/round/override fixture. Callback provider roles và generation phải được consumer kiểm; listener native endpoint phải trùng subscribing caller, name `<listener-api-name>.<authenticated-instance>`.
+Theo user, bỏ BinderAuth/HMAC/credential/role ACL. Native Context.caller cấp session owner (`endpoint-N`); Hold/override/subscription/input/gate dùng session+generation guards. Mọi internal caller gọi supported APIs, kể cả fixture. Listener endpoint phải là subscribing caller, name `<listener-api-name>.<native-session-instance>`; callback kiểm current provider endpoint/generation. Chi tiết trong [IPC profile](../architecture/internal-ipc-profile.md).
 
 ## 3. Execution và observation
 
@@ -58,7 +60,7 @@ VD-SIM-1 speed0x321 LE/raw0..25000, fuel0x322 BE/raw0..10000; DLC/actual length8
 
 Ingress được pin trước state-lock wait; decoder delay không làm trẻ sample. Invalid known chỉ đổi last-input; valid same value refresh origin, chỉ meaningful changes mới cần event. Source adapter resync giữ last-valid source generation riêng, không gắn sample cũ với session mới. Token bucket1000frames/s/burst256, counters saturating; không per-unknown-ID dictionaries hoặc raw-payload logs.
 
-Ignition chỉ lấy authenticated Power current read: một refresh in-flight, deadline50ms, retry≤2/s ngoài một fresh-boundary refresh. Preserve exact last-known owner record/as_of; `current_receive_age_ms` tính từ original valid time, khác owner evaluation age. Cache ceiling=min(owner evaluation+500ms, origin+3000ms nếu owner FRESH). Expiry/timeout/disconnect → current null/UNCONFIRMED, history quality giữ nguyên. Canonical STALE chỉ đến từ Power assessment. Missing Power không fake OFF/zero và không block local speed/fuel.
+Ignition chỉ lấy typed Power current read: một refresh in-flight, deadline50ms, retry≤2/s ngoài một fresh-boundary refresh. Preserve exact last-known owner record/as_of; `current_receive_age_ms` tính từ original valid time, khác owner evaluation age. Cache ceiling=min(owner evaluation+500ms, origin+3000ms nếu owner FRESH). Expiry/timeout/disconnect → current null/UNCONFIRMED, history quality giữ nguyên. Canonical STALE chỉ đến từ Power assessment. Missing Power không fake OFF/zero và không block local speed/fuel.
 
 ## 6. Connectivity adapter và policy
 
@@ -84,8 +86,8 @@ PP-003, VD-DP-002/003 và NET-DP-004 có working binding/clock/identity/fence de
 
 | Component / instance trong mỗi service | Input → responsibility → output | Execution / dependency boundary |
 |---|---|---|
-| Native main +root Mgr | Trusted credential/Driver setup → construct root, publish business+fixture → readiness line/wait/Stop | Một root/process, injected Binder; không singleton shared toàn platform |
-| Interface Proxy/Stub +Types | Typed request/auth envelope → codec/schema/dispatch → typed response hoặc native transport error | Native RPC worker; không chuyển sync response qua MainLooper |
+| Native main +root Mgr | Native Driver setup, không credential → construct root, publish business+fixture → readiness line/wait/Stop | Một root/process, injected Binder; không singleton shared toàn platform |
+| Interface Proxy/Stub +Types | Typed request/plain bounded payload → codec/schema/dispatch → typed response hoặc native transport error | Native RPC worker; không chuyển sync response qua MainLooper |
 | InputMgr | Native peer-disconnect callback → coalesce endpoint IDs → root authority/subscription update | Handler/MainLooper riêng;≤64pending peer IDs, overflow invalidates conservatively |
 | Pure State | Verified caller +explicit now +typed input → coherent business state/mutation → snapshot/outcome | Root state mutex; không socket/OS/own thread; clock/test injection không mutable state xuyên process |
 | Root notifier | State/event revision → latest slots → typed listener callback | Notifier thread; copy under lock rồi external RPC ngoài lock; callbacks không là owner apply-confirm |

@@ -44,3 +44,7 @@ Agent tester không thay main agent làm architecture review. Test PASS không c
 - Cập nhật checkpoint khi có quyết định, source thay đổi, failure hoặc test milestone; ghi command/report/next step để credit reset tiếp tục được.
 - Preserve user edits. Không rewrite published history. Mỗi publication một commit mới trên branch đã thống nhất; merge master cần chỉ đạo riêng.
 - Hook.md mô tả automation thật; Markdown tự nó không phải executable hook. Không đánh PASS cho check chưa thực thi.
+
+## User change — internal IPC, SLDD
+
+User explicitly removed the added authentication/credential roles. Do not reintroduce HMAC, role gates, TCU_ID/TCU_AUTH_CONFIG or a new security dependency without user direction. [Internal IPC profile](docs/architecture/internal-ipc-profile.md) supersedes old auth assumptions: keep native session ownership, request/operation IDs, deadlines/generations/schema/CAS/Linux scope guards. No authentication/security assurance claim. Existing libcrypto SHA256 remains only for persistent checksums/content fingerprints. SLDD modules are debug tooling, live under each service/sldd and link into one daemon; local command registry does not replace business typed RPC interfaces. First ADA and Power expose only two methods each.

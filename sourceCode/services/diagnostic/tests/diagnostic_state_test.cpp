@@ -23,14 +23,14 @@ template <class T> T Request() {
     return request;
 }
 StateResult State(DiagnosticState& state) {
-    return state.GetState(Context(), "TEST_ADMIN");
+    return state.GetState(Context());
 }
 ExecutionResult
 Uds(DiagnosticState& state, const std::string& pdu, Addressing addressing = Addressing::Physical) {
     auto request = Request<ExecutionRequest>();
     request.uds_request = tcu::support::ParseHex(pdu);
     request.addressing = addressing;
-    return state.Execute(request, "DIAG_BRIDGE");
+    return state.Execute(request);
 }
 void Wire(DiagnosticState& state,
           const std::string& request,
@@ -50,7 +50,7 @@ Result Replace(DiagnosticState& state, Dataset data, std::uint64_t expected) {
     request.dataset = std::move(data);
     request.dataset.revision = 0;
     request.expected_revision = expected;
-    return state.ReplaceDtcDataset(request, "TEST_ADMIN");
+    return state.ReplaceDtcDataset(request);
 }
 Result Reset(DiagnosticState& state, Dataset data, std::uint64_t expected, bool confirm = false) {
     auto request = Request<ResetFixtureRequest>();
@@ -58,12 +58,12 @@ Result Reset(DiagnosticState& state, Dataset data, std::uint64_t expected, bool 
     request.dataset.revision = 0;
     request.expected_revision = expected;
     request.confirm_reinitialize = confirm;
-    return state.ResetFixture(request, "TEST_ADMIN");
+    return state.ResetFixture(request);
 }
 void Fault(DiagnosticState& state) {
     auto request = Request<ConfigureFaultsRequest>();
     request.fail_next_commit = true;
-    assert(state.ConfigureFaults(request, "TEST_ADMIN").error == Error::Ok);
+    assert(state.ConfigureFaults(request).error == Error::Ok);
 }
 std::string FileBytes(const std::filesystem::path& path) {
     std::ifstream stream(path, std::ios::binary);
@@ -163,7 +163,7 @@ int main() {
         auto live = Request<SetLiveFixtureRequest>();
         live.expected_live_revision = 1;
         live.supply_voltage_mv = 11000;
-        assert(state.SetLiveFixture(live, "TEST_ADMIN").error == Error::Ok);
+        assert(state.SetLiveFixture(live).error == Error::Ok);
         Wire(state, "22F300", "62F3002AF8");
         assert(State(state).dataset.dtcs[0].captures[0].supply_voltage ==
                initial.dtcs[0].captures[0].supply_voltage);
@@ -188,7 +188,7 @@ int main() {
         live = Request<SetLiveFixtureRequest>();
         live.expected_live_revision = 2;
         live.quality = Quality::NotReady;
-        assert(state.SetLiveFixture(live, "TEST_ADMIN").error == Error::Ok);
+        assert(state.SetLiveFixture(live).error == Error::Ok);
         assert(Uds(state, "220100").error == Error::BackendUnavailable);
         Wire(state, "2201", "7F2213");
         Wire(state, "220100F301", "7F2231");
@@ -196,20 +196,21 @@ int main() {
         Wire(state, "22F190", "62F19054435544454D4F30303030303030303031");
         auto expired = Request<SetLiveFixtureRequest>();
         expired.call_deadline_mono_ns = tcu::support::NowNs() - 1;
-        assert(state.SetLiveFixture(expired, "TEST_ADMIN").error == Error::ApiDeadlineExceeded);
+        assert(state.SetLiveFixture(expired).error == Error::ApiDeadlineExceeded);
         assert(State(state).live_revision == 3);
         auto forbidden = Request<ExecutionRequest>();
         forbidden.uds_request = {0x22, 0xf1, 0x90};
-        assert(state.Execute(forbidden, "TEST_ADMIN").error == Error::AccessDenied);
+        assert(state.Execute(forbidden).error == Error::Ok);
         forbidden.target = "ECU_A";
-        assert(state.Execute(forbidden, "DIAG_BRIDGE").error == Error::InvalidArgument);
+        assert(state.Execute(forbidden).error == Error::InvalidArgument);
         forbidden.target = "CURRENT_TCU";
         forbidden.uds_request.resize(65);
-        assert(state.Execute(forbidden, "DIAG_BRIDGE").error == Error::InvalidArgument);
-        assert(state.GetCapabilities(Context(), "DIAG_BRIDGE").error == Error::Ok);
-        assert(state.GetState(Context(), "DIAG_BRIDGE").error == Error::AccessDenied);
+        assert(state.Execute(forbidden).error == Error::InvalidArgument);
+        assert(state.GetCapabilities(Context()).error == Error::Ok);
+        assert(state.GetState(Context()).error == Error::Ok);
         std::cout
-            << "PASS DTO catalog/goldens/bounds/suppression/quality/auth/CAS/precommit bytes\n";
+            << "PASS DTO catalog/goldens/bounds/suppression/quality/internal-access/CAS/precommit "
+               "bytes\n";
     }
     {
         DiagnosticState restarted(directory.path.string());
@@ -307,7 +308,7 @@ int main() {
         live.expected_live_revision = 2;
         live.supply_voltage_mv = 0;
         live.boot_counter = 0;
-        assert(fullState.SetLiveFixture(live, "TEST_ADMIN").error == Error::Ok);
+        assert(fullState.SetLiveFixture(live).error == Error::Ok);
         Wire(fullState, "2201000101", "6201000000010100000000");
         // A valid-field bit flip must fail checksum rather than silently change a status.
         auto bytes = FileBytes(fullDirectory.path / "diagnostic.bin");

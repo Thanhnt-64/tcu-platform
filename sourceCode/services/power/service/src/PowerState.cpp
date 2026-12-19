@@ -22,10 +22,8 @@ bool Identifier(const std::string& value, std::size_t maximum = 64) {
 bool Active(Ignition value) {
     return value == Ignition::Acc || value == Ignition::On || value == Ignition::Start;
 }
-bool HoldRole(const security::Peer& peer) {
-    return peer.role == "POWER_CLIENT" || peer.role == "SERVICE" ||
-        peer.role == "NETWORK_MANAGER" || peer.role == "DIAG_BRIDGE" ||
-        peer.role == "VEHICLE_SERVICE" || peer.role == "CONNECTIVITY_SERVICE";
+bool HasOwnerSession(const ipccontext::Peer& peer) {
+    return peer.endpoint != 0;
 }
 std::string Fingerprint(const HoldRequest& request, unsigned kind) {
     support::Writer out;
@@ -42,13 +40,12 @@ std::string Fingerprint(const HoldRequest& request, unsigned kind) {
     return support::Digest(out.bytes);
 }
 } // namespace
-bool CanRead(const security::Peer& peer) {
-    return peer.role == "TESTER" || peer.role == "TEST_ADMIN" || peer.role == "CORE_CONSUMER" ||
-        peer.role == "POWER_SERVICE" || HoldRole(peer);
+bool HasCallerSession(const ipccontext::Peer& peer) {
+    return peer.endpoint != 0;
 }
-Status CheckCall(const CallContext& ctx, const security::Peer& peer, support::Deadline now) {
-    if (!CanRead(peer))
-        return Result(ctx, Error::AuthDenied, "Caller cannot access Power");
+Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
+    if (!HasCallerSession(peer))
+        return Result(ctx, Error::InvalidRequest, "Native caller session required");
     if (ctx.schema != 1)
         return Result(ctx, Error::UnsupportedVersion, "Expected schema1");
     if (!Identifier(ctx.request_id) || ctx.call_deadline <= now ||
@@ -176,14 +173,14 @@ struct PowerState::Impl {
             wasOpen != epochOpen)
             Changed();
     }
-    Status Check(const CallContext& ctx, const security::Peer& peer, support::Deadline now) {
+    Status Check(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
         auto result = CheckCall(ctx, peer, now);
         if (result.error != Error::Ok)
             Increment(state.rejected_calls);
         return result;
     }
     HoldResult Mutation(const HoldRequest& request,
-                        const security::Peer& peer,
+                        const ipccontext::Peer& peer,
                         support::Deadline now,
                         unsigned kind) {
         Evaluate(now);
@@ -197,8 +194,8 @@ struct PowerState::Impl {
         };
         if (result.status.error != Error::Ok)
             return result;
-        if (!HoldRole(peer))
-            return fail(Error::AuthDenied, "Caller cannot mutate holds");
+        if (!HasOwnerSession(peer))
+            return fail(Error::InvalidRequest, "Native owner session required");
         if (request.power_generation != state.generation)
             return fail(Error::StaleContext, "Power generation changed");
         if (request.boot_id != state.boot_id || request.clock_id != state.clock_id)
@@ -358,14 +355,14 @@ std::uint64_t PowerState::EventRevision() const {
     return impl_->eventRevision;
 }
 ContextResult
-PowerState::Read(const ReadRequest& request, const security::Peer& peer, support::Deadline now) {
+PowerState::Read(const ReadRequest& request, const ipccontext::Peer& peer, support::Deadline now) {
     auto status = impl_->Check(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status, {}};
     return {status, Snapshot(now)};
 }
 HoldsResult
-PowerState::List(const ReadRequest& request, const security::Peer& peer, support::Deadline now) {
+PowerState::List(const ReadRequest& request, const ipccontext::Peer& peer, support::Deadline now) {
     HoldsResult result;
     result.status = impl_->Check(request.ctx, peer, now);
     impl_->Evaluate(now);
@@ -384,17 +381,19 @@ PowerState::List(const ReadRequest& request, const security::Peer& peer, support
     }
     return result;
 }
-HoldResult PowerState::Acquire(const HoldRequest& r, const security::Peer& p, support::Deadline n) {
+HoldResult
+PowerState::Acquire(const HoldRequest& r, const ipccontext::Peer& p, support::Deadline n) {
     return impl_->Mutation(r, p, n, 0);
 }
-HoldResult PowerState::Renew(const HoldRequest& r, const security::Peer& p, support::Deadline n) {
+HoldResult PowerState::Renew(const HoldRequest& r, const ipccontext::Peer& p, support::Deadline n) {
     return impl_->Mutation(r, p, n, 1);
 }
-HoldResult PowerState::Release(const HoldRequest& r, const security::Peer& p, support::Deadline n) {
+HoldResult
+PowerState::Release(const HoldRequest& r, const ipccontext::Peer& p, support::Deadline n) {
     return impl_->Mutation(r, p, n, 2);
 }
 Ack PowerState::Input(const InputUpdate& request,
-                      const security::Peer& peer,
+                      const ipccontext::Peer& peer,
                       support::Deadline now,
                       bool resync) {
     Ack result{impl_->Check(request.ctx, peer, now)};
@@ -405,8 +404,6 @@ Ack PowerState::Input(const InputUpdate& request,
     };
     if (result.status.error != Error::Ok)
         return result;
-    if (peer.role != "TEST_ADMIN")
-        return fail(Error::AuthDenied, "Input fixture privilege required");
     if (impl_->stopping)
         return fail(Error::Stopping, "Power stopping");
     if (request.power_generation != state.generation)
@@ -504,7 +501,7 @@ Ack PowerState::Input(const InputUpdate& request,
     return result;
 }
 Ack PowerState::GateInput(const GateUpdate& request,
-                          const security::Peer& peer,
+                          const ipccontext::Peer& peer,
                           support::Deadline now,
                           bool resync) {
     Ack result{impl_->Check(request.ctx, peer, now)};
@@ -515,8 +512,6 @@ Ack PowerState::GateInput(const GateUpdate& request,
     };
     if (result.status.error != Error::Ok)
         return result;
-    if (peer.role != "TEST_ADMIN")
-        return fail(Error::AuthDenied, "Lifecycle fixture privilege required");
     if (impl_->stopping)
         return fail(Error::Stopping, "Power stopping");
     if (request.power_generation != state.generation)
@@ -573,12 +568,10 @@ Ack PowerState::GateInput(const GateUpdate& request,
     return result;
 }
 Ack PowerState::DisconnectInput(const ReadRequest& request,
-                                const security::Peer& peer,
+                                const ipccontext::Peer& peer,
                                 support::Deadline now,
                                 bool gate) {
     auto status = impl_->Check(request.ctx, peer, now);
-    if (status.error == Error::Ok && peer.role != "TEST_ADMIN")
-        status = Result(request.ctx, Error::AuthDenied, "Fixture control required");
     if (status.error == Error::Ok) {
         if (gate) {
             impl_->state.gate_connected = false;

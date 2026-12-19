@@ -1,5 +1,7 @@
 # CONFIG-OWNER-1 — Configuration / owner contract v1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 ## Vai trò của tài liệu
 
 Đây là quy ước phối hợp chung giữa ConfigMgr và owner. Nó xác định bản cấu hình nào cần áp dụng, owner phải xác nhận gì và hai bên xử lý mất kết nối/restart ra sao.

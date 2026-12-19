@@ -1,5 +1,7 @@
 # SYS.2 — MCU communication system allocation addendum v0.1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Date2026-11-22. Engineering addendum under user delegation, not whole-system baseline. Sources: user diagnostic clarification (ADA direct PN API, synchronous Remote/MCU, MCU owns CAN/ISO-TP/source mapping, Remote reassembles API chunks), SYS.1 STK-003/006/011/012/020. New IDs preserve history rather than masquerading oldexternal Diagnostic-client requirements as unchanged.
 
 | ID | System requirement | Allocated software / verification |

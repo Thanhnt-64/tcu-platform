@@ -20,14 +20,16 @@ sourceCode/
 │       └── service/
 │           ├── include/          # private headers
 │           └── src/              # manager business + main.cpp
-├── support/                      # primitive codec, clock/identity/auth helpers
-├── tools/                        # real C++ diagnostic/core CLI
+├── support/                      # primitive codec, clock/host identity/native caller-session helpers
+├── tools/                        # real C++ CLI + SLDD daemon/command modules
 └── simulators/                   # ECU fixtures
 ```
 
 Layout theo user: `sourceCode/services/<service>/{interface,service}`; public headers đặt trực tiếp trong interface, private headers trong service/include. ConfigMgr giữ `.hpp`, các diagnostic services dùng `.h`. Include ngắn và namespace không bắt buộc lặp trong directory tree. Build cấp include directories riêng từng target; không export private headers giữa services.
 
 Mỗi business service là một process. Public interface là pure virtual contract; Proxy/Stub và payload codecs có implementation `.cpp` thật. Bảy service hiện hành dùng cùng native binderSocket pattern như ADA, cùng một đường build. `support/` không sở hữu socket, registry, router, dispatch hoặc service lifecycle; không có generic RPC runtime trong `common/`.
+
+[SLDD build/run](tools/sldd/README.md): một daemon link service/sldd modules; business executables không link module debug. [IPC profile hiện hành](../docs/architecture/internal-ipc-profile.md) bỏ HMAC/credential/role gates, giữ native owner-session và business guards.
 
 ## IPC dependency
 

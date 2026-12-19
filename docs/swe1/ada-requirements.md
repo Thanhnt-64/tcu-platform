@@ -1,5 +1,7 @@
 # SWE.1 — ADA software requirements, draft v0.1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
 
 ## Vai trò của tài liệu
@@ -30,7 +32,7 @@ Nguồn được ghi trong [proposal agreements](../proposals/diagnostic/archite
 
 ## Request and result semantic contract
 
-Input gồm request_id, addressing PHYSICAL/FUNCTIONAL, logical target ECU/group và uds_request bytes có SID. Tester không gửi channel/partial network/timer implementation config. Authenticated caller context liên kết channel; không chỉ tin request payload. Result gồm request_id, overall error và responses[] với source_ecu/raw uds_response/validation_error khi áp dụng. Encoding, numeric error codes và requestID scope/reuse chưa chốt ở đây.
+Input gồm request_id, addressing PHYSICAL/FUNCTIONAL, logical target ECU/group và uds_request bytes có SID. Tester không gửi channel/partial network/timer implementation config. Native caller-session liên kết channel; không có authentication hoặc role ACL. Result gồm request_id, overall error và responses[] với source_ecu/raw uds_response/validation_error khi áp dụng. Encoding, numeric error codes và requestID scope/reuse chưa chốt ở đây.
 
 
 <a id="swe-ada-001"></a>
@@ -238,7 +240,7 @@ Requirement còn gate DP là draft intent hợp lệ, chưa phải behavior sẵ
 
 ## Implementation checkpoint — draft IPC 2026-12-16
 
-Theo yêu cầu user, đã có [ADA draft code, trace Markdown và host evidence](../../sourceCode/services/ada/README.md) cho physical CURRENT_TCU22F190 qua RemoteDiag. Profile chỉ phục vụ review increment; không đổi các yêu cầu trên hoặc đóng DP. RemoteDiag chưa trả UDS backend responses nên các nghĩa vụ response validation/pending/timing/PN/session/queue/auth vẫn chưa được kiểm chứng.
+Theo yêu cầu user, đã có [ADA draft code, trace Markdown và host evidence](../../sourceCode/services/ada/README.md) cho physical CURRENT_TCU22F190 qua RemoteDiag. Profile chỉ phục vụ review increment; không đổi các yêu cầu trên hoặc đóng DP. RemoteDiag chưa trả UDS backend responses nên các nghĩa vụ response validation/pending/timing/PN/session/queue vẫn cần đối chiếu current verification; internal auth đã được user loại khỏi scope.
 
 ## Implementation checkpoint — Diagnostic V1 2026-12-18
 

@@ -48,7 +48,7 @@ int main() {
     const std::filesystem::path directory(created);
     {
         DiagnosticState state(directory.string());
-        auto original = state.GetState(Context(), "TEST_ADMIN");
+        auto original = state.GetState(Context());
         assert(original.ready);
         const auto before = Read(directory / "diagnostic.bin");
         ReplaceDtcDatasetRequest update;
@@ -58,27 +58,27 @@ int main() {
         update.dataset.revision = 0;
         update.dataset.dtcs[0].status = 0;
         failSync = 1;
-        assert(state.ReplaceDtcDataset(update, "TEST_ADMIN").error == Error::StorageError);
+        assert(state.ReplaceDtcDataset(update).error == Error::StorageError);
         assert(Read(directory / "diagnostic.bin") == before);
-        assert(state.GetState(Context(), "TEST_ADMIN").fixture_revision == 1);
+        assert(state.GetState(Context()).fixture_revision == 1);
         static_cast<RequestContext&>(update) = Context();
         failSync = 2;
-        auto uncertain = state.ReplaceDtcDataset(update, "TEST_ADMIN");
+        auto uncertain = state.ReplaceDtcDataset(update);
         assert(uncertain.error == Error::OutcomeUncertain && uncertain.fixture_revision == 0);
         assert(Read(directory / "diagnostic.bin") != before);
-        assert(!state.GetState(Context(), "TEST_ADMIN").ready);
+        assert(!state.GetState(Context()).ready);
         ExecutionRequest uds;
         static_cast<RequestContext&>(uds) = Context();
         uds.uds_request = {0x19, 1, 0xff};
-        auto failure = state.Execute(uds, "DIAG_BRIDGE");
+        auto failure = state.Execute(uds);
         assert(failure.error == Error::BackendUnavailable && failure.uds_response.empty());
         ResetFixtureRequest reset;
         static_cast<RequestContext&>(reset) = Context();
         reset.dataset = original.dataset;
         reset.dataset.revision = 0;
         reset.confirm_reinitialize = true;
-        assert(state.ResetFixture(reset, "TEST_ADMIN").error == Error::Ok);
-        assert(state.GetState(Context(), "TEST_ADMIN").ready);
+        assert(state.ResetFixture(reset).error == Error::Ok);
+        assert(state.GetState(Context()).ready);
     }
     std::filesystem::remove_all(directory);
     std::cout << "PASS real pre-rename file sync failure preserves bytes; post-rename directory "

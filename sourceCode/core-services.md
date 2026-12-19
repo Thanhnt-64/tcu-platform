@@ -23,7 +23,7 @@ hold-test
 quit
 ```
 
-Launcher khởi động Driver + ba service + một producer fixture bằng các process riêng. Credential test chỉ được truyền qua môi trường process, không in key/token. Speed ban đầu60km/h, fuel50%; fixture gửi speed10Hz, fuel1Hz, ignitionOFF1Hz sau cạnhON→OFF. `hold-test` tạo/retry/release hold và đo expiry500ms thật. Hold chỉ được cấp trong parking epoch60s; restart demo nếu đã quá cửa sổ này. Ctrl+C/quit dừng và join các process; logs nằm trong ignored `build/core-demo-*`.
+Launcher khởi động Driver + ba service + một producer fixture bằng các process riêng. Không cần credential hoặc role environment; [internal IPC profile](../docs/architecture/internal-ipc-profile.md) giữ session ownership và business guards. Speed ban đầu60km/h, fuel50%; fixture gửi speed10Hz, fuel1Hz, ignitionOFF1Hz sau cạnhON→OFF. `hold-test` tạo/retry/release hold và đo expiry500ms thật. Hold chỉ được cấp trong parking epoch60s; restart demo nếu đã quá cửa sổ này. Ctrl+C/quit dừng và join các process; logs nằm trong ignored `build/core-demo-*`.
 
 Trong status hiện tại, path `0=UNKNOWN, 1=NONE, 2=WIFI, 3=CELLULAR`; authority `0=UNCONFIRMED, 1=CONFIRMED`. `network.simulated=2/3` chỉ là policy effect giả lập, `network.verified=0` và `network.available=0` trong demo. Wi-Fi trở lại cần30s probe ổn định trước khi policy quay về. Giá trị số hợp lệ bằng0 khác UNAVAILABLE.
 
@@ -47,9 +47,9 @@ Unit tests dùng clock điều khiển để kiểm chính xác các ranh giới
 | Connectivity | [IConnectivityMgr.h](services/connectivity/interface/IConnectivityMgr.h), [binding.cpp](services/connectivity/interface/IConnectivityMgr.cpp), [Types](services/connectivity/interface/Types.h) | [ConnectivityMgr](services/connectivity/service/src/ConnectivityMgr.cpp) tách OS worker; [State](services/connectivity/service/src/ConnectivityState.cpp) chọn path/fence/override; [NetworkAdapter](services/connectivity/service/src/NetworkAdapter.cpp) làm netlink/UDP trong namespace cố định |
 | VehicleData | [IVehicleDataMgr.h](services/vehicle-data/interface/IVehicleDataMgr.h), [binding.cpp](services/vehicle-data/interface/IVehicleDataMgr.cpp), [Types](services/vehicle-data/interface/Types.h) | [VehicleDataMgr](services/vehicle-data/service/src/VehicleDataMgr.cpp) đọc Power ngoài lock; [State](services/vehicle-data/service/src/VehicleDataState.cpp) decode CAN/quality/freshness và read-only ignition projection |
 
-Một call mẫu: `core-services-cli` lấy `PowerMgrApi` qua `Binder::getService`, gọi `AcquireHold(request)` trên typed Proxy; concrete codec/auth envelope → native Driver/Stub → `PowerMgr::AcquireHold` → `PowerState::Acquire` dưới state mutex → typed reply về Proxy. Sync RPC chạy trên native workers. InputMgr/Handler/MainLooper chỉ nhận external peer events, không biến response synchronous thành queued request. Vehicle gọi **public Power Proxy**; không include/link Power manager private implementation.
+Một call mẫu: `core-services-cli` lấy `PowerMgrApi` qua `Binder::getService`, gọi `AcquireHold(request)` trên typed Proxy; concrete bounded plain payload codec → native Driver/Stub → `PowerMgr::AcquireHold` → `PowerState::Acquire` dưới state mutex → typed reply về Proxy. Sync RPC chạy trên native workers. InputMgr/Handler/MainLooper chỉ nhận external peer events, không biến response synchronous thành queued request. Vehicle gọi **public Power Proxy**; không include/link Power manager private implementation.
 
-Mỗi service publish thêm privileged fixture API trên cùng endpoint/process và cung cấp reverse typed listener API cho consumers. Observe lấy initialR và đăng ký slot trong cùng lock. Consumer nhậnR rồi Activate; finalR+1 đến sớm vẫn được giữ để gửi.8slots, latest-state coalescing; callback50ms; stream-confidence lease1s, CheckObservation mỗi≤500ms. Gặp lỗi/mất lease phải bỏ current confidence rồi Observe lại. Heartbeat này xác nhận continuity của subscription, không là business apply-confirm.
+Mỗi service publish thêm simulation fixture API trên cùng endpoint/process và cung cấp reverse typed listener API cho consumers. Observe lấy initialR và đăng ký slot trong cùng lock. Consumer nhậnR rồi Activate; finalR+1 đến sớm vẫn được giữ để gửi.8slots, latest-state coalescing; callback50ms; stream-confidence lease1s, CheckObservation mỗi≤500ms. Gặp lỗi/mất lease phải bỏ current confidence rồi Observe lại. Heartbeat này xác nhận continuity của subscription, không là business apply-confirm.
 
 ## Linux route backend thật
 
@@ -71,7 +71,7 @@ Report ở `build/core-services/linux-report.json`; packet metadata chỉ xuất
 
 [SWE.2](../docs/swe2/core-services-architecture.md), [SWE.3](../docs/swe3/core-services-detailed-design.md), [verification/trace](../docs/verification/core-services-verification.md) và [checkpoint](../docs/project/core-services-progress.md) giữ ownership, số liệu và gaps. Diagrams đều là PlantUML source.
 
-- Power chỉ đánh giá advisory idle eligibility, không sleep/shutdown phần cứng. Inputs/gate chỉ privileged fixture; không thêm board-power API vào MCU.
+- Power chỉ đánh giá advisory idle eligibility, không sleep/shutdown phần cứng. Inputs/gate hiện là simulation fixture; không thêm board-power API vào MCU.
 - CAN adapter của Vehicle hiện là IPC fixture có frame/flags/sequence; chưa SocketCAN ingest. Decode speed/fuel là CAN profile gốc; ignition lấy Power với original timestamp/boot/generation. Power mất hoặc cache hết hạn giữ last-known và bỏ current authority, không tự bịa OFF/STALE.
 - Preference dùng fixed WIFI_FIRST profile; `SetPreference` trả DEPENDENCY_UNAVAILABLE cho tới ConfigMgr runtime có owner adoption/persistence. Test override có TTL/CAS/immutable outcome riêng, không thay durable config.
 - Lifecycle gate fixture hỗ trợ RUNNING/STOPPING/UNKNOWN, chưa có lifecycle orchestration/supervisor. Health registration, audit/budget đo CPU/RSS/native Driver bytes, actual network faults/restart/timing và Ubuntu/BBB acceptance tiếp tục được theo dõi trong trace.

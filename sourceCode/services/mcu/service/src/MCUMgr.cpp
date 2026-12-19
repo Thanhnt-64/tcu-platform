@@ -1,6 +1,6 @@
 #include "MCUMgr.h"
 #include "BinaryCodec.h"
-#include "BinderAuth.h"
+#include "CallerContext.h"
 #include "CanTransport.h"
 #include "KernelCanTransport.h"
 #include "Log.h"
@@ -531,7 +531,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         result.activation_committed = true;
         return result;
     }
-    std::shared_ptr<Transfer> Find(const TransferSelector& args, const security::Peer& peer) {
+    std::shared_ptr<Transfer> Find(const TransferSelector& args, const ipccontext::Peer& peer) {
         std::shared_ptr<Transfer> t;
         if (args.transfer_handle) {
             const auto& h = *args.transfer_handle;
@@ -561,18 +561,17 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             Need(*args.network_epoch == net.epoch, 15, "stale network epoch");
     }
     template <class T, class Action>
-    Reply<T>
-    Execute(const McuCall& call, bool capabilities, const std::string& role, Action action) {
+    Reply<T> Execute(const McuCall& call, bool capabilities, Action action) {
         Reply<T> reply;
         reply.rpc_id = call.rpc_id;
         reply.mcu_boot_id = boot;
         try {
             Need(call.api_major == 1, 3, "unsupported API major");
             Identifier(call.rpc_id);
-            const auto peer = security::CurrentCaller();
+            const auto peer = ipccontext::CurrentCaller();
             Need(Identifier(call.caller_instance_id) == peer.instance,
                  2,
-                 "caller instance does not match authenticated channel");
+                 "caller instance does not match native caller session");
             Need(call.call_deadline_mono_ns > MonoNs() + 20 * ms,
                  7,
                  "call deadline has insufficient reply reserve");
@@ -589,13 +588,6 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                 ready = transport && transport->Ready();
             peers[peer.instance] = {peer.endpoint, 0};
             Tick();
-            if (role.empty())
-                Need(peer.role == "NETWORK_MANAGER" || peer.role == "DIAG_BRIDGE" ||
-                         peer.role == "TEST_ADMIN",
-                     2,
-                     "role cannot read capabilities");
-            else
-                Need(peer.role == role, 2, "caller role is not authorized");
             action(reply, lock, peer);
         } catch (const Failure& error) {
             reply.code = error.code;
@@ -608,7 +600,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         return reply;
     }
     Reply<CapabilitiesResult> GetCapabilities(const McuCall& call, const EmptyArgs&) {
-        return Execute<CapabilitiesResult>(call, true, "", [&](auto& reply, auto&, const auto&) {
+        return Execute<CapabilitiesResult>(call, true, [&](auto& reply, auto&, const auto&) {
             CapabilitiesResult r;
             r.profile_id = transportMode == "simcan" ? "SIMCAN-USERSPACE-V1" : "MCU-SIM-1";
             r.ready = ready;
@@ -636,237 +628,227 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         });
     }
     Reply<StatsResult> GetStats(const McuCall& call, const EmptyArgs&) {
-        return Execute<StatsResult>(
-            call, false, "TEST_ADMIN", [&](auto& reply, auto&, const auto&) {
-                reply.result = StatsResult{txMain,
-                                           txMaintenance,
-                                           transport ? transport->TxFrames() : 0,
-                                           transport ? transport->RxFrames() : 0,
-                                           transport ? transport->UnknownFrames() : 0,
-                                           discarded,
-                                           active ? 1ULL : 0ULL,
-                                           LiveLeaseCount(),
-                                           LiveLeaseCount(),
-                                           startAttempts,
-                                           acquisitions.size() + renewals.size(),
-                                           transfers.size()};
-            });
+        return Execute<StatsResult>(call, false, [&](auto& reply, auto&, const auto&) {
+            reply.result = StatsResult{txMain,
+                                       txMaintenance,
+                                       transport ? transport->TxFrames() : 0,
+                                       transport ? transport->RxFrames() : 0,
+                                       transport ? transport->UnknownFrames() : 0,
+                                       discarded,
+                                       active ? 1ULL : 0ULL,
+                                       LiveLeaseCount(),
+                                       LiveLeaseCount(),
+                                       startAttempts,
+                                       acquisitions.size() + renewals.size(),
+                                       transfers.size()};
+        });
     }
     Reply<ConfigureFaultsResult> ConfigureFaults(const McuCall& call, const FaultSettings& args) {
-        return Execute<ConfigureFaultsResult>(
-            call, false, "TEST_ADMIN", [&](auto& reply, auto&, const auto&) {
-                Need(!active && LiveLeaseCount() == 0,
+        return Execute<ConfigureFaultsResult>(call, false, [&](auto& reply, auto&, const auto&) {
+            Need(!active && LiveLeaseCount() == 0,
+                 17,
+                 "fault configuration requires inactive state");
+            for (const auto& n : nets)
+                Need(n.second.pins == 0 && n.second.state != "STARTING",
                      17,
-                     "fault configuration requires inactive state");
-                for (const auto& n : nets)
-                    Need(n.second.pins == 0 && n.second.state != "STARTING",
-                         17,
-                         "fault configuration requires drained channels");
-                Need(
-                    args.network_ready_failures <= 10000 && args.network_ready_delay_ms <= 10000 &&
-                        (!args.read_delay_after_chunks || *args.read_delay_after_chunks <= 10000) &&
-                        args.read_delay_ms <= 10000,
-                    1,
-                    "fault setting out of range");
-                Need(args.corrupt_record.empty() || args.corrupt_record == "boot" ||
-                         args.corrupt_record == "sequence" || args.corrupt_record == "end" ||
-                         args.corrupt_record == "offset",
-                     1,
-                     "invalid corruption fixture");
-                faults = args;
-                reply.result = ConfigureFaultsResult{true};
-            });
+                     "fault configuration requires drained channels");
+            Need(args.network_ready_failures <= 10000 && args.network_ready_delay_ms <= 10000 &&
+                     (!args.read_delay_after_chunks || *args.read_delay_after_chunks <= 10000) &&
+                     args.read_delay_ms <= 10000,
+                 1,
+                 "fault setting out of range");
+            Need(args.corrupt_record.empty() || args.corrupt_record == "boot" ||
+                     args.corrupt_record == "sequence" || args.corrupt_record == "end" ||
+                     args.corrupt_record == "offset",
+                 1,
+                 "invalid corruption fixture");
+            faults = args;
+            reply.result = ConfigureFaultsResult{true};
+        });
     }
     Reply<NetworkStateResult> GetNetworkState(const McuCall& call,
                                               const GetNetworkStateArgs& args) {
-        return Execute<NetworkStateResult>(
-            call, false, "NETWORK_MANAGER", [&](auto& reply, auto&, const auto& peer) {
-                auto name = Identifier(args.network_id);
-                Need(nets.count(name), 8, "unknown network");
-                const auto& net = nets.at(name);
-                NetworkStateResult r;
-                r.network_id = name;
-                r.state = net.state;
-                r.server_generation = boot;
-                r.network_epoch = net.epoch;
-                r.reason = net.guardFault ? "CHANNEL_QUARANTINED" : "";
-                if (args.acquire_id) {
-                    auto found =
-                        acquisitions.find(Key(peer.instance, Identifier(*args.acquire_id)));
-                    if (found != acquisitions.end()) {
-                        const auto& a = *found->second;
-                        AcquisitionState state{
-                            a.state, a.code, a.retryable, a.state == "GRANTED", {}};
-                        if (a.state == "GRANTED" && leases.count(a.token))
-                            state.lease = LeaseView(leases.at(a.token));
-                        r.acquisition = std::move(state);
-                    }
+        return Execute<NetworkStateResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            auto name = Identifier(args.network_id);
+            Need(nets.count(name), 8, "unknown network");
+            const auto& net = nets.at(name);
+            NetworkStateResult r;
+            r.network_id = name;
+            r.state = net.state;
+            r.server_generation = boot;
+            r.network_epoch = net.epoch;
+            r.reason = net.guardFault ? "CHANNEL_QUARANTINED" : "";
+            if (args.acquire_id) {
+                auto found = acquisitions.find(Key(peer.instance, Identifier(*args.acquire_id)));
+                if (found != acquisitions.end()) {
+                    const auto& a = *found->second;
+                    AcquisitionState state{a.state, a.code, a.retryable, a.state == "GRANTED", {}};
+                    if (a.state == "GRANTED" && leases.count(a.token))
+                        state.lease = LeaseView(leases.at(a.token));
+                    r.acquisition = std::move(state);
                 }
-                reply.result = std::move(r);
-            });
+            }
+            reply.result = std::move(r);
+        });
     }
     Reply<LeaseResult> AcquireNetwork(const McuCall& call, const AcquireNetworkArgs& args) {
-        return Execute<LeaseResult>(
-            call, false, "NETWORK_MANAGER", [&](auto& reply, auto& lock, const auto& peer) {
-                Need(ready, 4, "selected CAN transport capability unavailable");
-                auto name = Identifier(args.network_id);
-                Need(nets.count(name), 8, "unknown network");
-                Need(args.expected_profile_revision == 1, 16, "profile revision mismatch");
-                Need(args.requested_lease_ms == 120000, 1, "lease duration must be120000ms");
-                auto acquire = Identifier(args.acquire_id);
-                const auto attempt = args.attempt_no;
-                Need(attempt >= 1 && attempt <= 3, 1, "attempt outside1..3");
-                auto& net = nets.at(name);
-                Need(!net.guardFault, 33, "channel quarantined until restart");
-                const auto key = Key(peer.instance, acquire);
-                const auto fp = Fingerprint(name, 1, 120000);
-                std::shared_ptr<Acquisition> a;
-                auto found = acquisitions.find(key);
-                if (found != acquisitions.end()) {
-                    a = found->second;
-                    Need(a->state != "CANCELLED" && a->state != "RELEASED",
-                         12,
-                         "acquisition cancelled");
-                    Need(a->fingerprint == fp, 11, "acquire ID content conflict");
-                    if (a->state == "GRANTED") {
-                        auto& l = leases.at(a->token);
-                        Need(l.state == "ACTIVE",
-                             l.state == "EXPIRED" ? 13 : 14,
-                             "token is not active");
-                        reply.result = LeaseView(l);
-                        reply.result->replayed = true;
-                    } else if (a->state == "FAILED") {
-                        if (attempt == a->attempt) {
-                            reply.code = a->code;
-                            LeaseResult r;
-                            r.retryable = a->retryable;
-                            reply.result = r;
-                        } else {
-                            Need(a->retryable && attempt == a->attempt + 1,
-                                 1,
-                                 "acquisition retry not permitted");
-                            Need(MonoNs() >= a->lastFailure + (attempt == 2 ? 200 : 400) * ms,
-                                 1,
-                                 "retry backoff not elapsed");
-                            a->attempt = attempt;
-                            a->state = "PENDING";
-                            a->code = 0;
-                            a->retryable = false;
-                        }
-                    } else
-                        Need(attempt == a->attempt, 1, "pending acquisition attempt mismatch");
-                } else {
-                    Need(attempt == 1, 1, "first acquisition attempt must be1");
-                    Need(acquisitions.size() + renewals.size() < 1024,
-                         6,
-                         "network idempotency capacity exhausted");
-                    std::size_t pending = 0;
-                    for (const auto& item : acquisitions)
-                        if (item.second->state == "PENDING")
-                            ++pending;
-                    Need(LiveLeaseCount() + pending < 64, 6, "lease capacity exhausted");
-                    a = std::make_shared<Acquisition>();
-                    a->owner = peer.instance;
-                    a->id = acquire;
-                    a->network = name;
-                    a->fingerprint = fp;
-                    acquisitions.emplace(key, a);
-                }
-                if (!reply.result && !reply.code) {
-                    if (net.state == "OFF" || net.state == "FAULT") {
-                        net.state = "STARTING";
-                        net.readyAt = MonoNs() + faults.network_ready_delay_ms * ms;
-                        net.startEnd = MonoNs() + 1500 * ms;
-                        net.fail = faults.network_ready_failures > 0;
-                        if (net.fail)
-                            --faults.network_ready_failures;
-                        ++startAttempts;
-                    } else if (net.state == "STOPPING")
-                        net.state = "READY";
-                    const auto until =
-                        std::min(call.call_deadline_mono_ns - 20 * ms, MonoNs() + 1980 * ms);
-                    while (a->state == "PENDING") {
-                        Tick();
-                        if (MonoNs() >= until || stopping) {
-                            a->state = "FAILED";
-                            a->code = 7;
-                            a->retryable = false;
-                            a->terminalAt = a->lastFailure = MonoNs();
-                            reply.code = 7;
-                            reply.result = LeaseResult{};
-                            break;
-                        }
-                        if (net.state == "READY") {
-                            auto token = support::Uuid();
-                            Lease l{peer.instance,
-                                    name,
-                                    acquire,
-                                    token,
-                                    "ACTIVE",
-                                    net.epoch,
-                                    MonoNs() + leaseTime};
-                            leases.emplace(token, l);
-                            a->token = token;
-                            a->state = "GRANTED";
-                            a->terminalAt = MonoNs();
-                            reply.result = LeaseView(l);
-                            break;
-                        }
-                        if (net.state == "FAULT" || MonoNs() >= until || stopping) {
-                            a->state = "FAILED";
-                            a->code = net.state == "FAULT" ? 9 : 7;
-                            a->retryable = a->code == 9;
-                            a->terminalAt = a->lastFailure = MonoNs();
-                            reply.code = a->code;
-                            reply.result = LeaseResult{};
-                            reply.result->retryable = a->retryable;
-                            break;
-                        }
-                        changed.wait_for(lock, std::chrono::milliseconds(2));
+        return Execute<LeaseResult>(call, false, [&](auto& reply, auto& lock, const auto& peer) {
+            Need(ready, 4, "selected CAN transport capability unavailable");
+            auto name = Identifier(args.network_id);
+            Need(nets.count(name), 8, "unknown network");
+            Need(args.expected_profile_revision == 1, 16, "profile revision mismatch");
+            Need(args.requested_lease_ms == 120000, 1, "lease duration must be120000ms");
+            auto acquire = Identifier(args.acquire_id);
+            const auto attempt = args.attempt_no;
+            Need(attempt >= 1 && attempt <= 3, 1, "attempt outside1..3");
+            auto& net = nets.at(name);
+            Need(!net.guardFault, 33, "channel quarantined until restart");
+            const auto key = Key(peer.instance, acquire);
+            const auto fp = Fingerprint(name, 1, 120000);
+            std::shared_ptr<Acquisition> a;
+            auto found = acquisitions.find(key);
+            if (found != acquisitions.end()) {
+                a = found->second;
+                Need(
+                    a->state != "CANCELLED" && a->state != "RELEASED", 12, "acquisition cancelled");
+                Need(a->fingerprint == fp, 11, "acquire ID content conflict");
+                if (a->state == "GRANTED") {
+                    auto& l = leases.at(a->token);
+                    Need(
+                        l.state == "ACTIVE", l.state == "EXPIRED" ? 13 : 14, "token is not active");
+                    reply.result = LeaseView(l);
+                    reply.result->replayed = true;
+                } else if (a->state == "FAILED") {
+                    if (attempt == a->attempt) {
+                        reply.code = a->code;
+                        LeaseResult r;
+                        r.retryable = a->retryable;
+                        reply.result = r;
+                    } else {
+                        Need(a->retryable && attempt == a->attempt + 1,
+                             1,
+                             "acquisition retry not permitted");
+                        Need(MonoNs() >= a->lastFailure + (attempt == 2 ? 200 : 400) * ms,
+                             1,
+                             "retry backoff not elapsed");
+                        a->attempt = attempt;
+                        a->state = "PENDING";
+                        a->code = 0;
+                        a->retryable = false;
                     }
-                    if (a->state == "CANCELLED" || a->state == "RELEASED")
-                        throw Failure{12, "acquisition cancelled"};
-                    if (a->state == "GRANTED" && !reply.result)
-                        reply.result = LeaseView(leases.at(a->token));
+                } else
+                    Need(attempt == a->attempt, 1, "pending acquisition attempt mismatch");
+            } else {
+                Need(attempt == 1, 1, "first acquisition attempt must be1");
+                Need(acquisitions.size() + renewals.size() < 1024,
+                     6,
+                     "network idempotency capacity exhausted");
+                std::size_t pending = 0;
+                for (const auto& item : acquisitions)
+                    if (item.second->state == "PENDING")
+                        ++pending;
+                Need(LiveLeaseCount() + pending < 64, 6, "lease capacity exhausted");
+                a = std::make_shared<Acquisition>();
+                a->owner = peer.instance;
+                a->id = acquire;
+                a->network = name;
+                a->fingerprint = fp;
+                acquisitions.emplace(key, a);
+            }
+            if (!reply.result && !reply.code) {
+                if (net.state == "OFF" || net.state == "FAULT") {
+                    net.state = "STARTING";
+                    net.readyAt = MonoNs() + faults.network_ready_delay_ms * ms;
+                    net.startEnd = MonoNs() + 1500 * ms;
+                    net.fail = faults.network_ready_failures > 0;
+                    if (net.fail)
+                        --faults.network_ready_failures;
+                    ++startAttempts;
+                } else if (net.state == "STOPPING")
+                    net.state = "READY";
+                const auto until =
+                    std::min(call.call_deadline_mono_ns - 20 * ms, MonoNs() + 1980 * ms);
+                while (a->state == "PENDING") {
+                    Tick();
+                    if (MonoNs() >= until || stopping) {
+                        a->state = "FAILED";
+                        a->code = 7;
+                        a->retryable = false;
+                        a->terminalAt = a->lastFailure = MonoNs();
+                        reply.code = 7;
+                        reply.result = LeaseResult{};
+                        break;
+                    }
+                    if (net.state == "READY") {
+                        auto token = support::Uuid();
+                        Lease l{peer.instance,
+                                name,
+                                acquire,
+                                token,
+                                "ACTIVE",
+                                net.epoch,
+                                MonoNs() + leaseTime};
+                        leases.emplace(token, l);
+                        a->token = token;
+                        a->state = "GRANTED";
+                        a->terminalAt = MonoNs();
+                        reply.result = LeaseView(l);
+                        break;
+                    }
+                    if (net.state == "FAULT" || MonoNs() >= until || stopping) {
+                        a->state = "FAILED";
+                        a->code = net.state == "FAULT" ? 9 : 7;
+                        a->retryable = a->code == 9;
+                        a->terminalAt = a->lastFailure = MonoNs();
+                        reply.code = a->code;
+                        reply.result = LeaseResult{};
+                        reply.result->retryable = a->retryable;
+                        break;
+                    }
+                    changed.wait_for(lock, std::chrono::milliseconds(2));
                 }
-            });
+                if (a->state == "CANCELLED" || a->state == "RELEASED")
+                    throw Failure{12, "acquisition cancelled"};
+                if (a->state == "GRANTED" && !reply.result)
+                    reply.result = LeaseView(leases.at(a->token));
+            }
+        });
     }
     Reply<LeaseResult> RenewNetwork(const McuCall& call, const RenewNetworkArgs& args) {
-        return Execute<LeaseResult>(
-            call, false, "NETWORK_MANAGER", [&](auto& reply, auto&, const auto& peer) {
-                auto token = Identifier(args.lease_token, 128);
-                auto found = leases.find(token);
-                Need(found != leases.end(), 14, "unknown or revoked token");
-                auto& l = found->second;
-                Need(l.owner == peer.instance, 2, "token belongs to another owner");
-                CheckGenerations(args.generation, nets.at(l.network));
-                Need(l.state == "ACTIVE", l.state == "EXPIRED" ? 13 : 14, "token not active");
-                auto renew = Identifier(args.renew_id);
-                support::Writer fingerprint;
-                fingerprint.Text(token, 128);
-                const auto key = Key(peer.instance, renew), fp = support::Digest(fingerprint.bytes);
-                auto existing = renewals.find(key);
-                if (existing != renewals.end()) {
-                    Need(existing->second.fingerprint == fp, 11, "renew ID content conflict");
-                    reply.result = LeaseView(l);
-                    const auto now = MonoNs();
-                    reply.result->remaining_lease_ms =
-                        now < existing->second.expires ? (existing->second.expires - now) / ms : 0;
-                    reply.result->replayed = true;
-                } else {
-                    Need(acquisitions.size() + renewals.size() < 1024,
-                         6,
-                         "network idempotency capacity exhausted");
-                    l.expires = MonoNs() + leaseTime;
-                    renewals.emplace(key, Renewal{fp, l.expires, MonoNs() + tombstone});
-                    reply.result = LeaseView(l);
-                }
-            });
+        return Execute<LeaseResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            auto token = Identifier(args.lease_token, 128);
+            auto found = leases.find(token);
+            Need(found != leases.end(), 14, "unknown or revoked token");
+            auto& l = found->second;
+            Need(l.owner == peer.instance, 2, "token belongs to another owner");
+            CheckGenerations(args.generation, nets.at(l.network));
+            Need(l.state == "ACTIVE", l.state == "EXPIRED" ? 13 : 14, "token not active");
+            auto renew = Identifier(args.renew_id);
+            support::Writer fingerprint;
+            fingerprint.Text(token, 128);
+            const auto key = Key(peer.instance, renew), fp = support::Digest(fingerprint.bytes);
+            auto existing = renewals.find(key);
+            if (existing != renewals.end()) {
+                Need(existing->second.fingerprint == fp, 11, "renew ID content conflict");
+                reply.result = LeaseView(l);
+                const auto now = MonoNs();
+                reply.result->remaining_lease_ms =
+                    now < existing->second.expires ? (existing->second.expires - now) / ms : 0;
+                reply.result->replayed = true;
+            } else {
+                Need(acquisitions.size() + renewals.size() < 1024,
+                     6,
+                     "network idempotency capacity exhausted");
+                l.expires = MonoNs() + leaseTime;
+                renewals.emplace(key, Renewal{fp, l.expires, MonoNs() + tombstone});
+                reply.result = LeaseView(l);
+            }
+        });
     }
     Reply<ReleaseNetworkResult> ReleaseNetwork(const McuCall& call,
                                                const ReleaseNetworkArgs& args) {
         return Execute<ReleaseNetworkResult>(
-            call, false, "NETWORK_MANAGER", [&](auto& reply, auto&, const auto& peer) {
+            call, false, [&](auto& reply, auto&, const auto& peer) {
                 std::shared_ptr<Acquisition> a;
                 Lease* l = nullptr;
                 if (args.lease_token) {
@@ -912,166 +894,162 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             });
     }
     Reply<TransferResult> BeginTransfer(const McuCall& call, const BeginTransferArgs& supplied) {
-        return Execute<TransferResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto& lock, const auto& peer) {
-                auto args = supplied;
-                Need(ready && transport, 4, "CAN transport not ready");
-                Need(call.call_deadline_mono_ns <= MonoNs() + 5000 * ms,
-                     1,
-                     "Begin call deadline exceeds5s");
-                const auto operation = Identifier(args.operation_id);
-                Need(args.expected_profile_revision == 1, 16, "profile revision mismatch");
-                const auto addressing = Identifier(args.addressing);
-                Need(addressing == "PHYSICAL" || addressing == "FUNCTIONAL",
-                     1,
-                     "unsupported addressing");
-                const auto& uds = args.uds;
-                Need(!uds.empty() && uds.size() <= 4095, 1, "invalid UDS PDU length");
-                Need(addressing != "FUNCTIONAL" || uds.size() <= 7,
-                     1,
-                     "functional PDU exceeds selected single-frame profile");
-                const auto txBudget = args.tx_budget_ms, lifetime = args.lifetime_ms;
-                Need(txBudget >= 1 && txBudget <= 5000 && lifetime >= 1 && lifetime <= 30000,
-                     1,
-                     "invalid transfer budget");
-                auto& branches = args.branches;
-                Need(!branches.empty() && branches.size() <= 2 &&
-                         (addressing != "PHYSICAL" || branches.size() == 1),
-                     1,
-                     "invalid branches");
-                std::sort(branches.begin(),
-                          branches.end(),
-                          [](const TransferBranch& a, const TransferBranch& b) {
-                              return a.bus_id < b.bus_id;
-                          });
-                const auto fp = Fingerprint(args), key = Key(peer.instance, operation);
-                if (transfers.count(key)) {
-                    auto t = transfers.at(key);
-                    Need(t->fingerprint == fp, 18, "operation ID content conflict");
-                    reply.result = TransferView(t);
-                    reply.result->replayed = true;
-                } else {
-                    Need(transfers.size() < 1024, 6, "Begin idempotency capacity exhausted");
-                    Need(!active, 5, "main transfer slot busy");
-                    auto t = std::make_shared<Transfer>();
-                    t->owner = peer.instance;
-                    t->operation = operation;
-                    t->fingerprint = fp;
-                    t->id = nextTransfer++;
-                    t->expiry = MonoNs() + lifetime * ms;
-                    struct Send {
-                        unsigned bus, tx, rx;
-                    };
-                    std::vector<Send> sends;
-                    unsigned previousBus = 0;
-                    for (const auto& branch : branches) {
-                        auto bus = branch.bus_id;
-                        Need(bus == 1 || bus == 2, 1, "unknown bus");
-                        Need(bus != previousBus, 1, "duplicate bus branch");
-                        previousBus = bus;
-                        auto name = Identifier(branch.network_id);
-                        Need(name == Network(bus), 1, "bus/network mismatch");
-                        auto& net = nets.at(name);
-                        Need(!net.guardFault, 33, "channel quarantined until restart");
-                        Need(net.pins == 0, 33, "channel quiet guard active");
-                        Need(net.state == "READY", 10, "network not ready");
-                        auto token = Identifier(branch.lease_token, 128);
-                        auto lease = leases.find(token);
-                        Need(lease != leases.end(), 14, "unknown token");
-                        Need(lease->second.network == name && lease->second.epoch == net.epoch,
-                             15,
-                             "token network generation mismatch");
-                        Need(lease->second.state == "ACTIVE",
-                             lease->second.state == "EXPIRED" ? 13 : 14,
-                             "token not active");
-                        CheckGenerations(branch.generation, net);
-                        if (addressing == "PHYSICAL") {
-                            Need(branch.target_id.has_value(), 1, "physical target required");
-                            const auto target = *branch.target_id;
-                            auto source = std::find_if(
-                                configured.begin(), configured.end(), [&](CanSource s) {
-                                    return s.bus == bus && s.responder == target;
-                                });
-                            Need(source != configured.end(),
-                                 1,
-                                 "unknown configured physical target");
-                            t->sources.push_back(*source);
-                            sends.push_back({bus, source->tx, source->rx});
-                        } else {
-                            Need(branch.group_id && *branch.group_id == 1,
-                                 1,
-                                 "unknown functional group");
-                            for (auto source : configured)
-                                if (source.bus == bus)
-                                    t->sources.push_back(source);
-                            sends.push_back({bus, 0x7df, 0});
-                        }
-                        t->networks.insert(name);
-                        t->leaseTokens.insert(token);
+        return Execute<TransferResult>(call, false, [&](auto& reply, auto& lock, const auto& peer) {
+            auto args = supplied;
+            Need(ready && transport, 4, "CAN transport not ready");
+            Need(call.call_deadline_mono_ns <= MonoNs() + 5000 * ms,
+                 1,
+                 "Begin call deadline exceeds5s");
+            const auto operation = Identifier(args.operation_id);
+            Need(args.expected_profile_revision == 1, 16, "profile revision mismatch");
+            const auto addressing = Identifier(args.addressing);
+            Need(addressing == "PHYSICAL" || addressing == "FUNCTIONAL",
+                 1,
+                 "unsupported addressing");
+            const auto& uds = args.uds;
+            Need(!uds.empty() && uds.size() <= 4095, 1, "invalid UDS PDU length");
+            Need(addressing != "FUNCTIONAL" || uds.size() <= 7,
+                 1,
+                 "functional PDU exceeds selected single-frame profile");
+            const auto txBudget = args.tx_budget_ms, lifetime = args.lifetime_ms;
+            Need(txBudget >= 1 && txBudget <= 5000 && lifetime >= 1 && lifetime <= 30000,
+                 1,
+                 "invalid transfer budget");
+            auto& branches = args.branches;
+            Need(!branches.empty() && branches.size() <= 2 &&
+                     (addressing != "PHYSICAL" || branches.size() == 1),
+                 1,
+                 "invalid branches");
+            std::sort(branches.begin(),
+                      branches.end(),
+                      [](const TransferBranch& a, const TransferBranch& b) {
+                          return a.bus_id < b.bus_id;
+                      });
+            const auto fp = Fingerprint(args), key = Key(peer.instance, operation);
+            if (transfers.count(key)) {
+                auto t = transfers.at(key);
+                Need(t->fingerprint == fp, 18, "operation ID content conflict");
+                reply.result = TransferView(t);
+                reply.result->replayed = true;
+            } else {
+                Need(transfers.size() < 1024, 6, "Begin idempotency capacity exhausted");
+                Need(!active, 5, "main transfer slot busy");
+                auto t = std::make_shared<Transfer>();
+                t->owner = peer.instance;
+                t->operation = operation;
+                t->fingerprint = fp;
+                t->id = nextTransfer++;
+                t->expiry = MonoNs() + lifetime * ms;
+                struct Send {
+                    unsigned bus, tx, rx;
+                };
+                std::vector<Send> sends;
+                unsigned previousBus = 0;
+                for (const auto& branch : branches) {
+                    auto bus = branch.bus_id;
+                    Need(bus == 1 || bus == 2, 1, "unknown bus");
+                    Need(bus != previousBus, 1, "duplicate bus branch");
+                    previousBus = bus;
+                    auto name = Identifier(branch.network_id);
+                    Need(name == Network(bus), 1, "bus/network mismatch");
+                    auto& net = nets.at(name);
+                    Need(!net.guardFault, 33, "channel quarantined until restart");
+                    Need(net.pins == 0, 33, "channel quiet guard active");
+                    Need(net.state == "READY", 10, "network not ready");
+                    auto token = Identifier(branch.lease_token, 128);
+                    auto lease = leases.find(token);
+                    Need(lease != leases.end(), 14, "unknown token");
+                    Need(lease->second.network == name && lease->second.epoch == net.epoch,
+                         15,
+                         "token network generation mismatch");
+                    Need(lease->second.state == "ACTIVE",
+                         lease->second.state == "EXPIRED" ? 13 : 14,
+                         "token not active");
+                    CheckGenerations(branch.generation, net);
+                    if (addressing == "PHYSICAL") {
+                        Need(branch.target_id.has_value(), 1, "physical target required");
+                        const auto target = *branch.target_id;
+                        auto source =
+                            std::find_if(configured.begin(), configured.end(), [&](CanSource s) {
+                                return s.bus == bus && s.responder == target;
+                            });
+                        Need(source != configured.end(), 1, "unknown configured physical target");
+                        t->sources.push_back(*source);
+                        sends.push_back({bus, source->tx, source->rx});
+                    } else {
+                        Need(branch.group_id && *branch.group_id == 1,
+                             1,
+                             "unknown functional group");
+                        for (auto source : configured)
+                            if (source.bus == bus)
+                                t->sources.push_back(source);
+                        sends.push_back({bus, 0x7df, 0});
                     }
-                    Need(t->sources.size() <= 8, 6, "responder capacity exceeded");
-                    for (auto& source : t->sources)
-                        source.generation = t->id;
-                    Need(call.call_deadline_mono_ns > MonoNs() + 20 * ms,
-                         7,
-                         "Begin deadline elapsed before receiver admission");
-                    const auto armed = transport->Arm(t->sources);
-                    Need(armed.code == 0, armed.code, "receiver arm failed before wire dispatch");
-                    struct ArmRollback {
-                        ICanTransport* value;
-                        bool committed = false;
-                        ~ArmRollback() {
-                            if (!committed)
-                                value->Disarm();
-                        }
-                    } rollback{transport.get()};
-                    transfers.emplace(key, t);
-                    active = t;
-                    for (const auto& name : t->networks)
-                        ++nets.at(name).pins;
-                    for (const auto& token : t->leaseTokens)
-                        ++leases.at(token).pins;
-                    rollback.committed = true;
-                    t->state = "TRANSMITTING";
-                    const auto txDeadline = std::min({call.call_deadline_mono_ns - 20 * ms,
-                                                      t->expiry,
-                                                      MonoNs() + txBudget * ms});
-                    ++txMain;
-                    lock.unlock();
-                    unsigned failure = 0;
-                    for (const auto& send : sends) {
-                        if (failure) {
-                            std::lock_guard<std::mutex> state(mutex);
-                            t->tx.push_back({send.bus, failure, Name(failure), "", "NOT_SENT", 0});
-                            continue;
-                        }
-                        auto sent = transport->Transmit(
-                            send.bus, send.tx, send.rx, uds, txDeadline, t->cancel);
-                        std::lock_guard<std::mutex> state(mutex);
-                        t->tx.push_back({send.bus,
-                                         sent.code,
-                                         Name(sent.code),
-                                         sent.detail.substr(0, 256),
-                                         sent.code ? "FAILED" : "CONFIRMED",
-                                         sent.completed_ns});
-                        if (sent.code)
-                            failure = sent.code;
-                    }
-                    lock.lock();
-                    if (failure) {
-                        Terminal(t, failure);
-                        reply.code = failure;
-                    } else if (t->state == "TRANSMITTING")
-                        t->state = "RECEIVING";
-                    reply.result = TransferView(t);
-                    reply.result->partial_dispatch = failure && sends.size() > 1;
-                    changed.notify_all();
+                    t->networks.insert(name);
+                    t->leaseTokens.insert(token);
                 }
-            });
+                Need(t->sources.size() <= 8, 6, "responder capacity exceeded");
+                for (auto& source : t->sources)
+                    source.generation = t->id;
+                Need(call.call_deadline_mono_ns > MonoNs() + 20 * ms,
+                     7,
+                     "Begin deadline elapsed before receiver admission");
+                const auto armed = transport->Arm(t->sources);
+                Need(armed.code == 0, armed.code, "receiver arm failed before wire dispatch");
+                struct ArmRollback {
+                    ICanTransport* value;
+                    bool committed = false;
+                    ~ArmRollback() {
+                        if (!committed)
+                            value->Disarm();
+                    }
+                } rollback{transport.get()};
+                transfers.emplace(key, t);
+                active = t;
+                for (const auto& name : t->networks)
+                    ++nets.at(name).pins;
+                for (const auto& token : t->leaseTokens)
+                    ++leases.at(token).pins;
+                rollback.committed = true;
+                t->state = "TRANSMITTING";
+                const auto txDeadline = std::min(
+                    {call.call_deadline_mono_ns - 20 * ms, t->expiry, MonoNs() + txBudget * ms});
+                ++txMain;
+                lock.unlock();
+                unsigned failure = 0;
+                for (const auto& send : sends) {
+                    if (failure) {
+                        std::lock_guard<std::mutex> state(mutex);
+                        t->tx.push_back({send.bus, failure, Name(failure), "", "NOT_SENT", 0});
+                        continue;
+                    }
+                    auto sent =
+                        transport->Transmit(send.bus, send.tx, send.rx, uds, txDeadline, t->cancel);
+                    std::lock_guard<std::mutex> state(mutex);
+                    t->tx.push_back({send.bus,
+                                     sent.code,
+                                     Name(sent.code),
+                                     sent.detail.substr(0, 256),
+                                     sent.code ? "FAILED" : "CONFIRMED",
+                                     sent.completed_ns});
+                    if (sent.code)
+                        failure = sent.code;
+                }
+                lock.lock();
+                if (failure) {
+                    Terminal(t, failure);
+                    reply.code = failure;
+                } else if (t->state == "TRANSMITTING")
+                    t->state = "RECEIVING";
+                reply.result = TransferView(t);
+                reply.result->partial_dispatch = failure && sends.size() > 1;
+                changed.notify_all();
+            }
+        });
     }
     Reply<ReadChunkResult> ReadChunk(const McuCall& call, const ReadChunkArgs& args) {
         return Execute<ReadChunkResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto& lock, const auto& peer) {
+            call, false, [&](auto& reply, auto& lock, const auto& peer) {
                 auto t = Find(args.transfer, peer);
                 const auto cursor = args.cursor;
                 const auto wait = args.max_wait_ms;
@@ -1117,66 +1095,62 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             });
     }
     Reply<AckRecordsResult> AckRecords(const McuCall& call, const AckRecordsArgs& args) {
-        return Execute<AckRecordsResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto&, const auto& peer) {
-                auto t = Find(args.transfer, peer);
-                Need(t->state != "CLOSED", 32, "transfer data handle closed");
-                const auto sequence = args.through_sequence;
-                Need(sequence < t->nextUnread, 29, "cannot ACK unread record");
-                if (!t->acked || sequence > *t->acked)
-                    t->acked = sequence;
-                for (auto it = t->credits.begin(); it != t->credits.end();) {
-                    if (it->second.end <= *t->acked) {
-                        t->dataBytes -= it->second.bytes;
-                        for (auto record = t->records.begin(); record != t->records.end();) {
-                            unsigned response = 0;
-                            for (unsigned i = 36; i < 40; ++i)
-                                response = (response << 8) | record->second[i];
-                            if (record->second[2] == 1 && response == it->first) {
-                                --t->dataRecords;
-                                record = t->records.erase(record);
-                            } else
-                                ++record;
-                        }
-                        it = t->credits.erase(it);
-                    } else
-                        ++it;
-                }
-                for (auto it = t->records.begin(); it != t->records.end();)
-                    if (it->first <= *t->acked && it->second[2] != 1)
-                        it = t->records.erase(it);
-                    else
-                        ++it;
-                reply.result = AckRecordsResult{*t->acked, t->dataBytes, t->credits.size()};
-            });
+        return Execute<AckRecordsResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            auto t = Find(args.transfer, peer);
+            Need(t->state != "CLOSED", 32, "transfer data handle closed");
+            const auto sequence = args.through_sequence;
+            Need(sequence < t->nextUnread, 29, "cannot ACK unread record");
+            if (!t->acked || sequence > *t->acked)
+                t->acked = sequence;
+            for (auto it = t->credits.begin(); it != t->credits.end();) {
+                if (it->second.end <= *t->acked) {
+                    t->dataBytes -= it->second.bytes;
+                    for (auto record = t->records.begin(); record != t->records.end();) {
+                        unsigned response = 0;
+                        for (unsigned i = 36; i < 40; ++i)
+                            response = (response << 8) | record->second[i];
+                        if (record->second[2] == 1 && response == it->first) {
+                            --t->dataRecords;
+                            record = t->records.erase(record);
+                        } else
+                            ++record;
+                    }
+                    it = t->credits.erase(it);
+                } else
+                    ++it;
+            }
+            for (auto it = t->records.begin(); it != t->records.end();)
+                if (it->first <= *t->acked && it->second[2] != 1)
+                    it = t->records.erase(it);
+                else
+                    ++it;
+            reply.result = AckRecordsResult{*t->acked, t->dataBytes, t->credits.size()};
+        });
     }
     Reply<TransferResult> GetTransfer(const McuCall& call, const TransferSelector& args) {
-        return Execute<TransferResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto&, const auto& peer) {
-                reply.result = TransferView(Find(args, peer));
-            });
+        return Execute<TransferResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            reply.result = TransferView(Find(args, peer));
+        });
     }
     Reply<TransferResult> CloseTransfer(const McuCall& call, const TransferSelector& args) {
-        return Execute<TransferResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto&, const auto& peer) {
-                auto t = Find(args, peer);
-                Close(t);
-                reply.result = TransferView(t);
-                reply.result->control_accepted = true;
-            });
+        return Execute<TransferResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            auto t = Find(args, peer);
+            Close(t);
+            reply.result = TransferView(t);
+            reply.result->control_accepted = true;
+        });
     }
     Reply<TransferResult> CancelTransfer(const McuCall& call, const TransferSelector& args) {
-        return Execute<TransferResult>(
-            call, false, "DIAG_BRIDGE", [&](auto& reply, auto&, const auto& peer) {
-                auto t = Find(args, peer);
-                Terminal(t, 31);
-                reply.result = TransferView(t);
-                reply.result->control_accepted = true;
-            });
+        return Execute<TransferResult>(call, false, [&](auto& reply, auto&, const auto& peer) {
+            auto t = Find(args, peer);
+            Terminal(t, 31);
+            reply.result = TransferView(t);
+            reply.result->control_accepted = true;
+        });
     }
     Reply<MaintenanceResult> SendMaintenance(const McuCall& call, const SendMaintenanceArgs& args) {
         return Execute<MaintenanceResult>(
-            call, false, "NETWORK_MANAGER", [&](auto& reply, auto& lock, const auto& peer) {
+            call, false, [&](auto& reply, auto& lock, const auto& peer) {
                 Need(ready && transport, 4, "transport unavailable");
                 Need(call.call_deadline_mono_ns <= MonoNs() + 100 * ms,
                      1,
@@ -1217,7 +1191,6 @@ MCUMgr::MCUMgr(ipc::rpc::Binder binder) : impl_(std::make_shared<Impl>(binder)) 
     });
 }
 std::shared_ptr<MCUMgr> MCUMgr::create(ipc::rpc::Binder binder) {
-    (void)security::InstanceId(); // Validate trusted configuration before publication.
 
     return std::make_shared<MCUMgr>(binder);
 }

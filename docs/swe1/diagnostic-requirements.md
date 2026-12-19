@@ -1,12 +1,14 @@
 # SWE.1 — Local Diagnostic server v0.1
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
 
 ## Vai trò của tài liệu
 
 Diagnostic là UDS server cho chính TCU giả lập. Nó đọc dữ liệu DID, quản lý định nghĩa dynamic DID và cung cấp các truy vấn DTC trong profile đã chọn.
 
-RemoteDiag chuyển local request; Diagnostic tự kiểm tra request và tạo UDS response. Test-admin có đường riêng để cấp dữ liệu lỗi giả lập.
+RemoteDiag chuyển local request; Diagnostic tự kiểm tra request và tạo UDS response. Fixture API có đường riêng để cấp dữ liệu lỗi giả lập.
 
 **Thuật ngữ cần biết.**
 
@@ -33,7 +35,7 @@ Nguồn: A-LOCAL/A-IN/A-RESULT trong [ADA spec](ada-requirements.md), quyết đ
 - Chỉ default session; chưa có extended-session switch/security unlock. DIDs/DTC/2C đã chọn không đòi prerequisite session/security chưa hỗ trợ. Không cần S3/TesterPresent engine để duy trì default session.
 - Bốn static DIDs F190/F189/0100/0101 và bốn dynamic slots F300..F303. Fixture phải theo catalog values và exact encoding đã định nghĩa.
 - Request PDU ≤64 bytes, positive response PDU ≤128 bytes theo local buffer. Service22 tối đa 4 DID occurrences, tính cả duplicate. Mỗi dynamic DID ≤32 bytes và8 source ranges, chỉ static sources. Không pagination hoặc positive response bị cắt.
-- HandleRequest nhận authenticated caller/context, target CURRENT_TCU, original addressing PHYSICAL/FUNCTIONAL và raw PDU. Trả original context/source với complete response PDU hoặc response-suppressed disposition rõ. Suppression là routing outcome nội bộ; không phải public lifecycle/progress hoặc ECU response giả. Chưa chọn transport binding/IDL.
+- HandleRequest nhận native caller-session/request context, target CURRENT_TCU, original addressing PHYSICAL/FUNCTIONAL và raw PDU. Trả original context/source với complete response PDU hoặc response-suppressed disposition rõ. Suppression là routing outcome nội bộ; không phải public lifecycle/progress hoặc ECU response giả. Chưa chọn transport binding/IDL.
 - Handler đồng bộ trả complete local result trong local-call deadline đã cấu hình. Processing target đề xuất ≤100 ms sau valid admission với healthy initialized store và một active handler. Underlying call failure trả typed platform/backend error, không NRC giả hoặc empty-success. Platform map qua error contract hiện có, không tự replay.
 
 ## 3. Requirements and verification
@@ -42,13 +44,13 @@ Mỗi mục có ID dưới đây là một software requirement của profile đ
 
 
 <a id="swe-diag-001"></a>
-### SWE-DIAG-001 — Chỉ nhận diagnostic nội bộ có quyền
+### SWE-DIAG-001 — Nhận diagnostic nội bộ đúng đích
 
-**Mục đích nghiệp vụ.** Ngăn caller sai đích hoặc không được phép tác động Diagnostic.
+**Mục đích nghiệp vụ.** Ngăn request sai đích tác động Diagnostic.
 
 **Yêu cầu chính xác.**
 
-- Chỉ nhận local request qua RemoteDiag có quyền hoặc internal test channel.
+- Nhận local request qua typed internal API, thường do RemoteDiag chuyển tiếp; không credential hoặc role gate.
 - Phải giữ caller/request/source context và từ chối sai local target tại API boundary trước UDS action.
 
 
@@ -331,13 +333,13 @@ Mỗi mục có ID dưới đây là một software requirement của profile đ
 
 
 <a id="swe-diag-023"></a>
-### SWE-DIAG-023 — Cấp quyền riêng cho fixture thay đổi DTC
+### SWE-DIAG-023 — Tách fixture thay đổi DTC khỏi UDS
 
 **Mục đích nghiệp vụ.** Cho phép mô phỏng lỗi mà vẫn giữ kết quả lưu nhất quán.
 
 **Yêu cầu chính xác.**
 
-- Authorized test injection được đổi nguyên tử registered DTC status, chỉ supported09 bits, và snapshot records.
+- Internal fixture injection được đổi nguyên tử registered DTC status, chỉ supported09 bits, và snapshot records.
 - memory view đổi sau successful commit.
 
 **Giới hạn và xử lý lỗi.**
@@ -386,7 +388,7 @@ Mỗi mục có ID dưới đây là một software requirement của profile đ
 
 | Mã yêu cầu | Source | Verification |
 |---|---|---|
-| [SWE-DIAG-001](#swe-diag-001) | A-LOCAL; profile | Unauthorized caller/wrong target sends no mutation |
+| [SWE-DIAG-001](#swe-diag-001) | A-LOCAL; profile | Credential-free caller accepted; wrong target sends no mutation |
 | [SWE-DIAG-002](#swe-diag-002) | ISO7.5, profile | Unsupported10 returns service-not-supported under physical addressing; supported19 wrong length vs unsupported subfunction distinguished |
 | [SWE-DIAG-003](#swe-diag-003) | User scope | 22/19/2C succeed from startup without setup;10/27 unsupported |
 | [SWE-DIAG-004](#swe-diag-004) | ISO10.2/10.6/11.3 | Golden vectors and buffer-size boundaries |
@@ -408,7 +410,7 @@ Mỗi mục có ID dưới đây là một software requirement của profile đ
 | [SWE-DIAG-020](#swe-diag-020) | ISO11.3/Table272;profile | FF list3;00/unsupported-bit-only02 header590209 |
 | [SWE-DIAG-021](#swe-diag-021) | ISO11.3.1.4/Table273 | Initial two records;empty snapshot fixture;04 staysunsupported |
 | [SWE-DIAG-022](#swe-diag-022) | User storage scope;profile | First start seed;restart retains state;corrupt store→NOT_READY not zero-DTCsuccess |
-| [SWE-DIAG-023](#swe-diag-023) | Profile | Unauthorized/invalidbits reject;commit fault leaves old status/snapshots;restart after ack recovers |
+| [SWE-DIAG-023](#swe-diag-023) | Profile | Invalid bits/CAS reject; no role gate;commit fault leaves old status/snapshots;restart after ack recovers |
 | [SWE-DIAG-024](#swe-diag-024) | User03scope;profile | Change current DID later does not mutate already captured snapshot |
 | [SWE-DIAG-025](#swe-diag-025) | Profile | Unavailable/corrupt store,atomic update failure,no silent reseed |
 | [SWE-DIAG-026](#swe-diag-026) | A-LOCAL;profile | Oversize API validation,malformed input,11 request no reset |
@@ -420,7 +422,7 @@ Mỗi mục có ID dưới đây là một software requirement của profile đ
 
 Static VIN/software fixture theo catalog. Supply voltage0100 và boot counter0101 là simulated diagnostic records, chưa tích hợp PowerMgr. Test-only provider có thể cập nhật chúng nguyên tử; một request22 đọc coherent view. F189 không tự lấy executable version thật; tích hợp sau là explicit profile change.
 
-DTC store chỉ hỗ trợ testFailed bit0 và confirmedDTC bit3, mask09. Test injection tạo simulated status bits; chưa claim đầy đủ ECU diagnostic event manager/operation-cycle lifecycle. Service03 liệt kê IDs của snapshots đã lưu có captured contents;04 retrieval chưa hỗ trợ. Test ResetFixture cần authenticated/admin, chỉ đổi test-owned state; không phải UDS14 ClearDiagnosticInformation hoặc UDS11 ECUReset.
+DTC store chỉ hỗ trợ testFailed bit0 và confirmedDTC bit3, mask09. Test injection tạo simulated status bits; chưa claim đầy đủ ECU diagnostic event manager/operation-cycle lifecycle. Service03 liệt kê IDs của snapshots đã lưu có captured contents;04 retrieval chưa hỗ trợ. Test ResetFixture cần explicit confirm và valid revision, chỉ đổi test-owned state; không phải UDS14 ClearDiagnosticInformation hoặc UDS11 ECUReset.
 
 ## 5. Errors, readiness and persistence
 

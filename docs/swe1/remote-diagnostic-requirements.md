@@ -1,5 +1,7 @@
 # Software Requirements Specification — RemoteDiag Service
 
+> **Thay đổi do user chốt — internal IPC:** bỏ authentication/HMAC/credential và role ACL; giữ native caller-session ownership, validation, deadlines, generations và Linux scope. [Profile hiện hành](../architecture/internal-ipc-profile.md) thay các điều khoản Auth nội bộ cũ trong tài liệu này; IDs và lịch sử vẫn giữ để truy vết. TLS/SSH/credential của kết nối external không thuộc thay đổi này.
+
 Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
 
 ## Vai trò của tài liệu
@@ -42,9 +44,9 @@ RemoteDiag được kiểm route đã cấp có thuộc backend capability hiệ
 
 ### 3.1 ADA input
 
-Execution envelope gồm authenticated caller/request identity; route LOCAL hoặc EXTERNAL cho physical, hoặc các local/external branch directives do ADA resolve rõ cho supported mixed functional plan; logical target/group/source constraints; profile/config revision được giữ cố định; raw UDS request; addressing; channel/branch config và delegated PN tokens cho external; timer profile/caller deadline; receive directive và result capacity.
+Execution envelope gồm native caller-session/request identity; route LOCAL hoặc EXTERNAL cho physical, hoặc các local/external branch directives do ADA resolve rõ cho supported mixed functional plan; logical target/group/source constraints; profile/config revision được giữ cố định; raw UDS request; addressing; channel/branch config và delegated PN tokens cho external; timer profile/caller deadline; receive directive và result capacity.
 
-Đây là execution configuration ADA suy ra, không bắt tester cung cấp thêm CAN/PN fields. Branch details theo [MCU ICD](mcu-interface-contract.md); local route bỏ CAN fields không liên quan. Unknown/inconsistent config phải fail trước dispatch. Caller context không được xác thực chỉ bằng text trong request.
+Đây là execution configuration ADA suy ra, không bắt tester cung cấp thêm CAN/PN fields. Branch details theo [MCU ICD](mcu-interface-contract.md); local route bỏ CAN fields không liên quan. Unknown/inconsistent config phải fail trước dispatch. Native session phải lấy từ binding Context, không nhận caller identity do DTO tự khai; không role/credential check.
 
 ### 3.2 Synchronous result to ADA
 
