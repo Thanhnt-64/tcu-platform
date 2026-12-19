@@ -1,5 +1,7 @@
 # SWE.3 — ConfigMgr detailed design và declaration skeleton
 
+Current additions: [Diagnostic hiện hành](diagnostic-design.md) và [Power / Connectivity / VehicleData units/contracts](core-services-detailed-design.md). [Core verification/trace](../verification/core-services-verification.md) và [source guide](../../sourceCode/core-services.md) phân biệt code/test/gaps. Nội dung ConfigMgr dưới đây giữ scope declaration-only, không giới hạn các task mới user đã giao.
+
 Ngày: 2026-12-07, Asia/Saigon. User yêu cầu định nghĩa đầy đủ khung ConfigMgr trước: class, function, data types và luồng gọi; business trong từng function triển khai dần sau. Phạm vi hiện tại là ConfigMgr, không tự mở SWE.3 cho các service/app khác.
 
 - [Detailed design ConfigMgr](configuration-manager-detailed-design.md): units, APIs, ownership, execution, flows, implementation backlog và traceability.

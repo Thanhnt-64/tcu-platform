@@ -23,7 +23,7 @@ if (ROOT/'sourceCode/common').exists():
     errors.append('sourceCode/common: superseded RPC tree must be removed')
 if (ROOT/'sourceCode/third_party/nlohmann').exists():
     errors.append('vendored nlohmann must be removed')
-for service,header in [('mcu','IMCUMgr'),('diagnostic','IDiagnosticMgr'),('remotediag','IRemoteDiagMgr'),('ada','IADAMgr')]:
+for service,header in [('mcu','IMCUMgr'),('diagnostic','IDiagnosticMgr'),('remotediag','IRemoteDiagMgr'),('ada','IADAMgr'),('power','IPowerMgr'),('connectivity','IConnectivityMgr'),('vehicle-data','IVehicleDataMgr')]:
     folder=ROOT/'sourceCode/services'/service/'interface'
     if not (folder/(header+'.h')).is_file() or not (folder/(header+'.cpp')).is_file():
         errors.append(f'{service}: concrete interface declaration/binding .cpp missing')

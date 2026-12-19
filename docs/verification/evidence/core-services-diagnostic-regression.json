@@ -1,0 +1,121 @@
+{
+  "profile": "DIAGNOSTIC-NATIVE-BINARY + SIMCAN-USERSPACE-V1",
+  "results": [
+    {
+      "id": "DV2-LOCAL-22",
+      "status": "PASS",
+      "detail": "static/mixed/duplicate/unknown/undefined-DID golden bytes; real ADA->Remote->Diagnostic path and zero CAN/PN",
+      "elapsed_ms": 524.573
+    },
+    {
+      "id": "DV2-DYNAMIC",
+      "status": "PASS",
+      "detail": "define/append/rollback/namespace/clear, 8ranges/32bytes and128response bound; ADA validates dynamic bytes",
+      "elapsed_ms": 858.185
+    },
+    {
+      "id": "DV2-SUPPRESS",
+      "status": "PASS",
+      "detail": "SPRMIB operation+no positive PDU, functional NRC suppression, NRC13 retained, trusted role boundary",
+      "elapsed_ms": 541.663
+    },
+    {
+      "id": "DV2-QUALITY",
+      "status": "PASS",
+      "detail": "live CAS/quality, immutable captures, format/undefined-DID precedence before provider readiness",
+      "elapsed_ms": 465.353
+    },
+    {
+      "id": "DV2-DTC",
+      "status": "PASS",
+      "detail": "DTC golden masks/snapshot IDs; CAS/immutable capture/commit rollback; restart persists dataset, clears dynamic RAM",
+      "elapsed_ms": 782.122
+    },
+    {
+      "id": "DV2-CORRUPT",
+      "status": "PASS",
+      "detail": "corrupt existing bytes preserved/typed unavailable, malformed NRC precedence, explicit confirmed recovery",
+      "elapsed_ms": 271.788
+    },
+    {
+      "id": "DV2-REPLAY",
+      "status": "PASS",
+      "detail": "raw independent native codec/HMAC: first mutation once, exact wire replay and payload tamper denied",
+      "elapsed_ms": 175.781
+    },
+    {
+      "id": "DV2-RETENTION",
+      "status": "PASS",
+      "detail": "pending read/control query1.16ms cancel0.81ms; immutable terminal; actual5s retention",
+      "elapsed_ms": 5268.92
+    },
+    {
+      "id": "DV2-QUOTA-COUNT",
+      "status": "PASS",
+      "detail": "actual CAN frames: 32PDUs/64bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 273.452
+    },
+    {
+      "id": "DV2-QUOTA-BYTES",
+      "status": "PASS",
+      "detail": "actual CAN frames: 17PDUs/65536bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 18896.816
+    },
+    {
+      "id": "DV2-QUOTA-DESCRIPTORS",
+      "status": "PASS",
+      "detail": "actual CAN frames: 32PDUs/65536bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 17286.771
+    },
+    {
+      "id": "DV2-NET-CAPACITY",
+      "status": "PASS",
+      "detail": "64global leases/65th rejection, zero afterrelease;1024network tombstones/1025th rejection/idempotent retained replay",
+      "elapsed_ms": 1023.394
+    },
+    {
+      "id": "DV2-GUARD",
+      "status": "PASS",
+      "detail": "early reuse denied,200ms quiet allows reuse, continuous actual late SFs force quarantine at2s",
+      "elapsed_ms": 2828.32
+    },
+    {
+      "id": "DV2-DISCONNECT",
+      "status": "PASS",
+      "detail": "actual5s disconnected-owner grace then cancellation; independent250ms hard transfer expiry",
+      "elapsed_ms": 5942.502
+    },
+    {
+      "id": "DV2-ADA-SHUTDOWN",
+      "status": "PASS",
+      "detail": "actual long RX/18CF before context reply; ADAexit0/32.07ms, CANCELLED, MCU active/leases0",
+      "elapsed_ms": 1371.542
+    },
+    {
+      "id": "DV2-TX-SHUTDOWN",
+      "status": "PASS",
+      "detail": "actual outgoing64-byte FF/no-FC; pending Begin interrupted, MCUexit0/15.54ms, outcome=CANCELLED",
+      "elapsed_ms": 450.221
+    },
+    {
+      "id": "DV2-SHUTDOWN",
+      "status": "PASS",
+      "detail": "MCU SIGTERM during long RX after8CF completed in7.9ms; exit0/pending Read=transport disconnected; all3services stopped within6s allowance, not universal5s proof",
+      "elapsed_ms": 478.414
+    },
+    {
+      "id": "DV2-LONG",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "protocol1:errno97:Address family not supported by protocol; protocol6:errno97:Address family not supported by protocol",
+      "elapsed_ms": 0
+    }
+  ],
+  "scope": "main-rerun existing fast suite; no long expiry rerun; old business/wire encoding unchanged",
+  "credentials": "omitted; no secrets or mutation tokens retained"
+}

@@ -1,21 +1,28 @@
-# Handoff — corrected diagnostic native IPC
+# Handoff — Power / Connectivity / VehicleData
 
-Đọc [SKILL.md](../../SKILL.md), [status](status.md), [checkpoint](ipc-correction-progress.md), [main review](../verification/ipc-correction-main-review.md) và [independent verification](../verification/ipc-correction-verification.md).
+Đọc [SKILL.md](../../SKILL.md), [status](status.md), [checkpoint](core-services-progress.md), [source/demo guide](../../sourceCode/core-services.md) và [verification/trace](../verification/core-services-verification.md).
 
-Implementation correction đã hoàn tất trong engineering profile và lưu một commit local, chưa push. User chưa review corrected source. Base published7174bc1 giữ nguyên; không rewrite lịch sử đã chia sẻ.
+User giao tiếp tục ba service sau diagnostic correction a6c1095 đã push. Main tự implement/test/direct review; không có yêu cầu agents hoặc push cho increment mới. Một business service/process, native typed binderSocket theo ADA, layout/dependencies/format đúng project convention. Submodule vẫn pin085a152 sạch.
 
-## Trạng thái
+## Có gì để review/chạy
 
-- Cả4services dùng business Interface/Proxy/Stub có `.cpp` theo mẫu ADA và native binderSocket. Một manager/service; không generic common runtime, nlohmann, SQLite hoặc duplicate *V1 managers.
-- Root format/skill/hook, current build/run guide, native adapter và dependency inventory đã đồng bộ. ConfigMgr business vẫn declaration-only.
-- Fresh fast17PASS, external18PASSgroups/19IDs và actual420.7s LONG PASS;239frozen hashes stable. Focused units/native upstream suite/main C++CLI/Config declarations/quality checks PASS. Historical PARTIAL rows được cross-map; không giả mọi SWE clause Verified.
-- Cloud kernel actualwire BLOCKED/exit77; target Ubuntu/BBB chưa test. Không longtest đang chạy hoặc production failure còn unresolved trong selected regression.
+- PowerMgr: canonical source/ignition, quality/origin,60s epoch, finite15s holds/32global/8owner, immutable120s outcomes, advisory eligibility.
+- VehicleData: original CAN speed/fuel decoder, last-valid/ingress freshness, finite ingress bucket; Power typed current-read/cache confidence. CAN input là IPC fixture, chưa SocketCAN ingest.
+- Connectivity: independent path readiness/two-target probes/3failures/30srecovery, bounded override/fences, selected/simulated/verified tách nhau. ScopedLinux có netlink/FIB/unbound UDPcanary/uncertain-ACK reconciliation; chỉ pinned isolated namespace, không host route write.
+- C++CLI, interactive launcher và separate-process test suite. Reverse listener handshake initial→Activate→latest với explicit continuity lease. Không generic RPC, dependency runtime mới hoặc alternate version source tree.
+- Units13groups/ASAN+UBSAN13groups/native9groups và existing diagnosticfast17groups PASS. Actual Linux runner exit77BLOCKED, chưa chạy privileged branch/target UbuntuBBB. Xem reports/hash/limits trong verification; không claim whole-SWE Verified.
 
-## Làm tiếp
+```sh
+make -j2 build-core-services
+python3 tools/run_core_services.py
+```
 
-1. User review [MCU interface](../../sourceCode/services/mcu/interface/IMCUMgr.h), [Diagnostic interface](../../sourceCode/services/diagnostic/interface/IDiagnosticMgr.h) và implementation/call path trong [source guide](../../sourceCode/diagnostic.md).
-2. Nếu được giao push: kiểm remote/working tree và chỉ publish một correction commit mới trên project-setup. Không amend published7174bc1, forcepush hoặc merge master.
-3. Chỉ chạy lại checks theo impact của thay đổi mới. Không rerun421s suite nếu code/assertions/hash không đổi và không có concern mới.
-4. Tasks tiếp theo theo [backlog](backlog.md): TASK-039 cần host kernel phù hợp; ConfigMgr implementation, apps và DP-015 vẫn scope riêng. Đừng dùng diagnostic correction để tự fill business ngoài phần được giao.
+## Bước tiếp theo
 
-Historical rationale xem [V1 checkpoint](diagnostic-v1-progress.md), [V2 checkpoint](diagnostic-v2-progress.md), [ConfigMgr SWE.3](../swe3/configuration-manager-detailed-design.md) và [DP register](../proposals/diagnostic/open-points.md). Commands cũ chỉ áp dụng checkout cũ.
+1. User review source/API/business theo source guide; dùng demo `status`, `wifi-down`, `wifi-up`, `hold-test` để quan sát. Giữ fixed profile và callback semantics trong [SWE.2](../swe2/core-services-architecture.md).
+2. Nếu user giao push, kiểm worktree/commit rồi publish đúng một core increment mới trên project-setup. Không amend a6c1095 hoặc merge master. Nếu resume giữa chừng, checkpoint có commands/finding/remaining, đừng dựa vào câu “PASS” để bỏ qua final checks.
+3. TASK-042 cần isolated Ubuntu có NET_ADMIN/NET_RAW/SYS_ADMIN để chạy `python3 tools/check_connectivity_linux.py`. Không nới môi trường Cloud để tự nhận actual route PASS. Thêm fault/ACK/drift/restart/publish timing theo trace; runner cơ bản chưa thay full NET-SIM-1.
+4. TASK-043/028: ConfigMgr runtime rồi real owner adoption, Lifecycle/supervisor và Health integration, measured resource/byte quotas; scope riêng cần được chọn cho increment sau. Không fill Config business ngầm.
+5. TASK-024 giữ broader verification strategy; TASK-039 vẫn MCU kernel acceptance. Chỉ rerun checks theo impact; không tự chạy lại420s diagnostic retention khi old business/wire/hash không đổi.
+
+Git/checkpoint giữ lịch sử; numeric defaults vẫn engineering proposal, self-review không là independent/user acceptance. Các app MQTT/NTRIP/SOME-IP và DP-015 tiếp tục deferred.

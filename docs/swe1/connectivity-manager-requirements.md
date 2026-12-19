@@ -16,7 +16,7 @@ ConfigMgr giữ preference; Connectivity áp policy/probe/route; app tự xử l
 *Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
 
 **Document:** SRS-NET-001. **Version:** 0.1 DRAFT / Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
-**Profile:** NET-SIM-1 Proposed, Ubuntu trên BBB và laptop; chưa implementation, product verification hoặc baseline.
+**Profile:** NET-SIM-1 Proposed, Ubuntu trên BBB và laptop. Có [engineering service/build/demo](../../sourceCode/core-services.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3](../swe3/core-services-detailed-design.md) và [executed verification/trace](../verification/core-services-verification.md). Policy fixture/native tests không thay Linux acceptance; Cloud actual namespace test BLOCKED, live Config/Lifecycle/Health và target evidence còn mở. Planned cases bên dưới không tự thành PASS; chưa user baseline.
 **Author:** Connectivity owner agent, vai trò BA / Software Architect. Scoped peer-agent review/disposition theo [platform review](../verification/core-platform-services-review.md); self-check không thay peer review.
 Nguồn: [SYS.2](../sys2/platform-requirements.md#3-connectivity-và-routeinterface-linux), [SYS.3](../sys3/system-architecture.md#5-linux-failover-topology-và-quan-sát), [service catalogue](../sys3/service-catalog.md).
 Contracts dùng chung: [CONFIG-OWNER-1](configuration-owner-contract.md), [Lifecycle SRS](lifecycle-manager-requirements.md), [ADR-002 IPC](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).

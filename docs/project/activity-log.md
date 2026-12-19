@@ -2,7 +2,17 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-19 — Power, Connectivity và VehicleData native increment
+
+User yêu cầu tiếp tục ba service sau khi yêu cầu push diagnostic correction; a6c1095 đã publish, không rewrite. Main implement/test/direct self-review, không agents hoặc independent-review label trong task mới. [Checkpoint](core-services-progress.md) giữ WIP/source/test/finding để resume; [guide](../../sourceCode/core-services.md) có demo và source map. Ba business process có concrete native typed Interface/Proxy/Stub, fixture và reverse listener; không generic runtime, dependency mới hoặc source version song song.
+
+Power giữ canonical ignition/source, finite epoch/holds/history; Vehicle decode original CAN vectors, giữ origin/quality và typed Power projection; Connectivity giữ readiness/probe/policy/override cùng pinned namespace Linux route adapter. Reverse callbacks có atomic initial/Activate/latest slot/lease-resync. Config declaration scope giữ nguyên; chưa real Config/Lifecycle/Health integration, fixed profiles và privileged gate fixtures công bố rõ. Hai PlantUML sources, SWE.2/3, grouped100requirement trace và gaps được ghi trong [verification](../verification/core-services-verification.md).
+
+Units13groups, focused ASAN/UBSAN13groups và native9groups PASS; existing diagnosticfast17groups PASS. Tests/review tìm và sửa startupOFF classification, gate/source current-resync fencing và Vehicle bucket clock lùi khi ingress reorder; assertion đã FAIL trước fix, không nới. Observer harness ban đầu đếm nhầm số nhóm; sửa harness dựa trên named checks thật. Actual Linux runner/capture đã có nhưng Cloud exit77BLOCKED trước mutation; privileged branch/UbuntuBBB/timing/resource acceptance chưa chạy. Không lấy fake policy hoặc short-run caps thay kernel/aggregate evidence. Increment được giữ một local commit cho review, chỉ push khi user giao.
+
 ## 2026-12-18–19 — Sửa kiến trúc/code sau user review
+
+Publication sau correction theo yêu cầu user: a6c1095 đã push lên project-setup. Core increment tiếp theo là task riêng, không kế thừa push authorization.
 
 User yêu cầu xử lý MCU format, dùng native binderSocket theo ADA, bỏ duplicate V1/V2 implementations và generic common runtime; phản đối nlohmann tự thêm. Main nhận trách nhiệm review thiếu sót của publication7174bc1, không coi tester functional PASS là architecture acceptance. User yêu cầu project SKILL/Hook để giữ quy ước, tiếp tục theo [checkpoint](ipc-correction-progress.md).
 

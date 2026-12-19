@@ -1,5 +1,7 @@
 #include "BinaryCodec.h"
 #include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
@@ -21,6 +23,15 @@ void Writer::U64(std::uint64_t value) {
 }
 void Writer::I64(std::int64_t value) {
     U64(static_cast<std::uint64_t>(value));
+}
+void Writer::F64(double value) {
+    static_assert(sizeof(double) == sizeof(std::uint64_t) &&
+                  std::numeric_limits<double>::is_iec559);
+    if (!std::isfinite(value))
+        throw std::invalid_argument("non-finite numeric payload");
+    std::uint64_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    U64(bits);
 }
 void Writer::Bool(bool value) {
     U8(value ? 1 : 0);
@@ -68,6 +79,14 @@ std::int64_t Reader::I64() {
     if (value <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()))
         return static_cast<std::int64_t>(value);
     return -1 - static_cast<std::int64_t>(std::numeric_limits<std::uint64_t>::max() - value);
+}
+double Reader::F64() {
+    const auto bits = U64();
+    double value;
+    std::memcpy(&value, &bits, sizeof(value));
+    if (!std::isfinite(value))
+        throw std::invalid_argument("non-finite numeric payload");
+    return value;
 }
 bool Reader::Bool() {
     const auto value = U8();

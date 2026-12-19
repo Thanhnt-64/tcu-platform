@@ -16,6 +16,7 @@ class Writer {
     void U32(std::uint32_t value);
     void U64(std::uint64_t value);
     void I64(std::int64_t value);
+    void F64(double value);
     void Bool(bool value);
     void Text(const std::string& value, std::size_t maximum = 64);
     void Blob(const ipc::Bytes& value, std::size_t maximum = 64000);
@@ -30,6 +31,7 @@ class Reader {
     std::uint32_t U32();
     std::uint64_t U64();
     std::int64_t I64();
+    double F64();
     bool Bool();
     std::string Text(std::size_t maximum = 64);
     ipc::Bytes Blob(std::size_t maximum = 64000);

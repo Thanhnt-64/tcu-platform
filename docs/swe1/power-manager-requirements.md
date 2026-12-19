@@ -18,7 +18,7 @@ Harness tạo input nguồn/ignition; Power xác nhận quality và hold; Lifecy
 **Document:** SRS-PWR-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-11-22, Asia/Saigon.
 **Profile:** PWR-SIM-1. **Owner/process:** PowerMgr / `power-service`.
 **Review:** Customer/Software Architect/Developer là ba agent đóng vai; đồng thuận của họ không phải user acceptance hay automotive assessment độc lập.
-**Implementation:** chưa có; kiểm thử sản phẩm/phần cứng NOT RUN. Chưa baseline toàn hệ thống và không tuyên bố tương thích ISO/AUTOSAR.
+**Implementation:** đã có [engineering service/build/demo](../../sourceCode/core-services.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3](../swe3/core-services-detailed-design.md) và [executed verification/trace](../verification/core-services-verification.md). Các planned cases ở dưới giữ nguyên như đầu vào; chúng không tự thành PASS. Config/Lifecycle/Health runtime và Ubuntu/BBB acceptance còn mở. Chưa baseline toàn hệ thống hoặc tuyên bố ISO/AUTOSAR compatibility.
 
 ## 1. Mục đích và thẩm quyền tài liệu
 

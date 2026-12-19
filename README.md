@@ -6,6 +6,8 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
+[Power / Connectivity / VehicleData](sourceCode/core-services.md) đã có ba process native typed binderSocket, business state, privileged fixture và reverse callbacks. Có CLI demo để tự chạy; [verification/trace](docs/verification/core-services-verification.md) ghi test thực thi và giới hạn. Linux route backend có implementation nhưng actual namespace acceptance trên Cloud BLOCKED; Config/Lifecycle/Health integration còn các task riêng.
+
 [Diagnostic hiện hành](sourceCode/diagnostic.md) có hai luồng: CLI → ADA → RemoteDiag → Diagnostic cho chính TCU, hoặc → MCU → external ECU simulator. Mỗi service là một process, dùng typed Proxy/Stub của binderSocket. [Correction checkpoint](docs/project/ipc-correction-progress.md) và [verification](docs/verification/ipc-correction-verification.md) ghi trạng thái sau user review; các increment trước lưu trong Git. Kernel backend đã có implementation, actual kernel acceptance trên Cloud còn BLOCKED. [ConfigMgr](sourceCode/services/configuration/README.md) vẫn declaration skeleton.
 
 Source layout ở [sourceCode/README.md](sourceCode/README.md). Sau clone, chạy `git submodule update --init --recursive`, `make -j2 build-diagnostic`, rồi dùng launcher trong hướng dẫn. [SKILL.md](SKILL.md), [Hook.md](Hook.md) và `.clang-format` thống nhất quy ước code/review; [dependency inventory](sourceCode/DEPENDENCIES.md) công bố middleware và host libraries.
@@ -46,5 +48,5 @@ MCU implementation package: [SRS](docs/swe1/mcu-requirements.md), [API ICD](docs
 5. Cuối phiên cập nhật status, task, [activity log](docs/project/activity-log.md) và bằng chứng kiểm tra theo phiên.
 
 Ngày khởi tạo: 2026-11-17, Asia/Saigon. Tên dự án tạm thời.
-Tài liệu/thiết kế vẫn working drafts; chưa có baseline release hoặc phần mềm sản phẩm chạy được.
+Tài liệu/thiết kế vẫn working drafts; đã có engineering executables, chưa baseline release hoặc product acceptance.
 Git lưu lịch sử; origin đã cấu hình tới https://github.com/Thanhnt-64/tcu-platform.git. Tài liệu P0 được chuẩn bị trên nhánh `project-setup` để review vào `master`; chưa phát hành release.

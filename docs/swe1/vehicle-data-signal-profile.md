@@ -19,7 +19,7 @@ VehicleData sở hữu speed/fuel; ignition vẫn thuộc Power và chỉ đư�
 Owner: VehicleData speed/fuel; PowerMgr ignition. Nguồn: [SYS.2](../sys2/vehicle-data.md), [SRS](vehicle-data-requirements.md).
 Đây là original simulated fixture do assistant đề xuất; CAN ID/scale/encoding không lấy từ DBC của xe, không claim OEM/DBC/ISO compliance.
 User đã xác nhận ba signal/domain/cadence/threshold và split-quality; chưa acceptance từng CAN mapping hoặc default mới trong profile này.
-Implementation/decoder/harness chưa có; mọi vector và case **NOT RUN**; phép tính dưới là expected arithmetic độc lập, không là kết quả chạy code.
+Current increment đã có decoder và authenticated IPC frame fixture; original22vectors được thực thi trong unit tests. Xem [source guide](../../sourceCode/core-services.md) và [verification/trace](../verification/core-services-verification.md) cho exact scope/evidence. Các planned cases dưới đây và expected arithmetic vẫn là đầu vào, không tự đổi thành product/SocketCAN/UbuntuBBB PASS.
 
 ## 1. Catalog và source metadata
 

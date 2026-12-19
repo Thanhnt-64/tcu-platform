@@ -18,7 +18,7 @@ CAN adapter của VehicleData nhận speed/fuel mô phỏng. Power là nơi duy 
 **Document:** SRS-VD-001. **Version:** 0.1 engineering draft. **Ngày:** 2026-12-05, Asia/Saigon.
 **Status/profile:** Proposed / `VD-SIM-1`. **Owner/process:** VehicleData / `vehicle-data-service`.
 **Môi trường:** Ubuntu trên BBB; laptop chạy nguồn/harness giả lập; mỗi business service một process.
-**Evidence:** chưa implementation hoặc user baseline; scoped review/disposition được ghi tại [core data services review](../verification/core-data-services-review.md); toàn bộ product cases **NOT RUN**.
+**Evidence:** có [engineering service/build/demo](../../sourceCode/core-services.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3](../swe3/core-services-detailed-design.md) và [executed verification/trace](../verification/core-services-verification.md). Planned cases bên dưới và [historical draft review](../verification/core-data-services-review.md) không tự thành product PASS. CAN input hiện qua IPC fixture; live configuration/Health/Ubuntu/BBB acceptance còn mở, chưa user baseline.
 
 ## 1. Mục đích, nguồn và thẩm quyền
 

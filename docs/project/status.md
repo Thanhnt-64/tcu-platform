@@ -1,40 +1,28 @@
 # Project status
 
-Cập nhật: 2026-12-19, Asia/Saigon.
+Cập nhật: 2026-12-19, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `project-setup`; chưa merge master hoặc tạo baseline release.
 
 ## Current working state
 
-- Repo Thanhnt-64/tcu-platform, branch `project-setup`; master chưa merge. Published7174bc1 là mốc user đã review và yêu cầu sửa, không phải architecture acceptance.
-- **Task hiện tại: IPC/code quality correction / TASK-040.** Bốn service diagnostic dùng native typed business Interface/Proxy/Stub theo mẫu ADA. Một manager hiện hành/service; đã bỏ parallel V1 sources, generic common RPC, nlohmann và SQLite. Source/binding/format đã sửa; direct main review và fresh regression đã hoàn tất trong selected engineering profile. Chờ user review, chưa push correction. [Checkpoint](ipc-correction-progress.md), [current design](../swe3/diagnostic-design.md), [verification](../verification/ipc-correction-verification.md).
-- [Build/run hiện hành](../../sourceCode/diagnostic.md): CLI → ADA → RemoteDiag → Diagnostic cho CURRENT_TCU, hoặc → MCU → external ECU simulator. Mỗi service một process. Finalfast17groups, external18groups/19caseIDs và actual420.7s expiry đã PASS trên native binding.239source/generated/binary hashes không đổi suốt vòng cuối. External giữ5historicalPARTIAL về phạm vi đo, được cross-map trong verification; không giả mọi clause đã Verified.
-- Kernel backend đã implement; Cloud không AF_CAN/vcan nên actual kernel acceptance vẫn BLOCKED. Userspace SIMCAN và injected syscall tests không thay kernel evidence. [TASK-039](backlog.md) giữ host acceptance.
-- ConfigMgr vẫn declaration skeleton, không tự triển khai business ngoài scope user giao. [ConfigMgr SWE.3](../swe3/configuration-manager-detailed-design.md) và `make check-config-declarations` tiếp tục dùng được sau format.
-- Code style dùng root `.clang-format`; [SKILL.md](../../SKILL.md) yêu cầu main trực tiếp review kiến trúc/dependencies/call path trước publication; [Hook.md](../../Hook.md) mô tả checks có executable wiring thật. [Dependency inventory](../../sourceCode/DEPENDENCIES.md) công bố native binderSocket/Asio/existing OpenSSL, không tự thêm runtime library.
-- SYS.1/2/3 và11 service SWE.1 drafts đã có. User chọn service trước, applications MQTT/NTRIP/SOME-IP để sau. Draft documents và selected engineering profiles chưa đồng nghĩa toàn bộ requirements được baseline/Verified.
-- UDS reference ISO14229-1:2013 user supplied. Chưa BBB/whole-SWE/soak/ISO conformance acceptance. DP-015 nhiều independentcaller/Ethernet vẫn deferred; không tự mở rộng business đó.
+- **TASK-041 — Power, Connectivity và VehicleData implementation increment:** ba business service/process riêng, native typed binderSocket Interface/Proxy/Stub thật, business state, privileged fixture và reverse callbacks. [Build/demo/source guide](../../sourceCode/core-services.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3](../swe3/core-services-detailed-design.md), [verification/trace](../verification/core-services-verification.md), [checkpoint](core-services-progress.md). Main là author/tester/direct self-reviewer; user chưa review, không independent review.
+- Power quản lý canonical ignition/source, split quality, finite parking epoch/hold/outcome history và advisory idle eligibility. Vehicle decode simulated CAN speed/fuel và giữ projection Power có original clock/generation/cache confidence. Connectivity có layered readiness/probes/Wi-Fi-first policy/override và scoped Linux route adapter; fixture mode không giả Linux effect.
+- Controlled unit tests13groups, focused ASAN/UBSAN13groups và native integration9groups PASS. Existing diagnostic fast regression17groups PASS sau shared helper additions. Actual Linux namespace/packet acceptance **BLOCKED** do Cloud thiếu capability; runner có để chạy trên Ubuntu phù hợp. Evidence và giới hạn cụ thể ở verification, không tự đổi tất cả SWE.1 clauses thành Verified.
+- ConfigMgr vẫn declaration skeleton theo phạm vi user chọn; LifecycleMgr/HealthMgr chưa executable integration. Fixed profiles và authenticated gate fixtures được công bố rõ. `SetPreference` chưa có Config provider trả DEPENDENCY_UNAVAILABLE; không tự bypass desired persistence.
+- Diagnostic correction **a6c1095 đã push** theo yêu cầu trước. Bốn service diagnostic dùng native typed binding; không common generic RPC, nlohmann, SQLite hoặc duplicate V1/V2 source. [Guide](../../sourceCode/diagnostic.md), [verification](../verification/ipc-correction-verification.md), [main review](../verification/ipc-correction-main-review.md). Historical kernel acceptance vẫn BLOCKED/TASK-039, chưa Ubuntu/BBB/ISO conformance acceptance.
+- Root `.clang-format`, [project SKILL](../../SKILL.md), [Hook wiring](../../Hook.md) và [dependency inventory](../../sourceCode/DEPENDENCIES.md) áp dụng cả7service. Không thêm linked runtime library/submodule update trong increment mới. Main phải review kiến trúc/call path/dependency/lifetime trực tiếp trước publication.
 
-## Historical milestones
+## Scope và gates
 
-[Activity log](activity-log.md) giữ quá trình từ SYS.1 đến ConfigMgr SWE.3/source layout và diagnostic implementation. [V1 checkpoint](diagnostic-v1-progress.md) và [V2 checkpoint](diagnostic-v2-progress.md) chỉ áp dụng checkout cũ; historical PASS không verify corrected source. Published history không rewrite; mỗi publication một commit mới, không merge master khi chưa được giao.
+SYS.1/2/3 và11service SWE.1 drafts có sẵn; user chọn service trước, app MQTT/NTRIP/SOME-IP để sau. Working engineering profiles/implementation/testing không là user baseline hoặc ASPICE assessment.
 
-## Gates and next steps
+1. TASK-042: chạy scoped Linux actual path/route/FIB/canary/capture/recovery/fault/restart/timing tests trên Ubuntu có capabilities; không dùng policy fake để đóng NET-SIM-1. TASK-039 giữ kernel MCU actualwire acceptance riêng.
+2. TASK-043: Config owner adoption/persistence, Lifecycle participant/supervisor, Health report và measured native Driver/service aggregate bytes/RSS/CPU/log/overload/soak. Các CP/LP/PP/VD/NET gates còn mở theo [core verification](../verification/core-services-verification.md).
+3. TASK-028: chỉ triển khai ConfigMgr business khi được giao; [SWE.2](../swe2/configuration-manager-architecture.md), [SWE.3](../swe3/configuration-manager-detailed-design.md) và `make check-config-declarations` vẫn giữ declaration scope.
+4. TASK-024: project verification strategy/SoftwareItem allocation và SWE.4/5/6, SYS.4/5 classification. Planned cases không là executed evidence; chưa whole-system acceptance.
+5. Diagnostic [DP register](../proposals/diagnostic/open-points.md) giữ remaining policies/DP-015 multi-independentcaller/Ethernet deferred theo user. Không tự mở rộng task đó.
 
-Hoàn tất TASK-040: main direct architecture/code review, format/structural checks, native build, fresh fast/external/unit/actual-expiry suites; ghi rõ blocked kernel tests. Sau đó một local correction commit để review, publication theo authorization hiện hành. Không báo done chỉ vì hook/tests pass.
+## Publication và lịch sử
 
-IPC integration points IPC-001..006 trong ADR-002: principal/quyền, deadline mapping, byte quotas/lifetime/read timeout, recovery/resync, Driver deployment và supervisor independence, dependency pin/package/BBB evidence. Lựa chọn framework không tự đóng các CP/LP/PP gates bên dưới. Bốn core-service drafts được hoàn thiện trước application work; trạng thái review cuối cùng theo batch review.
+Core increment lưu một final local commit để review; **chưa có yêu cầu push cho task mới này**. WIP local được amend/gộp trước bàn giao. Chỉ một commit mới mỗi lần user yêu cầu publication; không rewrite published history hoặc merge master.
 
-Source checkout dev đã có, không cần clone lại framework trước khi chuẩn bị service template. Clone không là native include/link hoặc runtime proof; việc refine SD-CFG/IPC points làm theo service đang triển khai. Namespace/API/declaration-only scope giữ nguyên sau layout migration.
-
-1. Review Config CP gates: real durable commit/provisioning/history, owner-session/fencing/binding, finite resource/latency evidence và per-service adoption trước affected code. [Peer review](../verification/configuration-manager-review.md) chỉ áp dụng tài liệu. Static fixture catalog không phải actual app deployment.
-2. Review Lifecycle LP gates: timing1s admission +5s sau acceptance không phải5s end-to-end; supervisor latch/enforcer survival, manifest/DAG, identity/binding và finite budgets phải có evidence trước affected code. [Peer review](../verification/lifecycle-manager-review.md) không thay product verification. Shared contract làm rõ Power PP-002 về semantics, chưa đóng binding/runtime gates.
-3. Reading index có 11 service SRS drafts, tính cả ADA/MCU diagnostic allocation; không suy ra 11 SoftwareItems hoặc mọi service đã accepted/implemented. Đang bắt đầu SWE.2 ConfigMgr theo increment; exact fixture/API/acceptance scope tiếp tục chốt qua Q&A, apps vẫn defer.
-4. Review PowerMgr profile/open points trong SRS, đặc biệt restart khi OFF có budget0 và deadline/identity binding SWE.2. [Review evidence](../verification/power-manager-review.md) chỉ áp dụng tài liệu; product scenarios NOT RUN.
-5. Review [deferred decisions](../proposals/diagnostic/open-points.md), đặc biệt ADA–Remote pending/continuation/timer DP009, functionaloperation policies DP005/006 vàglobalallocationDP013 trước baseline/affectedcode.
-6. Multiindependentcaller/Ethernet extension DP015 user tạm defer; không tự chọn multithreading/business scope.
-7. Inventory Ubuntu/kernel trênBBB trước MCU capability tests: SocketCAN/ISO-TP/options/TXconfirmation/cancel; benchmark resource targets chưa chứng minh.
-8. Sang SWE.2 theo slice sau khi relatedrequirementgates đủ rõ; không bắt đầu bằng class/thread/framework trước contract.
-9. Bổ sung verification strategy/matrix toàn dự án và refine SoftwareItem/system-element allocation để xác định SWE.4/5/6, SYS.4/5. Các planned scenarios hiện có là đầu vào, chưa phải executed evidence hoặc một verification strategy hoàn chỉnh.
-
-## Git agreement
-
-Một commit mới mỗi đợt push; chỉ amend/squash phần chưa chia sẻ. RemoteDiag draft đã publish trên project-setup ởd8f17b2 sau user authorization. ADA là increment local tiếp theo, chưa có yêu cầu push. Không rewrite lịch sử đã chia sẻ, merge master hoặc tag baseline. [Activity log](activity-log.md) và Git giữ quyết định/revision.
+[Activity log](activity-log.md) giữ diễn biến và rationale, [next-session](next-session.md) là handoff. [V1](diagnostic-v1-progress.md)/[V2](diagnostic-v2-progress.md) là checkpoints lịch sử, không verify source hiện tại.

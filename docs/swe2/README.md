@@ -4,6 +4,8 @@ Trạng thái: bắt đầu ConfigMgr qua Q&A với user, 2026-12-05, Asia/Saigo
 
 ## Current increment
 
+User request tiếp theo đã mở [Power / Connectivity / VehicleData implementation architecture](core-services-architecture.md), gồm ownership/API/execution, finite profiles, fixture/Linux boundary và hai PlantUML sources. [Verification](../verification/core-services-verification.md) ghi evidence hiện hành; ConfigMgr phần dưới vẫn là declaration-only scope đã chọn.
+
 User chọn ConfigMgr là service đầu tiên để thiết kế SWE.2 và muốn học business qua trao đổi. Đầu vào là [SWE.1 ConfigMgr](../swe1/configuration-manager-requirements.md), [CONFIG-OWNER-1](../swe1/configuration-owner-contract.md), [fixture catalog](../swe1/configuration-reference-catalog.md) và [ADR-002 IPC reuse](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).
 
 - [ConfigMgr architecture working draft](configuration-manager-architecture.md): sáu component, API inventory (§4), ba technical drafts (§5), allocation36requirements (§6), startup/stop (§7), deployment/CFG-I1 proposal và acceptance criteria (§8).

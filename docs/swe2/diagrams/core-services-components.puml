@@ -1,0 +1,38 @@
+@startuml
+skinparam componentStyle rectangle
+title Power / VehicleData / Connectivity — independent business processes
+actor "CLI / test harness" as User
+node "Native binderSocket Driver" as Driver
+node "power-service process" {
+ component "IPowerMgr + Proxy/Stub" as PowerAPI
+ component "PowerMgr / PowerState" as Power
+ component "Privileged PowerFixture API" as PowerFixture
+}
+node "vehicle-data-service process" {
+ component "IVehicleDataMgr + Proxy/Stub" as VehicleAPI
+ component "VehicleDataMgr / state" as Vehicle
+ component "CAN frame fixture adapter" as CAN
+}
+node "connectivity-service process" {
+ component "IConnectivityMgr + Proxy/Stub" as NetAPI
+ component "ConnectivityMgr / state" as Net
+ component "Scoped Linux adapter\nor explicit policy fixture" as Adapter
+}
+component "ConfigMgr\ndeclaration skeleton" as Config
+User --> Driver : typed authenticated RPC
+Driver --> PowerAPI
+Driver --> VehicleAPI
+Driver --> NetAPI
+PowerAPI --> Power
+PowerFixture --> Power : simulated source / gate
+CAN --> Vehicle : speed / fuel frames
+VehicleAPI --> Vehicle
+Vehicle --> PowerAPI : bounded current-read\ncanonical ignition projection
+NetAPI --> Net
+Net --> Adapter : inspect / probe / apply / reconcile
+Net ..> Config : preference requires live provider\notherwise DEPENDENCY_UNAVAILABLE
+note bottom of Adapter
+Linux route operations require pinned isolated namespace.
+Policy fixture never claims verified Linux effect.
+end note
+@enduml

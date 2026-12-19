@@ -1,0 +1,63 @@
+{
+  "profile": "PWR-SIM-1 + VD-SIM-1 + NET-POLICY-FIXTURE",
+  "tests": [
+    {
+      "id": "CORE-IPC-01",
+      "status": "PASS",
+      "detail": "real three native services; startup unavailable, read roles, forbidden fixture writes and schema rejection",
+      "elapsed_ms": 35.24
+    },
+    {
+      "id": "CORE-IPC-02",
+      "status": "PASS",
+      "detail": "actual reverse typed callbacks; initial fence/final successor, heartbeat,8+1 cap and slow-consumer resync",
+      "elapsed_ms": 1425.11
+    },
+    {
+      "id": "CORE-IPC-03",
+      "status": "PASS",
+      "detail": "CAN speed60/fuel50, current Power projection; simulated WiFi selection never marks Linux AVAILABLE",
+      "elapsed_ms": 12.64
+    },
+    {
+      "id": "CORE-IPC-04",
+      "status": "PASS",
+      "detail": "real500ms TTL, exact replay/current validity, concurrent same-ID single grant, release and owner-disconnect expiry",
+      "elapsed_ms": 1151.75
+    },
+    {
+      "id": "CORE-IPC-05",
+      "status": "PASS",
+      "detail": "observed link loss chooses cellular immediately; fixture effect remains explicitly simulated",
+      "elapsed_ms": 36.52
+    },
+    {
+      "id": "CORE-IPC-06",
+      "status": "PASS",
+      "detail": "Power process stops; Vehicle current authority clears, last-known remains, speed/fuel API stays live",
+      "elapsed_ms": 26.06
+    },
+    {
+      "id": "CORE-IPC-07",
+      "status": "PASS",
+      "detail": "actual process stop with callbacks/dependency loss: vehicle 3.4ms, network 3.2ms; not universal hard real-time proof",
+      "elapsed_ms": 6.6
+    },
+    {
+      "id": "CORE-IPC-08",
+      "status": "PASS",
+      "detail": "Linux backend outside pinned scope fails closed; host route bytes unchanged, no fallback to fake route",
+      "elapsed_ms": 48.73
+    },
+    {
+      "id": "CORE-IPC-09",
+      "status": "PASS",
+      "detail": "no trusted identity: startup rejected before publication",
+      "elapsed_ms": 5.6
+    }
+  ],
+  "status": "PASS",
+  "credential_policy": "ephemeral environment only; no key/token values in report",
+  "review": "main-authored tests/self-review; not independent verification",
+  "linux_route_acceptance": "NOT_RUN by this fixture suite; use the capability-gated host runner"
+}

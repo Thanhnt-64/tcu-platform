@@ -2,6 +2,8 @@
 
 Bắt đầu tại [Diagnostic — build/run/source map](diagnostic.md), [thiết kế typed binding](../docs/swe3/diagnostic-design.md) và [verification hiện hành](../docs/verification/ipc-correction-verification.md). Chỉ một implementation cho mỗi service; increment cũ lưu trong Git.
 
+[Power / Connectivity / VehicleData](core-services.md) có build/demo/native API/source map và Linux host runner riêng; [verification/trace](../docs/verification/core-services-verification.md) ghi phạm vi implemented/tested và dependency/target gaps.
+
 ```text
 sourceCode/
 ├── binderSocket/                 # SocketDesignService, pinned Git submodule
@@ -10,19 +12,22 @@ sourceCode/
 │   ├── ada/
 │   ├── remotediag/
 │   ├── mcu/
+│   ├── power/
+│   ├── connectivity/
+│   ├── vehicle-data/
 │   └── diagnostic/
 │       ├── interface/            # public Types.h, I...Mgr.h/.cpp, Proxy/Stub
 │       └── service/
 │           ├── include/          # private headers
 │           └── src/              # manager business + main.cpp
 ├── support/                      # primitive codec, clock/identity/auth helpers
-├── tools/                        # real C++ diagnostic CLI
+├── tools/                        # real C++ diagnostic/core CLI
 └── simulators/                   # ECU fixtures
 ```
 
 Layout theo user: `sourceCode/services/<service>/{interface,service}`; public headers đặt trực tiếp trong interface, private headers trong service/include. ConfigMgr giữ `.hpp`, các diagnostic services dùng `.h`. Include ngắn và namespace không bắt buộc lặp trong directory tree. Build cấp include directories riêng từng target; không export private headers giữa services.
 
-Mỗi business service là một process. Public interface là pure virtual contract; Proxy/Stub và payload codecs có implementation `.cpp` thật. Bốn service diagnostic dùng cùng native binderSocket pattern như ADA, cùng một đường build. `support/` không sở hữu socket, registry, router, dispatch hoặc service lifecycle; không có generic RPC runtime trong `common/`.
+Mỗi business service là một process. Public interface là pure virtual contract; Proxy/Stub và payload codecs có implementation `.cpp` thật. Bảy service hiện hành dùng cùng native binderSocket pattern như ADA, cùng một đường build. `support/` không sở hữu socket, registry, router, dispatch hoặc service lifecycle; không có generic RPC runtime trong `common/`.
 
 ## IPC dependency
 
@@ -31,6 +36,7 @@ User chọn [SocketDesignService/dev](https://github.com/Thanhnt-64/SocketDesign
 ```sh
 git submodule update --init --recursive
 make -j2 build-diagnostic
+make -j2 build-core-services
 make check-config-declarations
 make review-check
 ```
