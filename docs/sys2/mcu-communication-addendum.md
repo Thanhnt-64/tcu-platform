@@ -14,3 +14,5 @@ Date2026-11-22. Engineering addendum under user delegation, not whole-system bas
 | SYS-MCU-008 | Enforce authorized control/data roles and isolated fixture configuration; no physical board power action or unrelated transport/caller scope added silently | SWE-MCU-004/023..026;ACL/configtests |
 
 Scope does not silently close ADA/Remote operation/session/functional policy decisions or missingISOtiming conformance references. Existing network health/WiFi failover spec is separate: diagnostic PN_CAN networks are not WiFi/cellular paths. Shared Linux environment/resource target must include the new MCU process at integration time.
+
+Current implementation/evidence: [native design](../swe3/diagnostic-design.md), [MCU module](../../sourceCode/services/mcu/README.md), [corrected trace](../verification/ipc-correction-trace.md), [SYS.3 allocation](../sys3/implementation-allocation.md). Kernel backend exists; actual kernel wire acceptance on Cloud is BLOCKED. Userspace simulator/injected syscall tests do not replace that proof; no physical board-power or Ethernet capability is inferred.

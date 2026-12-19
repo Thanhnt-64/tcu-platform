@@ -2,6 +2,8 @@
 
 Working design bổ sung [SWE.2 architecture](../swe2/core-services-architecture.md). Stable business requirements vẫn ở từng SWE.1; technical APIs được refine để triển khai và kiểm thử. Không gắn nhãn accepted/baseline cho engineering defaults.
 
+Basis published `9d6f645`. [Native interface contract](core-services-interface-contract.md) là entry cho signatures/operation IDs/DTO/roles/errors; [SYS.3 allocation](../sys3/implementation-allocation.md) giữ parent scope. Header/source là exact C++ declaration/codec layout; tài liệu này giải thích unit algorithms, invariants và những test tương ứng, không tạo implementation song song.
+
 | Unit | Ownership / function contract |
 |---|---|
 | I...Mgr.h/.cpp +Types.h | Public business/fixture/listener interfaces, typed Proxy/Stub/Api, schema1 explicit codecs/auth, no alternate RPC runtime |
@@ -33,3 +35,58 @@ Observer record: caller native endpoint/instance, listener name, subscription ID
 ## Verification allocation
 
 Pure state tests use explicit now values for exact500ms/3000ms/15s/60s/120s/30s boundaries. Separate native process tests must exercise actual typed Proxy→Driver→Stub→manager, reverse callbacks/initial race, unauthorized fixture access, owner hold replay, dependency loss and graceful stop. Linux namespace route/packet proof uses a capability-gated host harness; blocked privilege is recorded BLOCKED, not substituted with policy fixture PASS. Memory/CPU and Ubuntu/BBB targets stay open until measured on the stated deployment.
+
+## PowerState — data và algorithms
+
+[Declaration](../../sourceCode/services/power/service/include/PowerState.h), [implementation](../../sourceCode/services/power/service/src/PowerState.cpp), [unit vectors](../../sourceCode/services/power/tests/power_state_test.cpp).
+
+| Unit/function | Precondition và algorithm | State/result invariant |
+|---|---|---|
+| Snapshot / Evaluate | Explicit monotonic now; reevaluate freshness, holds/history expiry, epoch-open, eligibility/blockers và next reevaluate hint | Một evaluated_at; stale tại age≥3000ms, expired quyền không effective dù callback/tick trễ |
+| Input(resync=false) | Current authenticated producer endpoint/instance/generation, increasing revision; valid source/ignition assessment | Invalid ignition giữ origin/value; source availability độc lập; active→OFF trong cùng live generation mở epoch60s, repeatedOFF không reset |
+| Input(resync=true) | Expected-current generation fence; reject retired/older/inconsistent snapshot; current equal-revision resync giữ origin | New producer reset ignition/epoch/tokens, startupOFF budget0; same current snapshot chỉ restore connectivity |
+| GateInput / disconnect | Same generation/revision/owner fencing; STOPPING latch; source/read không đòi gate online | UNKNOWN blocks hold/idle; same-generation RUNNING không mở STOPPING; resync không biến stale snapshot thành live authority |
+| Acquire / Renew / Release → Mutation | Validate caller/current provider/boot/clock/body; exact receipt trước new admission; reserve slot trước effect, execute domain branch, commit outcome | One owner/work,32effective global/8owner; TTL≤15s, original epoch end; release không đòi source/gate eligibility |
+| Retained receipt / token history |256receipts120s, token history256 bounded; no early eviction; copy-complete result trước move vào reserved uncertain receipt | Lostreply retry không nhân effect, expiry không reset; historical OK/current token_effective tách nhau; allocation-failure campaign chưa chạy |
+| PeerDisconnected / Stop | Invalidate authority of matching source/gate, Stop closes new grants | Holds tự hết hạn gốc, owner disconnect không gia hạn hoặc physical power guarantee; read vẫn giải thích blockers |
+
+Eligibility là conjunction sourceAVAILABLE/input connected/OFF/FRESH/lastinputVALID/gateRUNNING/noeffectivehold/notstopping. Nó không là operating mode hoặc permission thực thi sleep. Acquire existing work trả token/expiry đã có; renew mới gia hạn trong epoch. Errors/immutable field set ở ICD, không suy token validity từ request completion status.
+
+## VehicleDataState — signal và Power projection
+
+[Declaration](../../sourceCode/services/vehicle-data/service/include/VehicleDataState.h), [implementation](../../sourceCode/services/vehicle-data/service/src/VehicleDataState.cpp), [manager worker](../../sourceCode/services/vehicle-data/service/src/VehicleDataMgr.cpp), [tests](../../sourceCode/services/vehicle-data/tests/vehicle_data_state_test.cpp).
+
+| Unit/function | Algorithm | Result/failure invariant |
+|---|---|---|
+| Source | Expected active generation/owner; retire old generation với finite history; endpoint state independent signal origin | Reconnect không freshen old sample; last_valid_source_generation không bị đổi tên theo current source header |
+| FixtureInjectFrame → Frame | Manager pins ingress trước mutex; checks call/producer/local sequence; tokenbucket1000/s burst256. Refill clock=max(previous,ingress) để reorder không mint tokens | Rate drop chỉ counter/metadata, không giả input invalid/valid. Không kéo sample age từ processing time |
+| Decoder branch | Envelope→length8→padding0→status0→FFFFsentinel→rawdomain→physical conversion;0x321LE/100 speed,0x322BE/100 fuel | Unknown/EFF/RTR/ERR/FD không alias standard signal; attributable invalid giữ lastvalid/origin; numeric0 là valid |
+| Snapshot / Evaluate / Signal | Update ages tại one evaluated_at; stale speed≥500ms/fuel≥3000ms; UnknownSignal khác known unavailable | ReadSignal nhận ID nhưng current result vẫn whole snapshot; no fake zero. Same-value valid refresh origin nhưng event chỉ khi meaningful |
+| RefreshPower | Root lock kiểm singleinflight/cache/nextretry; nhả lock để resolve+read typed Power≤50ms; reacquire vàaccept/unconfirm | Không giữ business mutex qua dependency call. Normal retry cadence500ms, finite cache-boundary attempt; local reads vẫn phục vụ |
+| AcceptPower | Validate boot/clock/generation/revision/evaluation/origin/quality consistency; reject rollback/inconsistent same revision | Preserve exact owner record; cache≤owner evaluated+500ms vàfresh origin+3000ms; reception không freshen sample |
+| PowerUnavailable / cache expiry / peer loss | Clear current/authority, giữ last_known vàobservation age | UNCONFIRMED không là canonical STALE/UNAVAILABLE/OFF; future current read từ owner mới có quyền xác nhận |
+
+Source ingress sequence không nằm trên CAN wire, không giải được stale replay của ECU. Current frame ingress là authenticated fixture; SocketCAN adapter là future work. Vectors/state tests proof decoder/clock behavior; actual kernel/load/latency campaigns chưa có.
+
+## ConnectivityState và INetworkAdapter
+
+[State declaration](../../sourceCode/services/connectivity/service/include/ConnectivityState.h), [state implementation](../../sourceCode/services/connectivity/service/src/ConnectivityState.cpp), [adapter contract](../../sourceCode/services/connectivity/service/include/NetworkAdapter.h), [adapter implementation](../../sourceCode/services/connectivity/service/src/NetworkAdapter.cpp), [state tests](../../sourceCode/services/connectivity/tests/connectivity_state_test.cpp).
+
+| Unit/function | Algorithm / inputs | Result/failure invariant |
+|---|---|---|
+| ObservePath / CompleteRound | Readiness change increments candidate_revision; accept currentowner/candidate, ontime scheduled slot/round only | Link/address/route loss immediate unusable; one target success healthy;3allfail unhealthy; missing evidence at scheduled+1500ms UNKNOWN/reset continuity |
+| Evaluate / selection | Active valid override first, else fixed WIFI_FIRST; fallback immediately if current path unusable; preferred preemption needs continuous30s evidence | Initial usable path không đợi30s; allfail/missing slot reset stability; stale cached healthy không giữavailable |
+| Override/Query | VerifiedTEST_ADMIN, currentgeneration/clock, immutableop, expectedrevision, usabletarget; reserve≤16receipts120s, expiry≤60s | Retry giữ original expiry/outcome; currently_active reevaluated, no restore volatile override after restart; Config preference remains unavailable |
+| NextRoute / DecisionCurrent | Capture decisionid/fingerprint/candidate/gate/override revisions vàabsolute deadline; recheck immediately before effect | Một writer; changed gate/expiry/evidence rejects stale plan. Kernel write đã xảy ra không có global atomic rollback |
+| RouteCompleted | Distinguish simulated/verified/uncertain/conflict/failure; pin original effect_not_before, observed/verified/published timestamps | Simulated không setverified/available. Late proof không reset decision2s/effectpublish500ms; parent timing vẫn unproven nếu thiếu exact evidence |
+| ScopedLinux::Inspect/Probe | Revalidate pinnednamespace/rights/devices; bounded netlink snapshots; source/device-bound four UDP probes, nonce/target/path/round correlation | Foreigndefault/protected drift blocks write; no shell, no arbitrary scope from API, no hostdefault mutation |
+| Apply / Verify | Current fingerprint+permit+candidate readiness; owned route only; dump+unbound FIB+new unbound UDPcanary beforeverified | Earliest marker trước firstpotentialeffect; nativeACK không là trafficproof. Scoped Linux privileged path chưa chạy được trên Cloud |
+| Reconcile / Stop | After uncertainACK chỉ read/verify pendingdecision, no replay RTM_NEWROUTE; stop cancels bounded I/O | No blind retry/flush/destructive rollback; installed data plane retained, actualunknown reported |
+
+NET-SIM-1 full fault/retry/audit/resource acceptance rộng hơn current state/adapter coverage. OS canonical snapshot cap16KiB/route-rule counts finite; native Driver aggregate byte quota và real effect/publish latency vẫn cần test, không suy từ counts hoặc code paths.
+
+## Root/observer lifetime và verification links
+
+`create` constructs shared root trước Start; fixture bridge/peer handler dùng weak reference. Impl owns state/mutex/CV/notifier/optional I/O worker; root owns MainLooper/InputMgr/thread. External callback work copies observer dưới lock rồi sends ngoài lock; result chỉ update matching live slot. Initial+slot atomic, activation after initial; expired/slow/broken subscription release resource và consumer biết bằng lease/CheckObservation. No retained event journal.
+
+Stop order ở [SWE.2](../swe2/core-services-architecture.md); transport Process dừng sau domain workers/looper. Notifier cadence10ms là scheduling choice, không hard realtime guarantee. Unit clock tests, native callbacks/ownership/expiry/dependency loss và sanitizer scope có [executed evidence](../verification/core-services-verification.md); broad classification SWE.4/5/6 và SYS.4/5 theo [strategy](../verification/strategy.md), không gán completion level chỉ từ số test.

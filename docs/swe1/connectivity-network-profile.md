@@ -16,22 +16,22 @@ Harness tạo namespaces/veth/địa chỉ và controlled targets. Connectivity 
 *Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
 
 **Document:** PROF-NET-001. **Version:** 0.1 Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
-Author: Connectivity owner agent / Software Architect. Profile phục vụ [Connectivity SRS](connectivity-manager-requirements.md), chưa deployment hoặc test result.
-Nguồn topology: [SYS.3 Linux failover](../sys3/system-architecture.md#5-linux-failover-topology-và-quan-sát); authority/defaults và NET-DP gates ở SRS.
+Author: Connectivity owner agent / Software Architect; current sync main self-review. Profile phục vụ [Connectivity SRS](connectivity-manager-requirements.md). `9d6f645` có scoped Linux implementation và policy/native tests; [SWE.2](../swe2/core-services-architecture.md), [ICD](../swe3/core-services-interface-contract.md) và [report](../verification/core-services-verification.md) ghi exact scope. Actual privileged Linux run BLOCKED, không tự là deployed/accepted NET-SIM-1.
+Nguồn topology: [SYS.3 Linux failover](../sys3/system-architecture.md#6-linux-failover-scope); authority/defaults và NET-DP gates ở SRS.
 Ubuntu BBB là TCU test host, laptop là external fixture/control host; exact distro/kernel/build chưa inventory. Không cần modem, SIM hoặc network credentials.
 
 ## 1. Fixture boundary và control plane
 
 Hai nhãn WIFI/CELLULAR dùng virtual Linux netdev có IP/routing/packet path thật; không đo Wi-Fi association, RF hoặc 4G/5G registration.
-Harness có privilege tạo topology trước service startup; Connectivity chỉ được scope route adapter vào `tcu-ns`, không tạo/xóa namespace hoặc sửa BBB host uplink.
-Không thực thi lệnh network nào trong task draft này. Tables dưới đây là manifest proposal và semantic commands, không host setup script.
+Harness có privilege tạo topology trước service startup; current fixed scope là pinned `/run/netns/tcu-core` (`tcu-ns` là tên proposal cũ), không tạo/xóa namespace hoặc sửa BBB host uplink. Current namespace/path constants thuộc adapter+runner trusted profile, không writable policy request; đổi values cần version/design/test impact.
+Tables dưới đây giữ manifest/semantic intent. [Host runner](../../tools/check_connectivity_linux.py) provision isolated topology; [NetworkAdapter](../../sourceCode/services/connectivity/service/src/NetworkAdapter.cpp) thực hiện inspect/probe/route/FIB/canary thật khi đủ capability. Cloud run chỉ preflight và trả BLOCKED77 trước mutation. Semantic commands mục3 không là một public generic RPC API thứ hai; actual private methods ở SWE.3/ICD.
 
 | Domain | Proposed placement / invariant |
 |---|---|
 | BBB management | Physical host interface/default route giữ nguyên; SSH tới BBB host tiếp tục sống khi cả2 simulated WAN paths down |
-| TCU external plane | `tcu-ns`: `wifi-sim0`, `cell-sim0`; app new unbound external sockets dùng selected default trong namespace này |
-| Wi-Fi test gateway | `wifi-gw` namespace, peer veth và forwarding tới controlled fixture subnet; có fault injection độc lập |
-| Cellular test gateway | `cell-gw` namespace, peer veth và forwarding tới controlled fixture subnet; không dùng selected Wi-Fi default để giả cellular path |
+| TCU external plane | `tcu-core`: `wifi-sim0`, `cell-sim0`; app-equivalent new unbound sockets dùng selected default trong namespace này |
+| Wi-Fi test gateway | `tcu-wifi-gw` namespace, peer veth và forwarding tới `tcu-endpoints`; có fault injection độc lập |
+| Cellular test gateway | `tcu-cell-gw` namespace, peer veth và forwarding tới `tcu-endpoints`; không dùng selected Wi-Fi default để giả cellular path |
 | Vehicle plane | `vehicle0` + fixed fixture-prefix routes; vcan0 trong đúng namespace chạy CAN clients/simulators; không chịu WAN policy |
 | IPC/control plane | Driver SocketDesignService + service TCP endpoints trên namespace loopback theo binding proposed; loopback routes không bị switch; local CLI qua authorized namespace attachment từ BBB SSH |
 | External simulators | Controlled probe responders/canary sink, broker/caster và vehicle peers trên laptop hoặc fixture namespaces; server location ghi actual manifest |
@@ -52,7 +52,7 @@ Harness phải kiểm tra subnet overlap với BBB/laptop hiện hữu trước 
 | CELLULAR interface/source/next-hop | cell-sim0,172.22.20.2/30,172.22.20.1 | Harness tạo link/address; Connectivity quan sát |
 | WIFI probe policy | table101, source172.22.10.2 → WIFI gateway | Harness provision; route adapter validate readiness, không đổi qua selected default |
 | CELLULAR probe policy | table102, source172.22.20.2 → CELLULAR gateway | Harness provision; route adapter validate readiness |
-| App external default | Exactly one owned default/metric policy in tcu-ns selected by Connectivity | Sole serialized writer; source-specific probe policies và protected entries không bị flush |
+| App external default | Exactly one owned main default protocol186/metric4242 in tcu-core selected by Connectivity | Sole serialized writer; source-specific probe policies và protected entries không bị flush |
 | Vehicle source/peer | vehicle0,172.22.30.2/30,host peer172.22.30.1 | Harness fixed specific routes tới manifest vehicle prefixes, không WAN default |
 | Probe targets A/B | Two numeric fixture addresses + responder port/protocol in deployment manifest | Controlled server identities; no `.invalid`, broker auth hoặc arbitrary public host as health evidence |
 | Canary sink | Controlled numeric destination in external fixture prefix; may share responder infrastructure but distinct nonce/transaction metadata | New unbound app-equivalent socket validates chosen route/egress; not MQTT/NTRIP |
@@ -63,6 +63,8 @@ ICMP hoặc TCP alternative chỉ dùng sau profile review nếu giữ timeout/b
 Hai targets phải có manifest fault-domain labels. Cả hai chết có thể là fixture failure, không đủ kết luận radio hoặc Internet toàn cục hỏng.
 Source-bound probes và app-unbound canary kiểm hai điều khác nhau: path reachability và selected route effect; không thay bằng nhau.
 App socket đã bind source/interface hoặc TCP session cũ có thể tiếp tục path cũ; test app recovery dùng new unbound connections và report riêng.
+
+Current controlled responders:172.22.99.10/.11:37001, canary.12:37002 ở tcu-endpoints; gateway-endpoint links172.22.40.0/30 và172.22.50.0/30. Vehicle peer172.22.30.1 nằm endpoint namespace, không host default. Basic runner không host/Internet uplink/NAT; future broker/caster fixture là deployment extension cần review riêng. CAP_SYS_ADMIN chỉ harness tạo netns; service chỉ giữ NET_ADMIN/NET_RAW trong pinned scope trước worker threads.
 
 ## 3. Linux adapter / privilege semantic contract
 
@@ -156,6 +158,5 @@ Fixture manifest phải ghi kernel/Ubuntu versions, boot/namespace identities, a
 Scenario record cần test ID/build/config/profile/seed; expected/actual state; scheduled probe start/deadline/evidence expiry; decision/effect lower-bound/actual nếu biết/observation/verification/publication times; captures hai paths + route lookups + canary evidence.
 Packet trace là verification artifact có byte quota riêng do harness pin; không bật persistent unbounded capture trong production owner.
 Management SSH heartbeat, Driver loopback calls và vehicle flows phải chạy đồng thời với route switching để chứng minh protected scope giữ nguyên.
-VNET-01..31 trong SRS đều **NOT RUN**, gồm scheduler-gap freshness, delayed-verification timing và initial/reconnect final-update handoff race. Thiếu Linux namespace/netdev/route/capture privilege thì real failover BLOCKED, không Pass bằng mock adapter.
-NET-DP-001 policy authority;002 kernel/privilege/ownership/egress;003 config adoption;004 IPC binding;005 timing/resource evidence;006 Lifecycle/override recovery còn mở.
-Semantic contract đủ để review SWE.1; exact Linux capability/SocketDesignService binding và BBB runtime tests được defer có gate, không tuyên bố implementation ready.
+VNET-01..31 là planned full-case catalog; current state/native evidence trong [verification](../verification/core-services-verification.md) chỉ supports declared clauses, không tự PASS toàncase. Initial/final handoff, state scheduling-gap và delayed-proof behavior có selected tests; actual Linux route/netdev/packet/timing vẫn BLOCKED trên Cloud.
+NET-DP-001 policy authority;002 kernel/privilege/ownership/egress;003 config adoption;004 IPC binding;005 timing/resource evidence;006 Lifecycle/override recovery có working disposition trong [SWE.2](../swe2/core-services-architecture.md). Native binding/scope code đã có; real Config/Lifecycle integration, aggregate resources và BBB/kernel acceptance chưa closed. Không đổi status mọi gate thành Done chỉ vì compile hoặc policy mock PASS.

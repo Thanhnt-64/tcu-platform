@@ -51,7 +51,7 @@ Main lần theo actual hold call: C++CLI → `getService<PowerMgrApi>` → `Powe
 
 ## Requirement allocation và verification scope
 
-Các ID phía dưới giữ nguyên ở SWE.1. “Covered” chỉ là clauses trong selected profile có code và test nêu rõ; không tự nâng toàn requirement thành Verified. Planned VPR/VVD/VNET cases trong SRS là đầu vào rộng hơn các case đã thực thi. Bảng này bao phủ100requirement IDs theo nhóm, không đổi parent trace SYS.2/3.
+Các ID phía dưới giữ nguyên ở SWE.1. “Covered” chỉ là clauses trong selected profile có code và test nêu rõ; không tự nâng toàn requirement thành Verified. Planned VPWR/VVD/VNET cases trong SRS là đầu vào rộng hơn các case đã thực thi. Bảng này bao phủ100requirement IDs theo nhóm, không đổi parent trace SYS.2/3.
 
 | SWE.1 IDs | Implementation / executed evidence | Giới hạn còn lại |
 |---|---|---|
@@ -65,7 +65,7 @@ Các ID phía dưới giữ nguyên ở SWE.1. “Covered” chỉ là clauses t
 | SWE-PWR-028..032 | Typed context/ListHolds/reasons, bounded maps/read availability, no physical mutation; units+IPC01/06/07/09 | Health integration, process resources/audit policy chưa accepted/measured |
 | SWE-VD-001..010 | VehicleDataState.Frame/Snapshot; original22vectors, last-valid, zero, stale/ingress/source; units+IPC01/03 | IPC CAN fixture, chưa SocketCAN ingest hoặc actual load/timing campaign |
 | SWE-VD-011..014 | Typed Power projection, clock/generation/revision/fresh-boundary cache; units+IPC03/06 | Polling current read, chưa owner Observe stream/reconnect campaign đầy đủ |
-| SWE-VD-015..018 | ReadSnapshot/ReadSignal/GetStatus/Observe fence, finite latest slots; units+IPC02 | ReadSignal trả coherent snapshot kèm requested ID, không coi mọi performance clause closed |
+| SWE-VD-015..018 | ReadSnapshot/ReadSignal/GetStatus/Observe fence, finite latest slots; units+IPC02 | ReadSignal nhận SignalId nhưng trả whole coherent snapshot; caller chọn field, không coi mọi performance clause closed |
 | SWE-VD-019..025 | Read/auth/startup/stop/no fakevalue, counters/tokenbucket, dependency isolation; units+IPC01/06/07/09 | Driver byte accounting, all-storm/overflow/resource/health/audit evidence còn mở |
 | SWE-VD-026..027 | Fixed VD-SIM-1/profile ref | **Deferred** Config current owner-target/adoption/activation |
 | SWE-VD-028..032 | Bounded local state, source reconnect/Stop guards/reason counters; unit+IPC02/06/07 | HealthMgr/register/report, measured process/log/performance limits chưa có |

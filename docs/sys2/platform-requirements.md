@@ -10,6 +10,8 @@ Status: Proposed engineering specification, author: platform agent, 2026-11-18. 
 
 Các deadline chỉ áp dụng khi dependency và endpoint do test harness kiểm soát đang sẵn sàng. Không cam kết mạng Internet/caster ngoài có cùng latency hoặc availability. Môi trường thiếu quyền virtual networking phải báo test `BLOCKED`, không thay route thật bằng đổi nhãn trong test rồi gọi là Pass.
 
+Implementation disposition tại `9d6f645`: Connectivity có scoped Linux adapter và explicit policy fixture; Power/Vehicle có source/read/Observe/expiry behavior. [SYS.3 allocation](../sys3/implementation-allocation.md), [core design](../swe2/core-services-architecture.md) và [verification](../verification/core-services-verification.md) chỉ rõ covered clauses. Actual Linux/UbuntuBBB acceptance BLOCKED, Config preference adoption và Lifecycle/Health runtime deferred. Các targets ở dưới giữ nguyên; SetPreference chưa có provider không được coi là SYS-NET-009 đã đạt.
+
 ## 2. Lifecycle, mode và nguồn
 
 | ID | Yêu cầu hệ thống | STK | Verification |
@@ -108,4 +110,4 @@ Resource envelope là **target được chọn, chưa được đo trên BBB**, 
 | V-RES-01..03 | Chạy tải chuẩn ≥10 phút đo RSS/CPU; từng queue/disk quota đầy; malformed/oversized input; admission/drop outcome đúng business |
 | V-TEST-01 | Chạy hai lần cùng seed/config/fault schedule; business outcomes xác định, thời gian so bằng tolerance đã cấu hình |
 
-Kết quả hiện tại: **procedures/specification only**, không có scenario nào được đánh dấu Pass. Verification runs tương lai phải lưu exact revision, environment và số đo; external caster integration không thay deterministic test evidence.
+Catalog trên là system verification intent, chưa có full-campaign acceptance cho từng V-case. Scoped native/state results đã có ở [core verification](../verification/core-services-verification.md), [diagnostic verification](../verification/ipc-correction-verification.md) và [strategy](../verification/strategy.md). Không gán PASS cho cả system case từ vài unit/IPC assertions; actual Linux proof và target resource/timing campaigns còn BLOCKED/planned. Runs phải lưu exact revision/environment/số đo; external caster integration không thay deterministic evidence.

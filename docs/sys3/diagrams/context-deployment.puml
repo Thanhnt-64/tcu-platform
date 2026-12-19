@@ -1,64 +1,61 @@
 @startuml context-deployment
-title Proposed SYS.3 deployment - independent business processes
+title SYS.3 executable compositions and target boundary
 skinparam componentStyle rectangle
-node "Laptop / Ubuntu\nExternal test equipment" {
- component "Harness / CLI / consumer" as CLI
- component "MQTT broker + backend fixture" as BROKER
- component "SOME/IP ECU + consumer simulator" as SIP
- component "DoIP ECU response simulator" as DOIP
-}
-node "BBB / Ubuntu" {
- node "TCU runtime / tcu-ns\nEvery named business service/app is a process" as TCU {
-  package "Platform processes" {
-   component "power-service" as POWER
-   component "lifecycle-service" as LIFE
-   component "configuration-service" as CFG
-   component "health-service" as HEALTH
-   component "connectivity-service" as NET
-   component "vehicle-data-service" as VD
-   component "positioning-service" as POS
-   component "diagnostic-service" as DIAG
-   component "remote-diagnostic-service" as JOB
-  }
-  package "Application processes" {
-   component "telemetry-app" as TEL
-   component "cloud-mqtt-app" as MQTT
-   component "ntrip-app" as NTRIP
-   component "someip-app" as SOMEIP
-  }
-  interface "wifi-sim0" as WIFI
-  interface "cell-sim0" as CELL
-  interface "vehicle0\nfixed in-vehicle route" as VEH
-  NET --> WIFI : Route control
-  NET --> CELL : Route control
-  MQTT -- WIFI
-  MQTT -- CELL
-  NTRIP -- WIFI
-  NTRIP -- CELL
-  SOMEIP -- VEH
-  DIAG -- VEH : DoIP
+node "Selected Linux test host\nCurrent evidence: Cloud Debian x86_64\nTarget: Ubuntu / BBB (not yet accepted)" {
+ node "Diagnostic test composition" {
+  component "Native Driver" as DD
+  component "ada-service" as ADA
+  component "remotediag-service" as RD
+  component "diagnostic-service" as DIAG
+  component "mcu-service" as MCU
+  ADA -- DD
+  RD -- DD
+  DIAG -- DD
+  MCU -- DD
  }
- component "CAN input / ISO-TP responder\nExternal fixture, same Linux kernel" as CAN
- component "GNSS generator / correction sink\nPTY or explicit test endpoints" as GNSS
- component "Ignition / power source simulator" as PWR
- node "wifi-gw / cell-gw\nLinux namespaces + forwarding" as GW
- WIFI -- GW
- CELL -- GW
- CAN -- VD : SocketCAN raw
- CAN -- DIAG : ISO-TP
- GNSS -- POS
- PWR -- POWER
+ node "Core test composition" {
+  component "Native Driver" as CD
+  component "power-service" as PWR
+  component "vehicle-data-service" as VD
+  component "connectivity-service\nfixture backend by default" as NET
+  PWR -- CD
+  VD -- CD
+  NET -- CD
+ }
+ node "Privileged Linux test profile\nBLOCKED on current Cloud" {
+  node "Pinned tcu-core namespace" {
+   component "Driver + Connectivity(linux)\nCLI / gate fixture / header capture" as TESTNET
+   interface "wifi-sim0\n172.22.10.2" as WIFI
+   interface "cell-sim0\n172.22.20.2" as CELL
+   interface "vehicle0\n172.22.30.2" as VEH
+   TESTNET -- WIFI
+   TESTNET -- CELL
+  }
+  node "tcu-wifi-gw" as WG
+  node "tcu-cell-gw" as CG
+  node "tcu-endpoints\nControlled probe/canary responders\nvehicle peer172.22.30.1" as EP
+  WIFI -- WG
+  CELL -- CG
+  WG -- EP
+  CG -- EP
+  VEH -- EP
+ }
+ component "External ECU simulator\nUserspace fixture or kernel CAN test" as ECU
+ MCU -- ECU : simulated CAN / ISO-TP traffic
 }
-cloud "External NTRIP test caster" as CASTER
-GW -- BROKER : Existing host uplink
-GW -- CASTER : Existing host uplink
-CLI -- TCU : Authenticated management / observation
-SIP -- VEH : SOME/IP + SD
-DOIP -- VEH : DoIP / UDS
-note bottom of TCU
-13 proposed processes: 9 platform business services + 4 applications.
-Adapters, libraries and privilege helpers are not extra business services.
-Only connectivity-service controls external routes.
-No real modem / Wi-Fi radio / GNSS receiver is required.
+actor "CLI / signal / fault harness\nExternal test equipment" as CLIENT
+CLIENT -- DD
+CLIENT -- CD
+CLIENT ..> TESTNET
+note bottom of NET
+These are separate test compositions, not two product Drivers
+required by the target. A combined seven-service deployment,
+systemd/Health/Lifecycle/Config runtime and full resource acceptance
+remain integration work. IPC endpoint failure is independent of WAN.
+end note
+note bottom of EP
+Linux fixture has no host/Internet uplink or NAT.
+Host management routes are unchanged.
+A future app/Internet fixture needs a reviewed manifest.
 end note
 @enduml

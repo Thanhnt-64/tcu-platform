@@ -6,6 +6,8 @@ Status: **Engineering draft for review**. Author: delegated application analyst,
 
 This is externally observable system behavior. Process allocation, IPC, libraries and thread models belong to SYS.3/SWE design. The educational profile is named **APP-PROFILE-1**. Budgets are proposed acceptance thresholds, not measurements proving BBB capacity.
 
+Current allocation note2026-12-19: user later selected CLI→ADA→RemoteDiag→local Diagnostic or→MCU→external ECU. [SYS-RD](remote-diagnostic-addendum.md), [SYS-LD](local-diagnostic-addendum.md), [SYS-MCU](mcu-communication-addendum.md) and [SYS.3 disposition](../sys3/implementation-allocation.md) refine that implementation slice. Durable cloud command/job/result-ACK/restart requirements below retain IDs but are deferred; current RemoteDiag does not own their durable store. Future workflow owner remains a design/review gate. APP-PROFILE-1 concurrent-job/load assumptions are acceptance candidates, not the implemented ADA FIFO profile or existing test load.
+
 ## 1. Common application contract
 
 - Request envelope: `schema_version=1`, `request_id` (UUID text), authenticated `principal`, `operation`, `parameters`; cloud additionally carries `issued_at_utc` and `expires_at_utc`. CLI identity comes from its authenticated local channel, never trusted from caller-supplied text alone.

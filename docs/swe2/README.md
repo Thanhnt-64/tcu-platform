@@ -1,8 +1,15 @@
 # SWE.2 — Software architectural design
 
-Trạng thái: bắt đầu ConfigMgr qua Q&A với user, 2026-12-05, Asia/Saigon. Chưa architecture baseline, implementation hoặc product verification.
+Trạng thái cập nhật2026-12-19: có working architecture cho core/diagnostic executables và ConfigMgr declaration design; chưa user baseline hoặc whole-software acceptance. [SYS.3 allocation](../sys3/implementation-allocation.md) chỉ ra current ownership và gaps.
 
-## Current increment
+| Package | Kiến trúc / interface / evidence |
+|---|---|
+| Power / Connectivity / VehicleData | [Architecture/components/execution](core-services-architecture.md), [ICD](../swe3/core-services-interface-contract.md), [units](../swe3/core-services-detailed-design.md), [reports](../verification/core-services-verification.md) |
+| Diagnostic ADA / RemoteDiag / local server / MCU | [Current native design](../swe3/diagnostic-design.md) chứa architecture/binding/execution allocation; [trace](../verification/ipc-correction-trace.md), [reports](../verification/ipc-correction-verification.md). Kiến trúc và detail hiện collocated, không tạo bản SWE.2 competing |
+| ConfigMgr | [Architecture](configuration-manager-architecture.md), [detailed skeleton](../swe3/configuration-manager-detailed-design.md); business bodies/runtime để sau theo user |
+| Lifecycle / Health / Positioning và4apps | Service SRS hoặc SYS.2 intent; detailed architecture/implementation chưa trong current increment |
+
+## ConfigMgr history và cách làm
 
 User request tiếp theo đã mở [Power / Connectivity / VehicleData implementation architecture](core-services-architecture.md), gồm ownership/API/execution, finite profiles, fixture/Linux boundary và hai PlantUML sources. [Verification](../verification/core-services-verification.md) ghi evidence hiện hành; ConfigMgr phần dưới vẫn là declaration-only scope đã chọn.
 

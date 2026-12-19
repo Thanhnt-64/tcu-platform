@@ -14,6 +14,8 @@ Source layout ở [sourceCode/README.md](sourceCode/README.md). Sau clone, chạ
 
 ## Tài liệu theo process
 
+Đường đọc mới: [SYS→SWE→code/evidence allocation](docs/sys3/implementation-allocation.md), [core native ICD](docs/swe3/core-services-interface-contract.md) và [verification strategy](docs/verification/strategy.md). SYS.3/catalog/diagrams đã theo current ownership; [doc review](docs/verification/spec-sync-review.md) ghi impact và phần còn thiếu, không tự baseline hoặc PASS toàn SYS/SWE.
+
 - [SYS.1 — Stakeholder requirements](docs/sys1/stakeholder-requirements.md): bản tổng hợp để review.
 - [SYS.2 — System requirements](docs/sys2/README.md): Vehicle Data, Platform và Applications; source inputs vẫn giữ để truy vết.
 - [SYS.3 — System architecture](docs/sys3/system-architecture.md) và [service catalog](docs/sys3/service-catalog.md): reusable platform, mỗi business service một process; app tách riêng.

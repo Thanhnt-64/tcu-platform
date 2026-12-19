@@ -1,29 +1,40 @@
 @startuml network-failover
-title Proposed real Linux path switch and independent app recovery
-participant "Fault harness" as TEST
-participant "Linux netdev / routes\nIsolated TCU runtime" as OS
-participant "connectivity-service\nSole path-policy owner" as NET
-participant "cloud-mqtt-app / ntrip-app\nSeparate session owners" as APP
-participant "Broker fixture / external caster" as REMOTE
-TEST -> OS : Down wifi-sim0 or inject path loss
-NET -> OS : Probe two configured fixture targets
-OS --> NET : Path probe failures / observed link-down
-NET -> NET : 3 failed rounds for probe loss; link-down immediate
-NET -> OS : Select cell-sim0 route; preserve vehicle / management routes
-OS --> NET : Effective route confirmed, target <= 2s after selection
-NET -> APP : Path generation + reason, <= 500ms after effective route
-APP -> APP : Close / recreate affected protocol session
-APP -> REMOTE : Reconnect over selected Linux path
-REMOTE --> APP : Protocol handshake / response
-TEST -> OS : Record route lookup + interface packet counters / capture
-note over TEST, REMOTE
-Evidence must prove actual packet path change.
-App reconnect budget is separate from routing budget.
-Broker/caster-only failure does not prove path unavailable.
-Linux does not guarantee existing TCP changes source interface.
-end note
+title SYS.3 Linux route effect and independent future app recovery
+participant "Isolated fault harness" as TEST
+participant "Linux tcu-core namespace" as OS
+participant "connectivity-service(linux)" as NET
+participant "Controlled UDP fixtures" as PEER
+participant "Consumer / future MQTT-NTRIP app" as APP
+TEST -> OS : Provision fixed veth / source tables / protected set before startup
+NET -> OS : Pin scope identity; inspect links / addresses / rules / routes
+NET -> PEER : 2targets/path, source-device bound probes
+PEER --> NET : correlated on-time echo or failed / missing slot
+TEST -> OS : Down wifi-sim0 or inject reachability loss
+NET -> NET : Observed readiness loss immediate; probe loss uses3rounds
+NET -> NET : Select candidate; pin decision / evidence / gate / expiry
+NET -> OS : Recheck fingerprint and current decision before effect
+NET -> OS : Replace only owned default (protocol186 / metric4242)
+alt Kernel ACK / verification outcome uncertain
+ NET -> OS : Read-only reconcile; no blind write replay
+ NET -> NET : Preserve earliest effect lower bound and original deadline
+else Route acknowledged
+ NET -> OS : Fresh route dump + unbound kernel FIB lookup
+ NET -> PEER : New unbound UDP canary
+ PEER --> NET : echo with expected source / egress
+ NET -> NET : Publish verified effect only after evidence
+ NET -> APP : Current status / generation (bounded observation contract)
+end
+opt App implementation added later
+ APP -> APP : Recreate affected protocol session with separate recovery budget
+end
+TEST -> OS : Capture actual headers on both paths; compare protected routes/rules
 TEST -> OS : Restore Wi-Fi
-NET -> OS : Verify 30 seconds continuously reachable
-NET -> OS : Switch back according to configured preference
-NET -> APP : New effective path generation
+NET -> NET : Require30s continuous preferred-path evidence before return
+note over TEST, APP
+Actual Linux path is BLOCKED on Cloud without capabilities.
+Policy fixture never marks verified effect / NETWORK_AVAILABLE.
+2s decision-to-route and500ms actual-effect-to-publish remain targets;
+late verification cannot reset their markers or prove parent timing.
+No modem/RF or current MQTT/NTRIP app acceptance.
+end note
 @enduml

@@ -2,6 +2,8 @@
 
 Working engineering design cho user request tiếp tục ba service sau a6c1095. Đây là allocation để implement/review, không là user baseline hay xác nhận toàn bộ SWE.1 đã Verified. Input gốc: [Power](../swe1/power-manager-requirements.md), [LC–Power](../swe1/lifecycle-power-contract.md), [Connectivity](../swe1/connectivity-manager-requirements.md), [network profile](../swe1/connectivity-network-profile.md), [VehicleData](../swe1/vehicle-data-requirements.md), [CAN profile](../swe1/vehicle-data-signal-profile.md).
 
+Source/evidence revision `9d6f645`; [SYS.3 allocation](../sys3/implementation-allocation.md) giữ parents và cross-service gaps. [Native ICD](../swe3/core-services-interface-contract.md) định nghĩa operation IDs/DTO/error/retry/observation cụ thể; [SWE.3](../swe3/core-services-detailed-design.md) giữ function/state algorithms. Không dùng overview này thay exact consumer contract.
+
 ## 1. Deployment và ownership
 
 Ba business owner là ba process: `power-service`, `connectivity-service`, `vehicle-data-service`. Cùng dùng native binderSocket Driver hiện có; application/driver simulation tách khỏi business. Mỗi owner có public read/business API và một privileged fixture interface trong cùng process. Fixture endpoint không là business service/process mới.
@@ -77,3 +79,31 @@ Decision pins candidate/config-override/gate revisions, evidence/not_after và s
 PP-003, VD-DP-002/003 và NET-DP-004 có working binding/clock/identity/fence decisions ở trên. PP-004/VD-DP-004/NET-DP-005 cần measurements, native Driver/kernel allocations và Ubuntu/BBB evidence; không closed từ code existence. NET-DP-002 có scoped Linux implementation, actual namespace/route test vẫn cần privilege. Config owner adoption/real Lifecycle participants chưa được triển khai trong increment này, không tự baseline CP/LP gates.
 
 [Checkpoint](../project/core-services-progress.md) giữ commands/findings/pending. Unit controlled-clock tests không thay real time/OS/Ubuntu acceptance. Main là author và direct/self-reviewer, không có independent reviewer trong task này; user chưa yêu cầu sub-agents. Current verification và trace được ghi khi executable/test harness hoàn tất.
+
+## 8. Component allocation và execution interfaces
+
+| Component / instance trong mỗi service | Input → responsibility → output | Execution / dependency boundary |
+|---|---|---|
+| Native main +root Mgr | Trusted credential/Driver setup → construct root, publish business+fixture → readiness line/wait/Stop | Một root/process, injected Binder; không singleton shared toàn platform |
+| Interface Proxy/Stub +Types | Typed request/auth envelope → codec/schema/dispatch → typed response hoặc native transport error | Native RPC worker; không chuyển sync response qua MainLooper |
+| InputMgr | Native peer-disconnect callback → coalesce endpoint IDs → root authority/subscription update | Handler/MainLooper riêng;≤64pending peer IDs, overflow invalidates conservatively |
+| Pure State | Verified caller +explicit now +typed input → coherent business state/mutation → snapshot/outcome | Root state mutex; không socket/OS/own thread; clock/test injection không mutable state xuyên process |
+| Root notifier | State/event revision → latest slots → typed listener callback | Notifier thread; copy under lock rồi external RPC ngoài lock; callbacks không là owner apply-confirm |
+| Vehicle Power worker | Need refresh/cache boundary → public Power Proxy → current assessment/unconfirmed reason | Một refresh in-flight≤50ms, bình thường500ms retry cadence; input/read vẫn có lock riêng để tiến triển |
+| Connectivity adapter worker | Inspection/probe evidence → decision → scope/current-fence/OS effect/reconcile | Một serialized writer; no lock across netlink/UDP. Atomic stop flag giới hạn pending I/O, không rollback kernel effect |
+
+Requirement allocation cụ thể100IDs ở [verification trace](../verification/core-services-verification.md); đó là code/test disposition, không tự đóng mọi requirement. Config StorageWorker là design của ConfigMgr, không áp vào volatile Power/Vehicle/override bằng cách thêm database hoặc hidden shared store.
+
+## 9. Startup, dependency-loss và stop
+
+Startup kiểm trusted identity/host boot trước publication. Manager có shared ownership trước Start workers; peer callbacks capture weak owner, fixture bridge cũng weak. Connectivity drop capability trước Logger/Process threads. Publish business và fixture trên cùng native endpoint; lỗi composition phải Stop/join rồi Process.stop, không để orphan worker.
+
+Power startup input/gate UNKNOWN, current ignition UNAVAILABLE và không hold budget. Vehicle API có thể read-ready trước source/Power sample; optional values/current confidence phản ánh thiếu dữ liệu. Connectivity fixture-ready không có nghĩa Linux network available; Linux scope/manifest không hợp lệ giữ not-ready. Mất gate chặn new route/hold/override theo domain; mất Power chỉ bỏ Vehicle current ignition confidence. Driver outage/reconnect campaign và full authority re-establishment vẫn gate, không claim tự recovery chỉ từ peer-loss callback.
+
+Stop root trước native Process: đóng admission/domain stopping, clear observer slots, signal workers, join I/O/notifier, deactivate InputMgr, quit/join MainLooper; sau đó dừng native Process. Time transitions được evaluate lại trên calls/ticks, không kéo TTL vì notifier trễ. Scope này là cooperative owner stop, chưa Lifecycle prepare/drain/enforce hoặc global5s acceptance. Leave installed network route, no destructive cleanup/rollback.
+
+## 10. Design rationale và known deviations
+
+Native concurrent RPC workers +state mutex giữ sync API model user chọn. Một MainLooper cho external events không serialize mọi business call; một dedicated blocking-I/O worker giữ domain lock ngắn. Composition ownership thay singleton cho dependency injection/lifetime/testability. Pure State cho phép boundary tests bằng explicit clock; tests đó không thay real-time/performance measurements.
+
+Current profile deliberately fixed: chưa real Config owner protocol, Lifecycle participant/supervisor, Health report và full audit/byte accounting. Count caps/4KiB wire guard không chứng minh aggregate pending requests, source framework queues hoặc RSS/CPU targets. New functions theo ICD đã có code; phần còn thiếu giữ TASK-042/043 và requirement trace, không đổi SWE.1 acceptance thành behavior đã implement cho khớp.

@@ -124,4 +124,4 @@ Supervisor unknown/mất state: fail closed cho new admission/rearm; giữ expli
 Chỉ operator authorized new-run sau confirmed old STOPPED mới tạo control_epoch/process instances mới; INCOMPLETE không đủ rearm. Quy tắc này không cấm normal same-epoch authority resync trước accepted stop.
 Active manifest/deadline không hot-reset bởi config; exact apply/restart semantics thuộc pinned profile và LP-002/003.
 PP-002 đã có proposed semantic contract; LP-002 actual latch/unit/cgroup/timer/manifest/DAG, LP-003 binding/auth/replay, LP-004 finite budgets/timing measurements và LP-006 participant adoption còn mở.
-Power PP-003/004 chưa đóng; sơ đồ và Markdown checks không thay runtime tests. Tất cả product verification **NOT RUN**.
+Power PP-003 có working native binding/clock/fence và fixture implementation, [core ICD](../swe3/core-services-interface-contract.md)/[tests](../verification/core-services-verification.md) giữ current evidence. PP-004 và real Lifecycle participant/supervisor/stop timing/resource gates chưa closed. Full shared Lifecycle–Power campaign NOT RUN; fixture STOPPING/hold tests không thay real contract integration hoặc target acceptance.

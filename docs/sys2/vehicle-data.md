@@ -1,6 +1,6 @@
 # SYS.2 — Vehicle Data working specification v0.3
 
-Source: SYS.1 STK-002/STK-020. User đồng ý quality revision trong chat ngày 2026-11-18. Chưa baseline SYS.2; chưa có product test evidence. User đã đồng ý notification/latest-state/slow-consumer principles ngày 2026-11-18; timing/resource budgets chưa chốt.
+Source: SYS.1 STK-002/STK-020. User đồng ý quality revision trong chat ngày 2026-11-18. Chưa baseline SYS.2 hoặc target acceptance. User đã đồng ý notification/latest-state/slow-consumer principles ngày 2026-11-18; timing/resource budgets chưa chốt. Current `9d6f645` có [software design/ICD](../swe3/core-services-interface-contract.md) và [scoped results](../verification/core-services-verification.md); [SYS→SWE allocation](../sys3/implementation-allocation.md) giữ trace, không tự biến planned scenarios thành SYS.5 PASS.
 
 ## Signal catalog — agreement giữ nguyên
 
@@ -45,7 +45,7 @@ Các ID SYS-VD-001..015 từng nêu trong chat là draft trước baseline; bả
 | SYS-VD-014 | Consumer chậm không chặn ingest hoặc consumer khác; tài nguyên phục vụ consumer hữu hạn | Pause một consumer, ingest và consumer khác tiếp tục trong budget TBD |
 | SYS-VD-015 | Khi không bảo đảm continuity, consumer nhận biết cần resync và lấy lại latest state; backlog không được trình bày như current state | Consumer chậm/reconnect/gap rồi resync |
 
-Event history cần giữ đủ (ví dụ mọi ignition transition) là nhu cầu riêng; không dựa vào latest-state notification. Cơ chế snapshot/subscribe, gap detection, buffer và transport chưa chọn. Deadline sync, notification, interruption detection và consumer quotas phải chốt trước baseline/acceptance test.
+Event history cần giữ đủ (ví dụ mọi ignition transition) là nhu cầu riêng; không dựa vào latest-state notification. Current binding chọn atomic initial/Activate/latest slot, confidence lease/CheckObservation trên native binderSocket, mô tả tại [ICD](../swe3/core-services-interface-contract.md). Timing/byte quotas vẫn cần measurements trước acceptance; lựa chọn cơ chế không thay requirement hoặc là bằng chứng mọi race đã test.
 
 Revision v0.3 bổ sung notification đã được user chốt; không thay scope sang lossless stream.
 

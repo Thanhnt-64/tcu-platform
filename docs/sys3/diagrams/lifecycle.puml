@@ -1,45 +1,39 @@
 @startuml lifecycle
-title Proposed lifecycle - independent services and abrupt loss simulation
-participant "Harness / operator" as USER
-participant "systemd" as OS
-participant "power-service" as POWER
-participant "configuration-service" as CFG
-participant "lifecycle-service" as LIFE
-participant "health-service" as HEALTH
-participant "Other platform services / apps\nIndependent processes" as BUSINESS
-database "Business-owned stores" as DB
-OS -> POWER : Start
-OS -> CFG : Start
-OS -> LIFE : Start
-OS -> HEALTH : Start
-OS -> BUSINESS : Start independently according to dependencies
-BUSINESS -> CFG : Read owner config / revisions
-BUSINESS -> DB : Recover committed owner records
-BUSINESS -> HEALTH : Lifecycle / readiness / health reports
-USER -> POWER : Simulated ignition input
-POWER -> LIFE : Ignition value + quality / authoritative context
-POWER -> BUSINESS : Current input context / changes
-LIFE -> BUSINESS : Operating context, not business decision override
-note over LIFE, BUSINESS
-Stale ignition does not force global standby.
-Each business applies documented eligibility and config rules.
-end note
-alt Software stop while power remains
- USER -> LIFE : Software stop request
- LIFE -> BUSINESS : Stop admission / prepare stop, overall deadline 5s
- BUSINESS -> DB : Owner-specific best-effort commit / close
- BUSINESS --> LIFE : Completion or timeout
- LIFE --> USER : Stop outcome and unfinished owners
- LIFE -> OS : Final stop / enforce remaining deadline
- OS -> BUSINESS : Terminate when deadline reached
-else Abrupt power-loss test
- USER -> OS : Harness terminates TCU workloads without cleanup
- note over BUSINESS, DB
- No flush or final message guarantee.
- Only committed records may survive.
- BBB physical power is not cut.
- end note
- OS -> BUSINESS : Next start
- BUSINESS -> DB : Recovery; remote diagnostic marks running jobs interrupted
+title SYS.3 target Lifecycle coordination (draft, not current runtime)
+actor "Authorized operator / fixture" as USER
+participant "Outside supervisor / enforcer" as SUP
+participant "LifecycleMgr (planned)" as LIFE
+participant "PowerMgr" as POWER
+participant "Owner services / apps" as OWN
+participant "Outside exit observer" as OBS
+USER -> LIFE : RequestSoftwareStop(immutable operation / scope / not_after)
+LIFE -> SUP : Admit stop intent / manifest / control epoch
+SUP -> SUP : Pin accepted_at=t0 and shared deadline=t0+5s
+SUP --> LIFE : Accepted record / immutable deadline
+LIFE --> USER : Acceptance or queryable uncertain outcome
+LIFE -> POWER : STOPPING gate (observed asynchronously)
+POWER -> POWER : Block new acquire/renew; holds do not extend stop
+LIFE -> OWN : Prepare/drain within remaining shared budget
+OWN -> OWN : Owner-specific bounded cancel / durable commit / cleanup
+OWN --> LIFE : Owner cleanup outcome (not process-exit proof)
+opt Lifecycle crashes after admission
+ SUP -> SUP : Keep original latch/deadline if supervisor survives
+ USER -> SUP : Query existing stop record, do not rearm
 end
+SUP -> OWN : Enforce remaining processes by original deadline
+SUP -> LIFE : Stop coordinator within same scope
+OBS -> SUP : Confirm exit of manifest process instances
+SUP --> USER : GRACEFUL / FORCED / INCOMPLETE at deadline
+note over SUP, OBS
+Admission target1s is separate from5s after acceptance.
+Do not claim5s from request if admission consumed extra time.
+Late exit evidence does not rewrite the frozen deadline verdict.
+Supervisor/observer are outside TCU workload/Driver dependency.
+end note
+note over POWER, OWN
+Current core implementation uses authenticated fixture gate only.
+Lifecycle runtime, supervisor units, Health/Config adoption and
+full stop/abrupt-loss campaigns remain planned.
+Source LOST is distinct from ignition OFF and observed process exit.
+end note
 @enduml

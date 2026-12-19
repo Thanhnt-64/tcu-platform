@@ -621,7 +621,7 @@ No actual action is authorized by a saved `idle_eligible=true` result. A future 
 
 ## 7. Planned verification scenarios
 
-All cases below are **NOT RUN**. Use controlled clocks/adapters for component tests and distinct Ubuntu processes for IPC/restart integration.
+Các VPWR cases dưới là full planned acceptance catalog tại thời điểm authoring. [Current verification](../verification/core-services-verification.md) ghi selected assertions đã chạy ở units/nativeIPC, không tự PASS toànVPWR case. Use controlled clocks/adapters for component tests và distinct target processes cho IPC/restart acceptance; UbuntuBBB/timing/resource/full-loss campaigns còn pending.
 Normal ignition fixtures must continue valid samples at the catalog cadence when testing15/60-second hold boundaries; otherwise the3-second stale rule correctly blocks idle first.
 
 | Case | Setup / action | Expected evidence |

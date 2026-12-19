@@ -10,7 +10,7 @@ Actors ngoài: vehicle/ECU simulator, MQTT backend/consumer, GNSS receiver simul
 
 ## Nhu cầu đã được thống nhất
 
-Mỗi STK là nhu cầu stakeholder. Cách đo và allocation sẽ được truy vết trong SYS.2/3; chưa có test Pass. IDs được cấp trong bản tổng hợp, không hàm ý user đã review từng câu chữ.
+Mỗi STK là nhu cầu stakeholder. Cách đo và allocation được truy vết trong SYS.2/3. Đã có scoped software evidence ở các increment sau; chưa STK/system acceptance hoặc Ubuntu/BBB validation. IDs được cấp trong bản tổng hợp, không hàm ý user đã review từng câu chữ.
 
 | ID | Nhu cầu | Nguồn agreement |
 |---|---|---|
@@ -67,3 +67,9 @@ CAN và SOME/IP triển khai độc lập, không yêu cầu hợp nhất signal
 ## Architecture constraint bổ sung từ user — 2026-11-18
 
 Xây reusable automotive business platform (tham khảo tư duy AAOS/AUTOSAR Adaptive và contract CommonAPI, không claim tương thích). Platform có business API/event ổn định; mỗi business service một process. App tích hợp/giao thức bên ngoài nằm tầng trên và mở rộng độc lập, driver/adaptation giả lập tầng dưới. Remote Diagnostic workflow là platform business, tách Diagnostic execution; không để cloud transport sở hữu business job. Đây là constraint mới thay proposal gom 7 process, không thay protocol scope hoặc mô phỏng ECU response.
+
+## Clarification và allocation hiện hành — cập nhật2026-12-19
+
+Các tên/trách nhiệm diagnostic của đoạn2026-11-18 ở trên là mốc lịch sử. User sau đó chọn CLI→ADA→RemoteDiag→local Diagnostic hoặc→MCU→external ECU simulator; ADA validation/orchestration, RemoteDiag bridge, Diagnostic phục vụ chính TCU, MCU PN/CAN/ISO-TP. Xem [SYS.3](../sys3/system-architecture.md) và [diagnostic addenda](../sys2/remote-diagnostic-addendum.md). Cloud durable job/ACK/restart intent vẫn giữ ID; ngoài synchronous CLI increment, future workflow owner cần chốt trước triển khai. Không suy RemoteDiag bridge đã cung cấp durable jobs.
+
+User chọn native binderSocket reuse và tiếp tục Power/Connectivity/VehicleData sau diagnostic. [Allocation/coverage](../sys3/implementation-allocation.md) liên kết20STK với system/software specs và scoped evidence. Code/progress không thay stakeholder intent: actual Linux route requirement vẫn cần actual proof, fixed configuration chưa đáp ứng live owner adoption. SYS.1 không thêm chi tiết class/API/timer từ code; nhu cầu/app deferred và constraints Ubuntu/simulation/mỗi business service một process giữ nguyên.

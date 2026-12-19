@@ -1,8 +1,12 @@
-# Handoff — Power / Connectivity / VehicleData
+# Handoff — SYS/SWE sync sau core implementation
 
 Đọc [SKILL.md](../../SKILL.md), [status](status.md), [checkpoint](core-services-progress.md), [source/demo guide](../../sourceCode/core-services.md) và [verification/trace](../verification/core-services-verification.md).
 
-User giao tiếp tục ba service sau diagnostic correction a6c1095 đã push. Main tự implement/test/direct review; không có yêu cầu agents hoặc push cho increment mới. Một business service/process, native typed binderSocket theo ADA, layout/dependencies/format đúng project convention. Submodule vẫn pin085a152 sạch.
+User giao tiếp tục ba service sau diagnostic correction a6c1095 đã push. Main tự implement/test/direct review; core9d6f645 đã push sau yêu cầu user. Task tiếp theo chỉ đồng bộ document/spec, không code hoặc rewrite published history. Một business service/process, native typed binderSocket theo ADA, layout/dependencies/format đúng project convention. Submodule vẫn pin085a152 sạch.
+
+## Tài liệu đã đồng bộ
+
+[SYS→SWE allocation](../sys3/implementation-allocation.md) → [SYS.3 catalog](../sys3/service-catalog.md) → [core ICD](../swe3/core-services-interface-contract.md)/[units](../swe3/core-services-detailed-design.md) → [verification strategy](../verification/strategy.md)/[doc review](../verification/spec-sync-review.md). SYS.3 diagnostic ownership/topology và6PlantUML đã theo current design; original requirement bodies/IDs/timing targets giữ nguyên. Future durable workflow owner/actual Linux/kernel/full management/resources acceptance vẫn mở.
 
 ## Có gì để review/chạy
 
@@ -20,7 +24,7 @@ python3 tools/run_core_services.py
 ## Bước tiếp theo
 
 1. User review source/API/business theo source guide; dùng demo `status`, `wifi-down`, `wifi-up`, `hold-test` để quan sát. Giữ fixed profile và callback semantics trong [SWE.2](../swe2/core-services-architecture.md).
-2. Nếu user giao push, kiểm worktree/commit rồi publish đúng một core increment mới trên project-setup. Không amend a6c1095 hoặc merge master. Nếu resume giữa chừng, checkpoint có commands/finding/remaining, đừng dựa vào câu “PASS” để bỏ qua final checks.
+2. Nếu user giao push doc sync, kiểm worktree/commit rồi publish đúng một documentation commit mới trên project-setup. Core9d6f645 đã publish; không amend nó hoặc a6c1095, không merge master. Nếu resume giữa chừng, checkpoint có commands/finding/remaining, đừng dựa vào câu “PASS” để bỏ qua final checks.
 3. TASK-042 cần isolated Ubuntu có NET_ADMIN/NET_RAW/SYS_ADMIN để chạy `python3 tools/check_connectivity_linux.py`. Không nới môi trường Cloud để tự nhận actual route PASS. Thêm fault/ACK/drift/restart/publish timing theo trace; runner cơ bản chưa thay full NET-SIM-1.
 4. TASK-043/028: ConfigMgr runtime rồi real owner adoption, Lifecycle/supervisor và Health integration, measured resource/byte quotas; scope riêng cần được chọn cho increment sau. Không fill Config business ngầm.
 5. TASK-024 giữ broader verification strategy; TASK-039 vẫn MCU kernel acceptance. Chỉ rerun checks theo impact; không tự chạy lại420s diagnostic retention khi old business/wire/hash không đổi.

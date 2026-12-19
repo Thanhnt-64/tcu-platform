@@ -1,5 +1,7 @@
 # Software Requirements Specification — RemoteDiag Service
 
+Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
+
 ## Vai trò của tài liệu
 
 RemoteDiag chuyển diagnostic giữa ADA và backend local hoặc MCU. Nó giữ các budget chờ, kiểm tra record API và ghép chunks để trả đủ hoặc báo dữ liệu chưa đầy đủ.
@@ -15,7 +17,7 @@ ADA quyết định nghiệp vụ và kiểm tra nội dung UDS; MCU xác địn
 
 *Biên tập cách trình bày ngày 2026-12-06. Đọc [quy ước trình bày spec](reading-guide.md); các ID, giới hạn và trạng thái Proposed/deferred vẫn giữ phạm vi đã ghi.*
 
-Document: SRS-RD-001. Version:1.0 engineering draft. Ngày:2026-11-22. Owner: `remote-diagnostic-service`. Tổng hợp user-reviewed scope và MCU contract hiện tại; chưa implementation hoặc whole-system baseline. Đây là standalone SWE.1 artifact từng thiếu trong package đã push.
+Document: SRS-RD-001. Version:1.0 engineering draft. Ngày:2026-11-22. Owner: `remotediag-service` (tên process cũ remote-diagnostic-service đã thay). Tổng hợp user-reviewed scope và MCU contract; current implementation ở link đầu tài liệu, chưa whole-system baseline. Đây là standalone SWE.1 artifact từng thiếu trong package đã push.
 
 ## 1. Purpose, sources and precedence
 

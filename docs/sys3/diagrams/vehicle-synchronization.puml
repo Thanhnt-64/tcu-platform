@@ -1,35 +1,39 @@
 @startuml vehicle-synchronization
-title Proposed reusable vehicle-data latest-state synchronization
-participant "CAN source simulator\nSpeed / fuel only" as SOURCE
-participant "CAN adapter\nModule inside vehicle-data-service" as ADAPTER
-participant "vehicle-data-service\nOwns speed/fuel and projects ignition" as VD
-participant "power-service\nAuthoritative ignition" as POWER
-participant "telemetry-app / other consumer" as CLIENT
-SOURCE -> ADAPTER : CAN frame
-ADAPTER -> VD : Decoded signal sample / validation outcome
-VD -> VD : Update last valid value, receive time and independent statuses
-VD -> POWER : Read / observe ignition context
-POWER --> VD : Value / quality / original receive time / revision
-VD -> VD : Read-only projection, no freshness-age reset
-CLIENT -> VD : Begin latest-state observation
-VD -> VD : Establish coherent snapshot R and successor stream
-VD --> CLIENT : boot_id, revision R, current snapshot
-SOURCE -> ADAPTER : Meaningful value / status change
-ADAPTER -> VD : Sample
-VD --> CLIENT : revision R+1 state update
-alt Consumer slow
- VD -> VD : Bounded coalescing / continuity-loss detection
- VD --> CLIENT : RESYNC_REQUIRED or observable connection closure
- CLIENT -> VD : Re-establish observation
- VD --> CLIENT : Current snapshot, not old backlog as current
-else Vehicle data process restarted
- VD -> VD : New boot_id; values UNAVAILABLE until valid input
- CLIENT -> VD : Reconnect
- VD --> CLIENT : New-generation snapshot
+title SYS.3 current VehicleData ownership and observation fence
+participant "Authenticated frame fixture\nExternal producer" as SOURCE
+participant "vehicle-data-service" as VD
+participant "power-service\nCanonical ignition" as POWER
+participant "Native typed consumer/listener" as CLIENT
+SOURCE -> VD : SetSource / InjectFrame(speed or fuel CAN envelope)
+VD -> VD : Pin ingress before lock; validate / update last-valid and quality
+VD -> POWER : GetPowerContext (bounded typed current read)
+POWER --> VD : exact owner identity / origin / quality / evaluated_at
+VD -> VD : Keep last_known; current confidence has finite cache ceiling
+CLIENT -> VD : ObserveState(listener bound to caller endpoint)
+VD -> VD : Under same lock: capture R + reserve latest slot
+VD --> CLIENT : Initial R + subscription + valid_until
+SOURCE -> VD : Meaningful update R+1 before activation
+VD -> VD : Keep final successor in bounded latest slot
+CLIENT -> VD : ActivateObservation(subscription, R)
+VD -> CLIENT : OnChanged(newest R'>R) after initial reply
+CLIENT --> VD : bounded callback ACK
+loop Consumer checks continuity within lease
+ CLIENT -> VD : CheckObservation(subscription)
+ VD --> CLIENT : lease / delivered revision or RESYNC_REQUIRED
 end
-note over VD, CLIENT
-Latest state is not lossless event history.
-Repeated same-value input refreshes receive age.
-SOME/IP remains an independent app, with no mandatory CAN fusion.
+alt Slow / broken consumer
+ VD -> VD : Close logical subscription after bound
+ CLIENT -> CLIENT : Missing lease / failed check => unconfirmed
+ CLIENT -> VD : Observe again for current snapshot
+else Power unavailable or cache expires
+ VD -> VD : current=null / UNCONFIRMED, preserve exact last_known
+ CLIENT -> VD : ReadSnapshot
+ VD --> CLIENT : local speed/fuel still available; history is not current
+end
+note over VD, POWER
+No canonical ignition freshness timer in VehicleData.
+Host boot_id differs from per-process generation.
+Same-value valid frame refreshes origin without mandatory event.
+Current CAN input is IPC fixture, not SocketCAN ingestion.
 end note
 @enduml

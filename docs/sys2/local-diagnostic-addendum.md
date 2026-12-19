@@ -22,4 +22,4 @@ Date2026-11-22. Status: engineering allocation update for review. Sources: user 
 | Existing ECU-PROFILE-1 external server fixture | Separate from LOCAL-DIAG-1; unsupported local10/27 does not erase external simulator or future roadmap scope |
 | SYS.3 catalog Diagnostic executor label | Changed to local server for current diagnostic direction; see proposal and local SWE.1, not old external-client label |
 
-This closes parent allocation for **local server**; remaining ADA/RemoteDiag/MCU/global-catalog reconciliation is explicitly not claimed complete. No formal whole-system baseline or product test Pass.
+Local server parent allocation is implemented within the selected profile; [native design](../swe3/diagnostic-design.md), [current results](../verification/ipc-correction-verification.md) and [SYS.3 reconciliation](../sys3/implementation-allocation.md) supersede the earlier no-implementation status. Future durable cloud workflow owner, broader diagnostic scope and target acceptance remain open. No formal whole-system baseline or full product Pass.

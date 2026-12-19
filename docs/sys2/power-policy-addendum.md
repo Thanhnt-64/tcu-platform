@@ -21,7 +21,7 @@ Nhu cầu **hold có giới hạn, parking epoch và idle eligibility** do Custo
 | SYS-PWR-007 | CLI giải thích source/ignition quality, generation, epoch budget, hold owner/deadline và lý do eligibility hoặc API error. Tài nguyên và mutation retry có giới hạn; profile/config revision quan sát được, log không lộ token. Thay config không âm thầm gia hạn quyền đang tồn tại | STK-018/019/020; agent proposal | Status/error inspection, overload, restart-required config |
 | SYS-PWR-008 | Profile hiện tại chỉ mô phỏng quan sát và quyền trì hoãn. Trước khi dùng eligibility để thực thi sleep/wake phải review lại admission/commit race, restart recovery, workload completion và khả năng phần cứng. Chưa phân bổ board-power API cho MCU diagnostic hiện tại | Agent scope/architecture constraint, STK-001/003 | Review scope, no real board action; tracked gates |
 
-Detailed allocation: [PowerMgr SWE.1](../swe1/power-manager-requirements.md). Kịch bản sản phẩm chưa chạy; không dùng structural check làm bằng chứng runtime.
+Detailed allocation: [PowerMgr SWE.1](../swe1/power-manager-requirements.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3/ICD](../swe3/core-services-interface-contract.md). `9d6f645` có controlled state/native hold/Observe evidence tại [verification](../verification/core-services-verification.md); chưa full wall-clock/abrupt-loss/Lifecycle/UbuntuBBB campaign. Không dùng structural hoặc unit fake thay acceptance runtime cần thiết.
 
 ## 3. Impact lên kiến trúc hiện có
 
@@ -31,4 +31,4 @@ Detailed allocation: [PowerMgr SWE.1](../swe1/power-manager-requirements.md). K�
 - Chưa yêu cầu ADA, Diagnostic, telemetry hoặc NTRIP tích hợp hold ngay. Cần review nghiệp vụ từng client trước khi thay SRS của chúng; client fixture có thể kiểm chứng PowerMgr độc lập.
 - Không thêm một MCU điều khiển nguồn, daemon driver mới hoặc transport IPC mặc định. Binding, quyền caller và exact field contract là gate SWE.2.
 
-[SYS.3 catalog](../sys3/service-catalog.md) vẫn giữ allocation đã có; phần mở rộng này được đánh dấu proposal chờ review thay vì sửa ngầm thành accepted architecture. [Boundary diagram](../swe1/diagrams/power-boundary.puml) minh họa phương án đề xuất.
+[SYS.3 catalog](../sys3/service-catalog.md) đã phản ánh hold/idle implementation cùng power-service và fixture-vs-real gate boundary; numeric profile vẫn engineering proposal, không tự accepted từ code. [Boundary diagram](../swe1/diagrams/power-boundary.puml) minh họa target ownership; real Lifecycle integration chưa có.

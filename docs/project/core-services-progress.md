@@ -1,6 +1,6 @@
 # Power / Connectivity / VehicleData — implementation checkpoint
 
-Status: IMPLEMENTED ENGINEERING INCREMENT / USER REVIEW PENDING. User yêu cầu tiếp tục ba service sau diagnostic correction a6c1095 đã push. Branch project-setup, initial worktree clean. Không tạo sub-agent: user chưa giao parallel implementation trong task mới. Main trực tiếp implement/review/test; không gắn nhãn independent review. Final checkpoint phía cuối supersedes các pending trong lịch sử bên dưới.
+Status: IMPLEMENTED ENGINEERING INCREMENT / USER REVIEW PENDING. User yêu cầu tiếp tục ba service sau diagnostic correction a6c1095 đã push. Branch project-setup, initial worktree clean. Không tạo sub-agent: user chưa giao parallel implementation trong task mới. Main trực tiếp implement/review/test; không gắn nhãn independent review. Latest document-sync checkpoint phía cuối supersedes publication/pending trong lịch sử bên dưới; code9d6f645 đã push.
 
 ## Scope và decisions
 
@@ -55,3 +55,11 @@ Interactive demo status/wifi-down/status/wifi-up/hold-test/quit exit0, /workspac
 Main/fixture request wire ceiling4KiB, listener16KiB. Source guide/module READMEs, SWE.2/3+PlantUML, SWE.1current pointers, grouped100requirement trace/limits/main direct review vàsanitized evidence/source hashes đã viết. make review-check PASS: format102ownedfiles, architecture native guards,1065locallinks/559IDs/41PlantUML envelopes ở vòng đầu; finalhook sẽ kiểm lại staged result. Không protocol/hardware/diagramrender/wholeSWE acceptance từ structural checks.
 
 Author/test/directreview=main, không independent/useracceptance. Task041InReview; Task042actualLinuxBLOCKED; Task043realConfig/Lifecycle/Health/resourcesTodo. Không linkedruntime mới, không đổi submodule085a152. Chỉ còn amend unpublishedWIP51d59a1 thànhmộtfinal localcommit để bàn giao; không push khi chưa usergiao. Nếu bị ngắt ngay ở bướccommit: xem gitstatus, evidence/hashmanifest vàhookresult trước khiamend; không amend publisheda6c1095.
+
+## Document-sync checkpoint — sau publication9d6f645
+
+User đã yêu cầu và main đã push9d6f645 lênproject-setup (onecommit publication). Tiếp đó user yêu cầu update documents/spec SYS/SWE nếu thiếu; task mới documentation-only, noagents/no code edits/no forcepush/amend publishedhistory.
+
+Đã sửa SYS.3 old Diagnostic-executor/Remote-durable-job ownership thành ADA/Remote bridge/localserver/MCU, catalogue11serviceSRS/7executables/4appcandidates/Driverinfra;6PlantUML sources theo current design, Lifecycle diagram target-only. Added SYS→SWE allocation, core native ICD, expanded core SWE.2/3 algorithms, strategy draft cho SWE.4/5/6/SYS.4/5. SYS.1clarification/SYS.2addenda/SWE.1metadata/profile/indices vàprojecthandoff đồng bộ; durablejobs/realmanagement/actualkernelLinux/resources gaps giữ nguyên. DP-013documentallocation part reconciled, futureworkflow owner review vẫnopen.
+
+Final checks: make review-check PASS1299links/559IDs/41PlantUML envelopes, format102projectfiles/nativeguards/whitespace; normative comparisonPASS20STKrows+201matchingSYS/SWEtablerows+395SWErequirementblocks unchanged; all123projectsource/toolhashes từtested coremanifest unchanged. ICD inventory30distinctmethods/9APIIDs present;6SYS.3diagrams quotedlabels/envelope checked, fullrenderer unavailable, không render claim. [Review](../verification/spec-sync-review.md) đã ghi findings/impact/evidence/limits. Existing runtime JSONreports giữ nguyên, không rerun/fake newresults cho doc-only change. Stage chỉREADME/docs; lưuone local documentation commit trên9d6f645, không amend/push publishedhistory. TASK044InReview, TASK024strategyDraftInReview; publication phải theo user request riêng.

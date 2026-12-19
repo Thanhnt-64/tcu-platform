@@ -2,9 +2,9 @@
 
 Nguyên tắc được user xác nhận 2026-11-17: yêu cầu và thiết kế chốt phải lưu trong repo để tái sử dụng. Chi tiết quy trình dưới đây là đề xuất thực hiện.
 
-- Requirements spec ở docs/requirements: mục tiêu, hành vi, quality criteria, acceptance và ID.
-- Architecture/design spec ở docs/architecture: layer, ownership, deployment, sequence/state machine.
-- Interface spec sẽ ở docs/architecture/interfaces khi có contract: schema, version, error, timeout, reconnect/backpressure.
+- Requirements hiện hành ở docs/sys1, docs/sys2 và docs/swe1; docs/requirements giữ source input lịch sử, không override clarification mới.
+- System architecture hiện hành ở docs/sys3; software architecture/detail ở docs/swe2 và docs/swe3; docs/architecture giữ overview/ADRs/initial proposals.
+- Exact interface contract nằm cùng owning SWE package/public interface; [core ICD](../swe3/core-services-interface-contract.md), [MCU ICD](../swe1/mcu-interface-contract.md) là các ví dụ hiện hành. Không copy cạnh tranh sang thư mục interfaces chỉ để khớp proposal layout cũ.
 - Test procedure/results ở docs/verification; truy vết tới requirement và revision được kiểm tra.
 
 Mỗi spec ghi version tài liệu, status, author, reviewer và nguồn. Git giữ revision chính xác; version văn bản không thay commit SHA.
@@ -27,3 +27,7 @@ User xác nhận mọi diagram dùng PlantUML. Lưu source .puml, link từ spec
 - SYS.3: docs/sys3/system-architecture.md và diagrams/.
 - docs/requirements và docs/architecture/overview.md giữ nguồn thảo luận/proposal ban đầu; nếu mâu thuẫn, xem clarification mới và bộ sys tương ứng, không triển khai theo draft lịch sử.
 - Agent-completed draft không đồng nghĩa user Accepted; nguồn agreement và derived default phải phân biệt. User cho phép agents hoàn thiện local, chưa push/merge.
+
+## Reading path và evidence hiện hành
+
+[SYS→SWE allocation](../sys3/implementation-allocation.md) nối stakeholder/system parents tới owner/SRS/design/code/report. [Verification strategy](../verification/strategy.md) phân biệt SWE.4/5/6, SYS.4/5 objectives và actual-vs-planned evidence. Publish permission không tự accept profile; changes phải giữ ID/history và không hạ requirement cho khớp missing code.

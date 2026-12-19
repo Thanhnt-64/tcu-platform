@@ -1,6 +1,6 @@
 # SYS.2 / SYS.3 — Review and verification plan
 
-Trạng thái: review tài liệu và kế hoạch kiểm chứng; chưa có software/hardware implementation evidence. User ủy quyền agents hoàn thiện draft, không đồng nghĩa user đã chấp thuận mọi engineering default. Không dùng AI peer review như independent ASPICE assessment.
+Trạng thái: historical SYS.2/3 review/planned campaigns; current [allocation](../sys3/implementation-allocation.md), [strategy](strategy.md), [core report](core-services-verification.md) và [diagnostic report](ipc-correction-verification.md) có software evidence sau đó. Các campaign/reference load bên dưới chưa full-system acceptance. User ủy quyền hoàn thiện draft không đồng nghĩa chấp thuận mọi default; AI peer review không là independent ASPICE assessment.
 
 ## Scope và evidence types
 

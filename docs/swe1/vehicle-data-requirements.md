@@ -565,7 +565,7 @@ Nếu sau này nhận ConfigMgr keys: full-owner snapshot, schema/default source
 Không triển khai HOT threshold ngầm. Đề xuất HOT tương lai phải review ngay cách re-evaluate last-valid state, boundary/event và pin semantics trước enable.
 ConfigMgr unavailable không reset last confirmed actual; existing runtime tiếp tục snapshot đã pin. Startup config invalid báo NOT_READY/reason, không âm thầm dùng mapping khác.
 
-## 7. Planned verification — tất cả NOT RUN
+## 7. Planned acceptance catalogue — current executed scope ở verification
 
 Giữ exact revision/build/profile, Ubuntu/kernel, clock seed, input vectors và actual traces khi chạy; Markdown/vector arithmetic không là product test.
 

@@ -1,8 +1,8 @@
 # Verification workspace
 
-Workspace hiện có SYS.2/3 và SWE.1 engineering drafts, planned verification scenarios cùng review artifacts. [Core-service draft index](core-service-drafts.md) liên kết bốn service mới và peer reviews; [SWE.1 reading index](../swe1/README.md) liên kết các package trước đó.
+Workspace có requirements/design/planned cases và executed software evidence. Bắt đầu tại [verification strategy](strategy.md), [SYS→SWE allocation](../sys3/implementation-allocation.md) và [SWE.1 index](../swe1/README.md). [Core-service draft review](core-service-drafts.md) giữ historical spec review, không là current test report.
 
-Các checks đã thực hiện chủ yếu là review tài liệu, source/fixture inspection và structural links/IDs/PlantUML checks. Chưa có product test/runtime hoặc evidence phần cứng của TCU; các planned case vẫn NOT RUN. Tài liệu P0 cũ là lịch sử, không phải toàn bộ trạng thái hiện tại.
+Current reports: [diagnostic native correction](ipc-correction-verification.md) +[trace](ipc-correction-trace.md) tại a6c1095, [Power/Connectivity/VehicleData](core-services-verification.md) tại9d6f645. Có unit/sanitizer/native integration/fault/expiry assertions trong declared profiles; kernel/Linux actual acceptance bị BLOCKED trên Cloud, target Ubuntu/BBB/system campaigns chưa complete. Report PASS có exact scope, không tự Verified toàn requirement. P0/V1/V2 reports là historical theo revision.
 
 Evidence sau này cần test ID, requirement, commit/build, môi trường/phần cứng, setup, expected/actual, pass/fail và giới hạn.
 Log phải loại credential. Không đánh dấu test Pass nếu mới chuẩn bị procedure.

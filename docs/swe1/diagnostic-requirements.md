@@ -1,5 +1,7 @@
 # SWE.1 — Local Diagnostic server v0.1
 
+Current implementation/evidence update2026-12-19: published `a6c1095` có native typed Interface/Proxy/Stub, local server và kernel backend code. [Current design](../swe3/diagnostic-design.md), [requirement/code/case trace](../verification/ipc-correction-trace.md), [fresh reports](../verification/ipc-correction-verification.md) và [SYS.3 allocation](../sys3/implementation-allocation.md) là entry hiện hành. V1/V2/draft paragraphs dưới giữ lịch sử tại mốc viết; generic RPC/SQLite/V1 source không còn current implementation. Kernel actualwire/UbuntuBBB/full-SRS acceptance còn BLOCKED/deferred, không tự Verified từ existing software PASS.
+
 ## Vai trò của tài liệu
 
 Diagnostic là UDS server cho chính TCU giả lập. Nó đọc dữ liệu DID, quản lý định nghĩa dynamic DID và cung cấp các truy vấn DTC trong profile đã chọn.

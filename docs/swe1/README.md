@@ -4,6 +4,8 @@ Ngày 2026-12-06, user chọn cách viết **mục đích nghiệp vụ → yêu
 
 Các tài liệu hiện là engineering drafts đã review theo phạm vi ghi trong từng file, không tự thành baseline hay product Pass. Diagrams dùng PlantUML; source giữ trong repo. Các ảnh chụp/progress public không bắt buộc chỉ vì có internal resource states.
 
+Current implementation map: [SYS→SWE allocation](../sys3/implementation-allocation.md), [diagnostic native design/trace](../swe3/diagnostic-design.md), [core SWE.2](../swe2/core-services-architecture.md), [core SWE.3/ICD](../swe3/core-services-interface-contract.md).7services có executable; Config declaration-only, Lifecycle/Health/Positioning draft. “Proposed/draft” là acceptance status của spec, không nghĩa toàn bộ source chưa tồn tại. [Verification strategy](../verification/strategy.md) và [current reports](../verification/README.md) phân biệt executed/partial/deferred/blocked; historical checkpoints không thay current source.
+
 | Slice | Start here | Companion documents |
 |---|---|---|
 | ADA | [ADA requirements](ada-requirements.md) | [Diagnostic proposal/agreements](../proposals/diagnostic/architecture.md), [deferred decisions](../proposals/diagnostic/open-points.md) |

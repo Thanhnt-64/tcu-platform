@@ -18,7 +18,7 @@ ConfigMgr giữ preference; Connectivity áp policy/probe/route; app tự xử l
 **Document:** SRS-NET-001. **Version:** 0.1 DRAFT / Proposed. **Ngày:** 2026-12-05, Asia/Saigon.
 **Profile:** NET-SIM-1 Proposed, Ubuntu trên BBB và laptop. Có [engineering service/build/demo](../../sourceCode/core-services.md), [SWE.2](../swe2/core-services-architecture.md), [SWE.3](../swe3/core-services-detailed-design.md) và [executed verification/trace](../verification/core-services-verification.md). Policy fixture/native tests không thay Linux acceptance; Cloud actual namespace test BLOCKED, live Config/Lifecycle/Health và target evidence còn mở. Planned cases bên dưới không tự thành PASS; chưa user baseline.
 **Author:** Connectivity owner agent, vai trò BA / Software Architect. Scoped peer-agent review/disposition theo [platform review](../verification/core-platform-services-review.md); self-check không thay peer review.
-Nguồn: [SYS.2](../sys2/platform-requirements.md#3-connectivity-và-routeinterface-linux), [SYS.3](../sys3/system-architecture.md#5-linux-failover-topology-và-quan-sát), [service catalogue](../sys3/service-catalog.md).
+Nguồn: [SYS.2](../sys2/platform-requirements.md#3-connectivity-và-routeinterface-linux), [SYS.3](../sys3/system-architecture.md#6-linux-failover-scope), [service catalogue](../sys3/service-catalog.md).
 Contracts dùng chung: [CONFIG-OWNER-1](configuration-owner-contract.md), [Lifecycle SRS](lifecycle-manager-requirements.md), [ADR-002 IPC](../architecture/decisions/ADR-002-reuse-socketdesignservice-ipc.md).
 Companion: [NET-SIM-1 network profile](connectivity-network-profile.md); diagrams [failover](diagrams/connectivity-failover.puml), [recovery](diagrams/connectivity-recovery.puml).
 
@@ -702,7 +702,7 @@ Read/status và bounded reconciliation được phép trong stop cho tới proce
 Stop khi transaction effect chưa rõ phải report unknown nếu còn kênh, nhưng không giữ process vô hạn để chờ inspect; outside enforcer chịu deadline cuối.
 Lifecycle/Driver outage không tự tắt interface hoặc rollback host; khi authority UNKNOWN, retain existing data plane và chặn new external mutation cần gate.
 
-## 7. Planned verification — tất cả NOT RUN
+## 7. Planned acceptance catalogue — current executed scope ở verification
 
 Đây là acceptance design, không test execution. Test harness cần scoped privilege; không chạy `ip`/network mutation trên host trong task tài liệu.
 

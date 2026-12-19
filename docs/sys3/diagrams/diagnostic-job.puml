@@ -1,55 +1,51 @@
 @startuml diagnostic-job
-title Proposed diagnostic jobs - workflow vs reusable execution ownership
-participant "Backend / CLI" as CALLER
-participant "MQTT broker" as BROKER
-participant "cloud-mqtt-app" as CLOUD
-participant "remote-diagnostic-service" as JOB
-participant "diagnostic-service" as DIAG
-participant "Transport adapter\nISO-TP / DoIP" as TRANSPORT
-participant "ECU response simulator" as ECU
-database "Remote diagnostic-owned\njob / dedup / result store" as DB
-CALLER -> BROKER : Publish cloud request identity + target + operation
-BROKER -> CLOUD : Deliver cloud command
-CLOUD -> JOB : Request + verified authorization context
-note over CALLER, JOB
-Local CLI may call remote-diagnostic-service directly;
-job admission and authorization semantics remain the same.
-end note
-JOB -> DB : Dedup / reserve capacity / persist accepted job
-alt Admission rejected
- JOB --> CLOUD : OVERLOADED / STORAGE_UNAVAILABLE / validation error
- CLOUD -> BROKER : Publish rejection, no UDS request sent
- BROKER --> CALLER : Deliver rejection
-else Accepted
- JOB --> CLOUD : Job accepted + identity
- CLOUD -> BROKER : Publish accepted
- BROKER --> CALLER : Deliver accepted
- JOB -> DIAG : Execute job operation / deadline / context
- DIAG -> TRANSPORT : UDS request and session operation
- TRANSPORT -> ECU : Wire request
- ECU --> TRANSPORT : Scripted response / NRC / timeout scenario
- TRANSPORT --> DIAG : Response or transport failure
- DIAG --> JOB : Execution outcome
- JOB -> DB : Commit terminal result
- CLOUD -> JOB : ObserveJob / GetPendingResults (neutral platform API)
- JOB --> CLOUD : ResultAvailable / result with stable job_id + result_id
- CLOUD -> BROKER : Publish MQTT result
- BROKER --> CLOUD : PUBACK
- BROKER -> CALLER : Deliver result
- CLOUD -> JOB : Broker-handoff status, not application acknowledgement
- JOB -> DB : Mark sent-to-broker, retain result
- CALLER -> BROKER : Application ack(job_id, result_id)
- BROKER -> CLOUD : Deliver acknowledgement for authorization
- CLOUD -> JOB : Validated application acknowledgement
- JOB -> DB : Ack / release per retention; keep dedup tombstone
+title SYS.3 current diagnostic request - ADA policy / Remote bridge / local or MCU
+actor "Tester CLI" as CLI
+participant "ada-service" as ADA
+participant "remotediag-service" as RD
+participant "diagnostic-service\nCURRENT_TCU server" as DIAG
+participant "mcu-service\nPN / CAN / ISO-TP" as MCU
+participant "External ECU simulator" as ECU
+CLI -> ADA : Execute(request / target / outer deadline)
+ADA -> ADA : Validate, classify, bounded queue and operation policy
+alt CURRENT_TCU
+ ADA -> RD : Execute(local route / profile / receive window)
+ RD -> DIAG : Execute(local UDS request)
+ DIAG -> DIAG : DID / DTC / dynamic DID server policy
+ DIAG --> RD : complete UDS response / NRC / platform error
+ RD --> ADA : source + raw response / explicit failure
+else External physical or functional request
+ ADA -> MCU : AcquireNetwork(PN context / finite deadline)
+ MCU --> ADA : readiness / resource lease or failure
+ opt Operation requires selected session preparation
+  ADA -> RD : Execute(session request to external ECU)
+  RD -> MCU : Begin / bounded transfer APIs
+  MCU -> ECU : UDS session request over CAN / ISO-TP
+  ECU --> MCU : response
+  MCU --> RD : source-associated records / chunks
+  RD --> ADA : preparation outcome
+ end
+ ADA -> RD : Execute(main request / supplied route and timer)
+ RD -> MCU : Begin / ReadChunk / ACK / close APIs
+ MCU -> ECU : UDS over CAN / ISO-TP
+ ECU --> MCU : scripted response / NRC / delayed or partial traffic
+ MCU --> RD : bounded complete-PDU records or transport partial/error
+ RD -> RD : Assemble API chunks within receive window
+ RD --> ADA : complete PDUs or explicit partial bytes / timeout
+ ADA -> MCU : Release PN resource (bounded cleanup)
 end
-note over DIAG, ECU
-0x11 requires scripted response only, not ECU reset side effects.
-Diagnostic service owns UDS/session execution, not durable job workflow.
+ADA -> ADA : Validate response / apply operation-specific completion
+ADA --> CLI : Final result / sources / raw data / platform error
+note over ADA, ECU
+ADA schedules TesterPresent when required by selected session policy.
+0x11 fixture is response-only; no ECU/TCU reset effects.
+RPC deadlines, receive window and UDS timing are distinct budgets.
+No automatic resend of main UDS on uncertain outcome.
 end note
-note over JOB, DB
-After TCU restart running jobs become interrupted,
-not automatically re-executed.
-cloud-mqtt-app owns no durable diagnostic result store.
+note over CLI, RD
+Durable cloud job submission/store/ACK/restart behavior is deferred.
+No MQTT or RemoteDiag-owned durable job DB in this composition.
+Extended-session reuse, multi-independentcallers and Ethernet scope
+remain governed by the DP register / selected engineering profile.
 end note
 @enduml

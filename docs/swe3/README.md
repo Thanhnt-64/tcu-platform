@@ -1,6 +1,11 @@
-# SWE.3 — ConfigMgr detailed design và declaration skeleton
+# SWE.3 — Detailed design index
 
 Current additions: [Diagnostic hiện hành](diagnostic-design.md) và [Power / Connectivity / VehicleData units/contracts](core-services-detailed-design.md). [Core verification/trace](../verification/core-services-verification.md) và [source guide](../../sourceCode/core-services.md) phân biệt code/test/gaps. Nội dung ConfigMgr dưới đây giữ scope declaration-only, không giới hạn các task mới user đã giao.
+
+- [Core native ICD](core-services-interface-contract.md): API IDs/methods, DTO/timing/roles/errors, immutable mutation retry và observation consumer contract.
+- [SYS→SWE allocation](../sys3/implementation-allocation.md) và [verification strategy](../verification/strategy.md): parent trace/current object/planned verification, chưa full-SWE acceptance.
+
+## ConfigMgr — declaration-only package
 
 Ngày: 2026-12-07, Asia/Saigon. User yêu cầu định nghĩa đầy đủ khung ConfigMgr trước: class, function, data types và luồng gọi; business trong từng function triển khai dần sau. Phạm vi hiện tại là ConfigMgr, không tự mở SWE.3 cho các service/app khác.
 
@@ -19,4 +24,4 @@ Refinement theo screenshot: public headers trực tiếp `interface/*.hpp`, priv
 
 - [Diagnostic V1 increment](diagnostic-v1-design.md): implementation allocation, selected policies/timers, native binder adaptation, sequence và explicit gaps. Engineering working design, chưa baseline hoặc whole-spec verification.
 
-- [Diagnostic V2](diagnostic-v2-design.md): local server/SQLite, kernel adapter, Stop cancellation và remaining verification.
+- [Diagnostic V2 historical design](diagnostic-v2-design.md): original local server/SQLite/kernel increment. Current native/binary persistence thay ở [design hiện hành](diagnostic-design.md); không implement theo superseded SQLite/runtime hoặc giữ source V1/V2 song song.

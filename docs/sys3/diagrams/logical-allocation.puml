@@ -1,58 +1,58 @@
 @startuml logical-allocation
-title Proposed SYS.3 logical layers - reusable platform and separate apps
+title SYS.3 current ownership and deferred applications (engineering allocation)
 skinparam componentStyle rectangle
-package "Application - independent processes" {
- component "telemetry-app\nCadence / snapshot / telemetry-event outbox" as TEL
- component "cloud-mqtt-app\nMQTT/TLS transport + command ingress" as MQTT
- component "ntrip-app\nCaster / mountpoint / session / RTCM stream" as NTRIP
- component "someip-app\nIndependent methods / events / discovery" as SIP
+package "Applications - deferred candidates" {
+ component "telemetry-app" as TEL #EEEEEE
+ component "cloud-mqtt-app" as MQTT #EEEEEE
+ component "ntrip-app" as NTRIP #EEEEEE
+ component "someip-app" as SIP #EEEEEE
 }
-package "Reusable Platform - each business service is one process" {
- component "power-service\nPower / ignition context" as POWER
- component "lifecycle-service\nMode / software-stop coordination" as LIFE
- component "configuration-service\nDesired / persisted / applied revisions" as CFG
- component "health-service\nStatus aggregation" as HEALTH
- component "connectivity-service\nPath policy / route ownership" as NET
- component "vehicle-data-service\nCAN signal state / quality" as VD
- component "positioning-service\nFix / GGA / correction sink API" as POS
- component "diagnostic-service\nUDS sessions / transport execution" as DIAG
- component "remote-diagnostic-service\nAdmission / durable jobs / results / ack" as JOB
+package "Platform - one business service per process" {
+ component "power-service\nCanonical source / ignition / finite holds" as PWR
+ component "vehicle-data-service\nSpeed/fuel + Power projection" as VD
+ component "connectivity-service\nPath policy / scoped route writer" as NET
+ component "ada-service\nValidation / queue / diagnostic policy" as ADA
+ component "remotediag-service\nSync bridge / API chunk assembly" as RD
+ component "diagnostic-service\nCURRENT_TCU UDS server / DTC store" as DIAG
+ component "configuration-service\nDeclaration skeleton" as CFG #EEEEEE
+ component "lifecycle-service\nMode / software-stop draft" as LC #EEEEEE
+ component "health-service\nAggregate reports draft" as HLT #EEEEEE
+ component "positioning-service\nFix / receiver sink draft" as POS #EEEEEE
 }
-package "Drivers / adapters / simulation boundary" {
- component "SocketCAN raw / ISO-TP / DoIP adapters" as CAN
- component "GNSS input / correction output adapters" as GNSS
- component "Linux netdev / routes" as LINUX
- component "Power / ignition simulation input" as INPUT
+package "Adaptation / simulation boundary" {
+ component "mcu-service\nPN / CAN / ISO-TP / source matching" as MCU
+ component "Privileged source / gate / CAN fixtures" as FIX
+ component "Scoped Linux netlink / UDP adapter" as LINUX
 }
-TEL --> VD : Current state / observation
-TEL --> POS : Current fix
-TEL --> MQTT : Publish / broker-handoff status
-MQTT --> JOB : Command + authorization / result ack
-JOB --> DIAG : Execute operation / result
-MQTT --> JOB : ObserveJob / GetPendingResults
-VD --> POWER : Read-only ignition projection
-NTRIP --> POS : Fix / GGA + correction output
-MQTT --> NET : Path availability / generation
-NTRIP --> NET
-POWER --> INPUT
-LIFE --> POWER : Context
+actor "Tester CLI" as CLI
+CLI --> ADA
+ADA --> RD : supplied route / profile / timing
+ADA --> MCU : PN resource API
+RD --> DIAG : local branch
+RD --> MCU : external transfer branch
+VD --> PWR : typed current read
+FIX --> PWR
+FIX --> VD
+FIX --> NET : gate / policy-fixture inputs
 NET --> LINUX
-VD --> CAN : Raw CAN
-DIAG --> CAN : ISO-TP / DoIP
-POS --> GNSS
-CFG ..> TEL : Owner config API
-CFG ..> NTRIP
-CFG ..> DIAG
-HEALTH ..> LIFE : Aggregate status
-note right of SIP
-Independent from CAN vehicle state.
-No mandatory signal fusion.
-Configuration and lifecycle apply via its own API.
+TEL ..> VD
+TEL ..> POS
+TEL ..> MQTT
+NTRIP ..> POS
+NTRIP ..> NET
+MQTT ..> NET
+CFG ..> NET : owner adoption deferred
+LC ..> PWR : real gate integration deferred
+HLT ..> LC
+note bottom of RD
+RemoteDiag owns no durable cloud job queue/result DB.
+Future durable workflow owner remains TBD.
+MCU is distinct from external ECU simulator.
 end note
-note bottom of LIFE
-All business processes expose their own config,
-lifecycle and health endpoints; selected arrows shown.
-Shared libraries / journald / clocks / systemd are infrastructure,
-not a single platform process hiding multiple business services.
-end note
+legend
+White: executable service or implemented adapter/fixture.
+Grey / dashed: declaration, draft or deferred dependency.
+Native binderSocket Driver is shared IPC infrastructure,
+not a business owner. Lines show contracts, not raw direct sockets.
+endlegend
 @enduml
