@@ -2,6 +2,14 @@
 
 Áp dụng cho repository này. Đây là project skill, không phải global Codex personalization. Đọc cùng AGENTS.md và spec của subsystem trước khi sửa code.
 
+## Mẫu service do user chọn
+
+- Đọc [service_a](sourceCode/binderSocket/services/service_a) ở pin hiện hành trước khi thiết kế hoặc sửa một service. Đối chiếu cả hai phía của RPC và event trong service_b. Lấy service_a làm mẫu về cấu trúc, cách đặt tên, lifecycle và format. Giữ các lệnh test của demo trong demo.
+- ADA áp dụng mẫu trước. Đổi api/ thành interface/, giữ include/ và src/ cùng cấp. IADAMgr.h khai báo contract thuần. ADAApi.h và ADAApi.cpp định nghĩa binding. Manager sở hữu trực tiếp Binder, Looper, Handler, Listener và worker. main.cpp chỉ khởi chạy qua runService.
+- Dùng API sẵn có của binderSocket. Xử lý RPC đồng bộ trên Binder worker. Listener chuyển sự kiện sang Handler của Looper khi cần. Dừng callback trước khi đóng queue và join worker trước khi hủy Handler.
+- Chỉ tách nghiệp vụ có trách nhiệm cụ thể. Khi thấy cần thêm design pattern, abstraction, thư viện hoặc cơ chế kỹ thuật, giải thích nhu cầu và trao đổi với user trước khi thêm. Không tự dùng PImpl, Singleton hoặc wrapper IPC làm mặc định.
+- Đối chiếu layout và component với mẫu khi review. Không tự đổi các service khác theo ADA khi chưa được giao.
+
 ## Kiến trúc và IPC
 
 - Một business service là một process. Tái sử dụng sourceCode/binderSocket; không tạo transport, registry, generic RPC runtime hoặc service dispatcher thứ hai.
@@ -14,7 +22,7 @@
 
 ## Source và version
 
-- Layout: sourceCode/services/<name>/{interface,service/include,service/src}. Public headers đặt trực tiếp trong interface.
+- ADA và service mới theo mẫu trên. Các service đã có giữ layout hiện tại cho tới khi được giao chuyển đổi. Đặt public headers trực tiếp trong interface/.
 - Chỉ một implementation hiện hành. Increment V1/V2 là mốc Git/report, không tạo manager/interface/runtime song song mang suffix V1/V2.
 - Nâng cấp implementation hiện có; xóa code superseded thay vì giữ draft executable cạnh bản đang chạy. Lịch sử nằm trong Git và verification artifacts.
 - Không commit generated binaries, caches, credentials hoặc raw logs có secret.

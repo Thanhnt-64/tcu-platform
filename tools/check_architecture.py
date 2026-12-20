@@ -28,7 +28,8 @@ if (ROOT/'sourceCode/third_party/nlohmann').exists():
     errors.append('vendored nlohmann must be removed')
 for service,header in [('mcu','IMCUMgr'),('diagnostic','IDiagnosticMgr'),('remotediag','IRemoteDiagMgr'),('ada','IADAMgr'),('power','IPowerMgr'),('connectivity','IConnectivityMgr'),('vehicle-data','IVehicleDataMgr')]:
     folder=ROOT/'sourceCode/services'/service/'interface'
-    if not (folder/(header+'.h')).is_file() or not (folder/(header+'.cpp')).is_file():
+    binding = 'ADAApi' if service == 'ada' else header
+    if not all((folder/name).is_file() for name in (header+'.h', binding+'.h', binding+'.cpp')):
         errors.append(f'{service}: concrete interface declaration/binding .cpp missing')
         continue
     text='\n'.join(p.read_text() for p in folder.glob('*.h'))

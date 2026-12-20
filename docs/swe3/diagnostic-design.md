@@ -13,13 +13,17 @@
 | MCU | MCUMgr | PN leases, route/ownership/quota/transfer admission, CAN/ISO-TP, source matching, record/cursor và quiet/quarantine |
 | Diagnostic | DiagnosticMgr + DiagnosticState | UDS server của chính TCU: selected22/19/2C, DID/DTC/dynamic DID, persistence và fixture admin |
 
-Mỗi process có `service/src/main.cpp` gọi native `runService`. App CLI chỉ link ADA public binding. Remote link MCU/Diagnostic public bindings, ADA link Remote/MCU public bindings; không link business manager của service khác.
+ADA dùng `src/main.cpp`. Các process diagnostic còn lại dùng `service/src/main.cpp`. Tất cả gọi native `runService`. App CLI chỉ link ADA public binding. Remote link MCU/Diagnostic public bindings, ADA link Remote/MCU public bindings; không link business manager của service khác.
 
 Chỉ có ADAMgr/RemoteDiagMgr hiện hành. Không có alternative V1 executable hoặc generic service binding. Lịch sử và policy rationale của increment trước còn ở [V1 design](diagnostic-v1-design.md), [V2 design](diagnostic-v2-design.md) và Git; các filename cũ trong đó là historical allocation.
 
 ## 2. Interface theo mẫu ADA
 
-Từng `services/<name>/interface/` chứa `Types.h`, `I...Mgr.h` và `I...Mgr.cpp`. Interface có virtual business methods. Proxy kế thừa native `ipc::rpc::ServiceProxy<Interface>`; Stub kế thừa native `ServiceStub<Interface>`; Api trait khai báo `Interface/Proxy/Stub/id/name` để Binder tạo binding đúng kiểu.
+[ADA](../../sourceCode/services/ada/README.md) theo mẫu service_a. Trong interface/, IADAMgr.h chỉ khai báo contract, Types.h giữ DTO và ADAApi.h/.cpp chứa binding. Các client C++ dùng ADAApi.h khi cần Proxy. Giữ nguyên mã operation và payload. Các service khác tiếp tục dùng cặp I...Mgr.h/.cpp.
+
+[Sơ đồ component ADA](diagrams/ada-components.puml) phân bổ SWE-ADA-001 đến 005 cho RequestPlan và ADAMgr. DiagnosticTransaction thực hiện SWE-ADA-004, 006, 007, 010, 011 và 013. ResponseWindow cùng UdsValidation thực hiện SWE-ADA-008 đến 012 khi nhận phản hồi. PeerListener và DisconnectHandler xử lý mất endpoint trên Looper. Các RPC đồng bộ thực thi trên Binder worker. ADAMgr giữ tham chiếu tới giao dịch đang chạy để có thể hủy sau khi nhả khóa FIFO.
+
+Interface có virtual business methods. Proxy kế thừa native `ipc::rpc::ServiceProxy<Interface>`; Stub kế thừa native `ServiceStub<Interface>`; Api trait khai báo `Interface/Proxy/Stub/id/name` để Binder tạo binding đúng kiểu.
 
 | Service name / id | Native operation IDs |
 |---|---|

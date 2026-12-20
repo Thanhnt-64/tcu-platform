@@ -1,4 +1,6 @@
-# Handoff — SLDD và internal IPC không Auth
+# Handoff — ADA trên feature/ada-service
+
+TASK-047 đã refactor ADA theo [service_a](../../sourceCode/binderSocket/services/service_a). Đọc [ADA](../../sourceCode/services/ada/README.md), [sơ đồ](../swe3/diagrams/ada-components.puml) và [kết quả](activity-log.md) trước khi review. Chỉ áp dụng cho ADA. Các service khác giữ nguyên layout hiện tại.
 
 Đọc [SKILL](../../SKILL.md), [status](status.md), [checkpoint](sldd-progress.md), [run guide](../../sourceCode/tools/sldd/README.md), [current IPC profile](../architecture/internal-ipc-profile.md) và [evidence/main review](../verification/sldd-verification.md).
 

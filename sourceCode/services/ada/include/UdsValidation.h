@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../../interface/Types.h"
+#include "Types.h"
 #include <cstddef>
 #include <cstdint>
 #include <map>

@@ -11,6 +11,11 @@ sourceCode/
 │   ├── *.h                       # shared data fields, deadlines, Linux IDs, hex, fingerprints
 │   ├── configuration/            # declaration skeleton
 │   ├── ada/
+│   │   ├── interface/            # IADAMgr.h, Types.h, ADAApi.h/.cpp
+│   │   ├── include/              # private headers
+│   │   ├── src/                  # main, manager, handler, listener, business
+│   │   ├── sldd/
+│   │   └── tests/
 │   ├── remotediag/
 │   ├── mcu/
 │   ├── power/
@@ -25,7 +30,7 @@ sourceCode/
 └── simulators/                   # ECU fixtures
 ```
 
-Layout theo user: `sourceCode/services/<service>/{interface,service}`; public headers đặt trực tiếp trong interface, private headers trong service/include. ConfigMgr giữ `.hpp`, các diagnostic services dùng `.h`. Include ngắn và namespace không bắt buộc lặp trong directory tree. Build cấp include directories riêng từng target; không export private headers giữa services.
+[ADA](services/ada/README.md) theo mẫu service_a. Các service khác giữ layout `sourceCode/services/<service>/{interface,service}`; public headers đặt trực tiếp trong interface, private headers trong service/include. ConfigMgr giữ `.hpp`, các diagnostic services dùng `.h`. Include ngắn và namespace không bắt buộc lặp trong directory tree. Build cấp include directories riêng từng target; không export private headers giữa services.
 
 Mỗi business service là một process. Public interface là pure virtual contract; Proxy/Stub và payload codecs có implementation `.cpp` thật. Bảy service hiện hành dùng cùng native binderSocket pattern như ADA, cùng một đường build. Mỗi binding ghép field vào `ipc::Bytes` rồi gọi native transact. Manager lấy endpoint trực tiếp từ Binder::callingPeer() khi cần kiểm tra owner.
 

@@ -2,6 +2,23 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-20 — TASK-047, ADA theo mẫu service_a
+
+Branch `feature/ada-service` xuất phát từ 2b79d80. Main implement và tự review. User chọn [service_a](../../sourceCode/binderSocket/services/service_a) làm mẫu và yêu cầu đổi api thành interface. [ADA](../../sourceCode/services/ada/README.md) tách IADAMgr khỏi ADAApi, bỏ PImpl, dùng PeerListener và DisconnectHandler trên Looper. [Thiết kế](../swe3/diagnostic-design.md) ghi rõ vai trò của RequestPlan, DiagnosticTransaction và ResponseWindow. Giữ nguyên hai operation, schema và nghiệp vụ. Không sửa submodule hoặc thêm dependency.
+
+Build trong thư mục BUILD mới bằng `make -j2 build-platform build-sldd check-config-declarations`. Đã sửa lỗi gán ID khi tách transaction và build lại thành công. `make review-check` kiểm tra format, kiến trúc và cấu trúc tài liệu.
+
+| Kiểm chứng trên cùng bản build | Kết quả |
+|---|---|
+| test-diagnostic-units, test-core-units, test-sldd-units | 29 PASS |
+| check_diagnostic.py | 17 PASS, DV2-LONG chưa chạy và KERNEL-CAN bị chặn |
+| check_diagnostic.py --external | 18 PASS, 5 PARTIAL như TASK-046, KERNEL-CAN bị chặn |
+| check_core_services.py, check_sldd.py | 9 và 7 PASS |
+
+Tổng 80 nhóm PASS, không có FAIL. DV1-20 chạy 12 tester đồng thời, quan sát tối đa một active, tám chờ, ba QUEUE_FULL. DV2-ADA-SHUTDOWN trả CANCELLED và MCU thu hồi transfer cùng lease. Kiểm tra riêng qua CLI C++ với 22F190 trên CURRENT_TCU và ECU_A đều trả OK. Thử riêng bằng DiagnosticFixtures với ECU im lặng và nhiều phiên Binder cho thấy hai endpoint được dùng cùng ID, ID trùng trong một phiên bị từ chối, request chờ hết hạn không dispatch, mất peer giải phóng lượt và phiên kế tiếp đọc VIN thành công. Các lần thử riêng này không tính vào tổng 80.
+
+Đây là kết quả trên Cloud với ECU mô phỏng. Chưa có independent review hay user acceptance. Chưa push hoặc merge.
+
 ## 2026-12-20 — TASK-046, dùng binderSocket trực tiếp
 
 Theo yêu cầu user, main đã đối chiếu protocol, Stub, Binder và hai mẫu service_a/service_b tại pin 085a152. Đã bỏ sourceCode/support, context bổ sung trong bản build và prefix chung hai byte ở cả Proxy, Stub và raw client. [IPC profile](../architecture/internal-ipc-profile.md) ghi ranh giới giữa native frame và field nghiệp vụ. Cần rebuild tất cả client và service cùng nhau. Giữ cấu trúc snapshot Diagnostic và phạm vi SHA256 cho checksum và fingerprint.

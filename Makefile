@@ -32,7 +32,7 @@ binder-runtime: prepare-binder
 $(BUILD)/obj/sourceCode/services/mcu/%: CPPFLAGS += -IsourceCode/services/mcu/interface -IsourceCode/services/mcu/service/include
 $(BUILD)/obj/sourceCode/services/diagnostic/%: CPPFLAGS += -IsourceCode/services/diagnostic/interface -IsourceCode/services/diagnostic/service/include
 $(BUILD)/obj/sourceCode/services/remotediag/%: CPPFLAGS += -IsourceCode/services/remotediag/interface -IsourceCode/services/remotediag/service/include -IsourceCode/services/mcu/interface -IsourceCode/services/diagnostic/interface
-$(BUILD)/obj/sourceCode/services/ada/%: CPPFLAGS += -IsourceCode/services/ada/interface -IsourceCode/services/ada/service/include -IsourceCode/services/remotediag/interface -IsourceCode/services/mcu/interface -IsourceCode/services/diagnostic/interface
+$(BUILD)/obj/sourceCode/services/ada/%: CPPFLAGS += -IsourceCode/services/ada/interface -IsourceCode/services/ada/include -IsourceCode/services/remotediag/interface -IsourceCode/services/mcu/interface -IsourceCode/services/diagnostic/interface
 
 $(BUILD)/obj/sourceCode/tools/%: CPPFLAGS += -IsourceCode/services/ada/interface
 
@@ -56,7 +56,7 @@ $(BIN)/remotediag-service: $(REMOTE_API) $(MCU_API) $(DIAG_API) $(call objects,$
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BIN)/ada-service: $(ADA_API) $(REMOTE_API) $(MCU_API) $(call objects,$(wildcard sourceCode/services/ada/service/src/*.cpp)) | binder-runtime
+$(BIN)/ada-service: $(ADA_API) $(REMOTE_API) $(MCU_API) $(call objects,$(wildcard sourceCode/services/ada/src/*.cpp)) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 

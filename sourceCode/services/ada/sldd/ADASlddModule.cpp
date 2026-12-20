@@ -1,7 +1,7 @@
 #include "ADASlddModule.h"
 #include "services/Deadline.h"
 #include "services/Hex.h"
-#include "services/ada/interface/IADAMgr.h"
+#include "services/ada/interface/ADAApi.h"
 #include <algorithm>
 namespace tcu::sldd {
 namespace a = tcu::ada;

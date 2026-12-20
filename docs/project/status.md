@@ -1,8 +1,10 @@
 # Project status
 
-Cập nhật: 2026-12-20, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `project-setup`; chưa merge master hoặc tạo baseline release.
+Cập nhật: 2026-12-20, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `feature/ada-service`; chưa merge master hoặc tạo baseline release.
 
 ## Current working state
+
+- **TASK-047 — ADA theo service_a**. [ADA](../../sourceCode/services/ada/README.md) tách contract, binding, callback, Handler và nghiệp vụ từng request. Client dùng `ADAApi.h` để lấy Proxy. [Kết quả](activity-log.md) gồm 80 PASS, 5 PARTIAL và không có FAIL. Chưa chạy DV2-LONG hoặc kiểm chứng kernel CAN. Đang chờ user review.
 
 - **TASK-046 — Tích hợp binderSocket trực tiếp**. Đã bỏ thư viện support, prefix chung và context bổ sung theo [IPC profile](../architecture/internal-ipc-profile.md). Các service, CLI và SLDD cần rebuild đồng bộ. Kết quả test ở TASK-045 thuộc bản trước thay đổi. Build sạch đạt. [Hồi quy](activity-log.md) có 80 nhóm PASS, 5 PARTIAL và không có FAIL. DV2-LONG chưa chạy, KERNEL-CAN bị chặn.
 

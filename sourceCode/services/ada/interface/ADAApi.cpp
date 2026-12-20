@@ -1,22 +1,10 @@
-#include "IADAMgr.h"
+#include "ADAApi.h"
 #include "services/Deadline.h"
 #include "services/Fields.h"
 #include <stdexcept>
 
 namespace tcu::ada {
 namespace {
-void Write(ipc::Bytes&, const Request&);
-Request ReadRequest(fields::View&);
-void Write(ipc::Bytes&, const Response&);
-Response ReadResponse(fields::View&);
-void Write(ipc::Bytes&, const PartialData&);
-PartialData ReadPartialData(fields::View&);
-void Write(ipc::Bytes&, const Result&);
-Result ReadResult(fields::View&);
-void Write(ipc::Bytes&, const StatsRequest&);
-StatsRequest ReadStatsRequest(fields::View&);
-void Write(ipc::Bytes&, const Stats&);
-Stats ReadStats(fields::View&);
 void Write(ipc::Bytes& out, const Request& value) {
     fields::Text(out, value.request_id, 64);
     if (static_cast<unsigned>(value.addressing) > 2)
@@ -26,6 +14,7 @@ void Write(ipc::Bytes& out, const Request& value) {
     fields::Blob(out, value.uds_request, 4095);
     fields::I64(out, value.call_deadline);
 }
+
 Request ReadRequest(fields::View& in) {
     Request value;
     value.request_id = fields::Text(in, 64);
@@ -38,6 +27,7 @@ Request ReadRequest(fields::View& in) {
     value.call_deadline = fields::I64(in);
     return value;
 }
+
 void Write(ipc::Bytes& out, const Response& value) {
     fields::Text(out, value.source_ecu, 64);
     fields::U16(out, value.bus_id);
@@ -48,6 +38,7 @@ void Write(ipc::Bytes& out, const Response& value) {
     fields::U8(out, static_cast<std::uint8_t>(value.response_kind));
     fields::Text(out, value.validation_error, 256);
 }
+
 Response ReadResponse(fields::View& in) {
     Response value;
     value.source_ecu = fields::Text(in, 64);
@@ -61,6 +52,7 @@ Response ReadResponse(fields::View& in) {
     value.validation_error = fields::Text(in, 256);
     return value;
 }
+
 void Write(ipc::Bytes& out, const PartialData& value) {
     fields::U16(out, value.bus_id);
     fields::U16(out, value.responder_id);
@@ -70,6 +62,7 @@ void Write(ipc::Bytes& out, const PartialData& value) {
     fields::Blob(out, value.prefix, 4095);
     fields::Text(out, value.cause, 64);
 }
+
 PartialData ReadPartialData(fields::View& in) {
     PartialData value;
     value.bus_id = fields::U16(in);
@@ -81,6 +74,7 @@ PartialData ReadPartialData(fields::View& in) {
     value.cause = fields::Text(in, 64);
     return value;
 }
+
 void Write(ipc::Bytes& out, const Result& value) {
     fields::Text(out, value.request_id, 64);
     if (static_cast<unsigned>(value.error) > 20)
@@ -98,6 +92,7 @@ void Write(ipc::Bytes& out, const Result& value) {
     fields::Bool(out, value.suppressed);
     fields::Text(out, value.cleanup_error, 256);
 }
+
 Result ReadResult(fields::View& in) {
     Result value;
     value.request_id = fields::Text(in, 64);
@@ -118,14 +113,17 @@ Result ReadResult(fields::View& in) {
     value.cleanup_error = fields::Text(in, 256);
     return value;
 }
+
 void Write(ipc::Bytes& out, const StatsRequest& value) {
     fields::I64(out, value.call_deadline);
 }
+
 StatsRequest ReadStatsRequest(fields::View& in) {
     StatsRequest value;
     value.call_deadline = fields::I64(in);
     return value;
 }
+
 void Write(ipc::Bytes& out, const Stats& value) {
     if (static_cast<unsigned>(value.error) > 20)
         throw std::invalid_argument("Unknown enum value");
@@ -134,6 +132,7 @@ void Write(ipc::Bytes& out, const Stats& value) {
     fields::U32(out, value.queued);
     fields::U64(out, value.dispatch_count);
 }
+
 Stats ReadStats(fields::View& in) {
     Stats value;
     const auto error = fields::U8(in);
@@ -146,7 +145,7 @@ Stats ReadStats(fields::View& in) {
     return value;
 }
 } // namespace
-IADAMgr::~IADAMgr() = default;
+
 const char* ToString(Error error) {
     static constexpr const char* names[] = {"OK",
                                             "INVALID_REQUEST",
@@ -172,6 +171,7 @@ const char* ToString(Error error) {
     const auto index = static_cast<unsigned>(error);
     return index < sizeof(names) / sizeof(names[0]) ? names[index] : "UNKNOWN_ERROR";
 }
+
 Result ADAProxy::Execute(const Request& request) {
     ipc::Bytes body;
     fields::U16(body, 2);
@@ -187,6 +187,7 @@ Result ADAProxy::Execute(const Request& request) {
         throw std::invalid_argument("Reply request identity mismatch");
     return result;
 }
+
 Stats ADAProxy::GetStats(const StatsRequest& request) {
     ipc::Bytes body;
     fields::U16(body, 2);
@@ -200,6 +201,7 @@ Stats ADAProxy::GetStats(const StatsRequest& request) {
     fields::Finish(in);
     return result;
 }
+
 ipc::rpc::Reply ADAStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
     auto in = fields::Read(wire);
     if (fields::U16(in) != 2)

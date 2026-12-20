@@ -17,7 +17,7 @@ Format-only equivalence được main kiểm bằng cách lấy23file tại HEAD
 
 ## 2. Lần theo call path thật
 
-Main đọc [C++ CLI](../../sourceCode/tools/diagnostic_cli.cpp), [ADA binding](../../sourceCode/services/ada/interface/IADAMgr.cpp), [ADAMgr](../../sourceCode/services/ada/service/src/ADAMgr.cpp), [Remote binding](../../sourceCode/services/remotediag/interface/IRemoteDiagMgr.cpp), [RemoteDiagMgr](../../sourceCode/services/remotediag/service/src/RemoteDiagMgr.cpp), [MCU binding](../../sourceCode/services/mcu/interface/IMCUMgr.cpp), [Diagnostic binding](../../sourceCode/services/diagnostic/interface/IDiagnosticMgr.cpp) và native build adapter.
+Main đọc [C++ CLI](../../sourceCode/tools/diagnostic_cli.cpp), [ADA binding](../../sourceCode/services/ada/interface/ADAApi.cpp), [ADAMgr](../../sourceCode/services/ada/src/ADAMgr.cpp), [Remote binding](../../sourceCode/services/remotediag/interface/IRemoteDiagMgr.cpp), [RemoteDiagMgr](../../sourceCode/services/remotediag/service/src/RemoteDiagMgr.cpp), [MCU binding](../../sourceCode/services/mcu/interface/IMCUMgr.cpp), [Diagnostic binding](../../sourceCode/services/diagnostic/interface/IDiagnosticMgr.cpp) và native build adapter.
 
 CLI tạo native Process/Binder → getService<ADAApi>() → ADAProxy.Execute → native transact/Driver/ADAStub → ADAMgr.Execute. ADA gọi typed RemoteDiagApi; local Remote gọi typed DiagnosticApi, external Remote gọi typed MCUApi. Mỗi service có runService composition root riêng. Client link public interface object, không peer manager. Không có đường generic JSON RPC để bypass interfaces mới.
 

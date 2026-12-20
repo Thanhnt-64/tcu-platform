@@ -34,7 +34,7 @@ Khi chạy riêng từng executable, argv1 là Driver port. User đã gỡ inter
 
 | Module | Public API/binding | Business implementation |
 |---|---|---|
-| ADA | [IADAMgr.h](services/ada/interface/IADAMgr.h), [IADAMgr.cpp](services/ada/interface/IADAMgr.cpp) | [ADAMgr.cpp](services/ada/service/src/ADAMgr.cpp): validate, resolve, FIFO, PN/session/TesterPresent và final result |
+| ADA | [IADAMgr.h](services/ada/interface/IADAMgr.h), [ADAApi.h](services/ada/interface/ADAApi.h), [ADAApi.cpp](services/ada/interface/ADAApi.cpp) | [ADAMgr](services/ada/README.md): validate, resolve, FIFO, PN/session/TesterPresent và final result |
 | RemoteDiag | [IRemoteDiagMgr.h](services/remotediag/interface/IRemoteDiagMgr.h), [IRemoteDiagMgr.cpp](services/remotediag/interface/IRemoteDiagMgr.cpp) | [RemoteDiagMgr.cpp](services/remotediag/service/src/RemoteDiagMgr.cpp): opaque routing, separate timers, API chunk assembly/ACK/cleanup |
 | MCU | [IMCUMgr.h](services/mcu/interface/IMCUMgr.h), [IMCUMgr.cpp](services/mcu/interface/IMCUMgr.cpp) | [MCUMgr.cpp](services/mcu/service/src/MCUMgr.cpp): PN leases, transfer ownership/quota, CAN/ISO-TP transport |
 | Diagnostic | [IDiagnosticMgr.h](services/diagnostic/interface/IDiagnosticMgr.h), [IDiagnosticMgr.cpp](services/diagnostic/interface/IDiagnosticMgr.cpp) | [DiagnosticState.cpp](services/diagnostic/service/src/DiagnosticState.cpp): selected 0x22/0x19/0x2C, DID/DTC và atomic binary storage |

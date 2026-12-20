@@ -1,0 +1,39 @@
+@startuml
+title ADA — thành phần và luồng thực thi
+left to right direction
+skinparam componentStyle rectangle
+component "CLI / SLDD\nADAProxy" as Client
+component "binderSocket\nDriver" as Driver
+package "tcu.ada" {
+    component "main.cpp\nrunService" as Main
+    component "ADAStub" as Stub
+    interface "IADAMgr" as Public
+    component "ADAMgr\nFIFO + active request" as Manager
+    component "PeerListener" as Listener
+    component "DisconnectHandler\nADA Looper" as Handler
+    component "RequestPlan" as Plan
+    component "DiagnosticTransaction" as Job
+    component "ResponseWindow" as Window
+    component "UdsValidation" as UDS
+}
+component "RemoteDiag" as Remote
+component "MCU" as MCU
+Client --> Driver : transact
+Driver --> Stub : RPC
+Main --> Manager : create
+Stub --> Public : Execute / GetStats
+Manager ..|> Public
+Driver ..> Listener : Binder.onDisconnect
+Listener --> Handler : post(peer)
+Handler --> Manager : onPeerDisconnected
+Manager --> Plan : resolveRequest
+Manager --> Job : run / cancel
+Job --> MCU : network leases / TesterPresent
+Job --> Remote : Execute / ContinueReceive / Cancel / Close
+Job --> Window : accept
+Window --> UDS : ValidateResponse
+note bottom of Manager
+Execute runs on a Binder worker.
+The queue mutex is released before downstream RPCs.
+end note
+@enduml
