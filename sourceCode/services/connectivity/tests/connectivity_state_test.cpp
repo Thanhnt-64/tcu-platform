@@ -1,19 +1,20 @@
 #include "ConnectivityState.h"
-#include "HostIdentity.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
 #include <iostream>
 #include <stdexcept>
 using namespace tcu::connectivity;
 using namespace tcu::connectivity::service;
 namespace {
-constexpr tcu::support::Deadline ms = 1000000;
+constexpr tcu::timing::Deadline ms = 1000000;
 void Check(bool value, const char* detail) {
     if (!value)
         throw std::runtime_error(detail);
 }
 struct Fixture {
-    tcu::support::Deadline now = 1000 * ms;
+    tcu::timing::Deadline now = 1000 * ms;
     ConnectivityState state{"boot-A", "network-A"};
-    tcu::ipccontext::Peer admin{"admin-A", 11};
+    ipc::EndpointId admin{11};
     std::uint64_t calls = 0, round = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(++calls), now + 1000 * ms, 1};
@@ -35,7 +36,7 @@ struct Fixture {
         gate.generation = "gate-A";
         gate.revision = 1;
         gate.boot_id = "boot-A";
-        gate.clock_id = tcu::support::monotonicClockId;
+        gate.clock_id = tcu::timing::monotonicClockId;
         gate.gate = Gate::Running;
         Check(state.GateInput(gate, admin, now, true).status.error == Error::Ok,
               "Gate setup failed");
@@ -84,7 +85,7 @@ struct Fixture {
         request.operation_id = "operation-" + std::to_string(++calls);
         request.owner_generation = "network-A";
         request.boot_id = "boot-A";
-        request.clock_id = tcu::support::monotonicClockId;
+        request.clock_id = tcu::timing::monotonicClockId;
         request.expected_revision = snap.override_revision;
         request.target = target;
         request.expires_at = now + ttl * ms;
@@ -201,7 +202,7 @@ void Overrides() {
     Check(historical.replayed && historical.status.error == Error::Ok &&
               !historical.currently_active,
           "Historical override resurrected");
-    tcu::ipccontext::Peer reader{"reader", 22};
+    ipc::EndpointId reader{22};
     auto denied = f.Override(Path::Wifi);
     denied.owner_generation = "old-provider";
     Check(f.state.SetOverride(denied, reader, f.now).status.error == Error::StaleContext,
@@ -239,7 +240,7 @@ void GateResync() {
     gate.expected_gate_generation = gate.generation = "gate-A";
     gate.revision = 1;
     gate.boot_id = "boot-A";
-    gate.clock_id = tcu::support::monotonicClockId;
+    gate.clock_id = tcu::timing::monotonicClockId;
     gate.gate = Gate::Running;
     Check(f.state.GateInput(gate, f.admin, f.now, true).status.error == Error::Ok &&
               f.Snapshot().gate == Gate::Running,

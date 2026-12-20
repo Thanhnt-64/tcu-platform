@@ -20,7 +20,7 @@ Ba business owner là ba process: `power-service`, `connectivity-service`, `vehi
 
 ## 2. Contracts và native binding
 
-Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}`. Types.h định nghĩa typed DTO; I...Mgr.h/.cpp chứa main/fixture/listener Interface, Proxy, Stub, Api và concrete codecs. Native endpoints/routing/correlation/executors thuộc binderSocket; không generic Invoke, operation string, JSON DOM hoặc library mới. support chỉ primitive codec, host identity, clock và native caller context helpers.
+Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}`. Types.h định nghĩa typed DTO; I...Mgr.h/.cpp chứa main/fixture/listener Interface, Proxy, Stub, Api và concrete codecs. Native endpoints/routing/correlation/executors thuộc binderSocket; không generic Invoke, operation string, JSON DOM hoặc library mới. Manager lấy session từ Binder::callingPeer() ngay trên RPC thread.
 
 | Namespace / API family | Native names / IDs |
 |---|---|
@@ -28,11 +28,11 @@ Flat layout `sourceCode/services/<owner>/{interface,service/include,service/src}
 | tcu::connectivity | tcu.connectivity/0x1501; fixture/0x1502; listener/0x1503 |
 | tcu::vehicle | tcu.vehicle/0x1601; fixture/0x1602; listener/0x1603 |
 
-Operation IDs theo thứ tự business methods trong concrete binding .cpp; common prefix2 + service schema2 bounded binary, explicit enum/string/blob/count validation và trailing-byte rejection. Numeric quantities dùng finite IEEE754 binary64; CAN decode vẫn validate integer raw domain trước conversion. MCU/local Diagnostic DTO layouts giữ nguyên; outer profile đổi2 cần rebuild consumers; primitive F64 được thêm mới, không thay U16/U32/I64/Blob behavior.
+Operation IDs theo thứ tự business methods trong concrete binding .cpp; service schema2 trực tiếp trong ipc::Bytes, explicit enum/string/blob/count validation và trailing-byte rejection. Numeric quantities dùng finite IEEE754 binary64; CAN decode vẫn validate integer raw domain trước conversion. MCU/local Diagnostic DTO layouts giữ nguyên; rebuild consumers cùng services sau khi bỏ prefix chung.
 
 Main/fixture request wire ceiling4KiB; reverse callback16KiB. Những cap này không tự chứng minh native Driver aggregate pending bytes/allocations hoặc process RSS targets, vẫn cần measurements tại deployment gate.
 
-Theo user, bỏ BinderAuth/HMAC/credential/role ACL. Native Context.caller cấp session owner (`endpoint-N`); Hold/override/subscription/input/gate dùng session+generation guards. Mọi internal caller gọi supported APIs, kể cả fixture. Listener endpoint phải là subscribing caller, name `<listener-api-name>.<native-session-instance>`; callback kiểm current provider endpoint/generation. Chi tiết trong [IPC profile](../architecture/internal-ipc-profile.md).
+Theo user, bỏ BinderAuth/HMAC/credential/role ACL. Binder::callingPeer() cấp session owner (ipc::EndpointId); Hold/override/subscription/input/gate dùng session+generation guards. Mọi internal caller gọi supported APIs, kể cả fixture. Listener endpoint phải là subscribing caller, name `<listener-api-name>.<native-session-instance>`; callback kiểm current provider endpoint/generation. Chi tiết trong [IPC profile](../architecture/internal-ipc-profile.md).
 
 ## 3. Execution và observation
 

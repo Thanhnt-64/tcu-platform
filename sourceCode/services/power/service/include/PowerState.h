@@ -1,6 +1,7 @@
 #pragma once
-#include "CallerContext.h"
 #include "IPowerMgr.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
 #include <memory>
 namespace tcu::power::service {
 // Pure business state. The manager supplies the verified native caller and
@@ -11,23 +12,23 @@ class PowerState {
     ~PowerState();
     PowerState(const PowerState&) = delete;
     PowerState& operator=(const PowerState&) = delete;
-    PowerSnapshot Snapshot(support::Deadline now);
+    PowerSnapshot Snapshot(timing::Deadline now);
     std::uint64_t EventRevision() const;
-    ContextResult Read(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
-    HoldsResult List(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
-    HoldResult Acquire(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
-    HoldResult Renew(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
-    HoldResult Release(const HoldRequest&, const ipccontext::Peer&, support::Deadline);
-    Ack Input(const InputUpdate&, const ipccontext::Peer&, support::Deadline, bool resync);
-    Ack GateInput(const GateUpdate&, const ipccontext::Peer&, support::Deadline, bool resync);
-    Ack DisconnectInput(const ReadRequest&, const ipccontext::Peer&, support::Deadline, bool gate);
-    void PeerDisconnected(ipc::EndpointId, support::Deadline);
-    void Stop(support::Deadline);
+    ContextResult Read(const ReadRequest&, ipc::EndpointId, timing::Deadline);
+    HoldsResult List(const ReadRequest&, ipc::EndpointId, timing::Deadline);
+    HoldResult Acquire(const HoldRequest&, ipc::EndpointId, timing::Deadline);
+    HoldResult Renew(const HoldRequest&, ipc::EndpointId, timing::Deadline);
+    HoldResult Release(const HoldRequest&, ipc::EndpointId, timing::Deadline);
+    Ack Input(const InputUpdate&, ipc::EndpointId, timing::Deadline, bool resync);
+    Ack GateInput(const GateUpdate&, ipc::EndpointId, timing::Deadline, bool resync);
+    Ack DisconnectInput(const ReadRequest&, ipc::EndpointId, timing::Deadline, bool gate);
+    void PeerDisconnected(ipc::EndpointId, timing::Deadline);
+    void Stop(timing::Deadline);
 
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
-Status CheckCall(const CallContext&, const ipccontext::Peer&, support::Deadline);
-bool HasCallerSession(const ipccontext::Peer&);
+Status CheckCall(const CallContext&, ipc::EndpointId, timing::Deadline);
+bool HasCallerSession(ipc::EndpointId);
 } // namespace tcu::power::service

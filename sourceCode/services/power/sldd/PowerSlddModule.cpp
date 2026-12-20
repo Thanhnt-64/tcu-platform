@@ -1,4 +1,5 @@
 #include "PowerSlddModule.h"
+#include "services/Deadline.h"
 #include "services/power/interface/IPowerMgr.h"
 namespace tcu::sldd {
 namespace p = tcu::power;
@@ -13,7 +14,7 @@ Result PowerSlddModule::GetContext(const Request& r) {
         throw std::invalid_argument("power get-context takes no arguments");
     const auto end = DownstreamDeadline(r, true);
     auto proxy =
-        context_.binder.getService<p::PowerMgrApi>(p::PowerMgrApi::name, support::Remaining(end));
+        context_.binder.getService<p::PowerMgrApi>(p::PowerMgrApi::name, timing::Remaining(end));
     const auto reply = proxy.GetPowerContext({{r.request_id, end, 1}});
     Output output;
     if (reply.status.error != p::Error::Ok)
@@ -38,7 +39,7 @@ Result PowerSlddModule::ListHolds(const Request& r) {
         throw std::invalid_argument("power list-holds takes no arguments");
     const auto end = DownstreamDeadline(r, true);
     auto proxy =
-        context_.binder.getService<p::PowerMgrApi>(p::PowerMgrApi::name, support::Remaining(end));
+        context_.binder.getService<p::PowerMgrApi>(p::PowerMgrApi::name, timing::Remaining(end));
     const auto reply = proxy.ListHolds({{r.request_id, end, 1}});
     Output output;
     output.Add("holds=" + std::to_string(reply.holds.size()) + "\n");

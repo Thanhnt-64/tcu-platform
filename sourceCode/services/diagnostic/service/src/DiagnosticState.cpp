@@ -1,6 +1,8 @@
 #include "DiagnosticState.h"
-#include "support/BinaryCodec.h"
-#include "support/Utilities.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
+#include "services/Fingerprint.h"
+#include "services/Hex.h"
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
@@ -112,19 +114,19 @@ Dataset ValidateDataset(Dataset data, std::uint64_t revision, bool stored = fals
 }
 Bytes Snapshot(const Dataset& data) {
     const auto payload = codec::EncodeDataset(data);
-    support::Writer out;
-    out.U32(0x54434431);
-    out.Blob(payload, maximumStoreBytes - 128);
-    out.Text(support::Digest(payload), 64);
-    Require(out.bytes.size() <= maximumStoreBytes, "Snapshot exceeds bound");
-    return out.bytes;
+    ipc::Bytes out;
+    fields::U32(out, 0x54434431);
+    fields::Blob(out, payload, maximumStoreBytes - 128);
+    fields::Text(out, fingerprint::Digest(payload), 64);
+    Require(out.size() <= maximumStoreBytes, "Snapshot exceeds bound");
+    return out;
 }
 Dataset ParseSnapshot(const Bytes& bytes) {
-    support::Reader in(bytes);
-    Require(in.U32() == 0x54434431, "Invalid snapshot magic");
-    const auto payload = in.Blob(maximumStoreBytes - 128);
-    Require(in.Text(64) == support::Digest(payload), "Invalid snapshot checksum");
-    in.Finish();
+    auto in = fields::Read(bytes);
+    Require(fields::U32(in) == 0x54434431, "Invalid snapshot magic");
+    const auto payload = fields::Blob(in, maximumStoreBytes - 128);
+    Require(fields::Text(in, 64) == fingerprint::Digest(payload), "Invalid snapshot checksum");
+    fields::Finish(in);
     auto data = codec::DecodeDataset(payload);
     return ValidateDataset(data, data.revision, true);
 }
@@ -174,7 +176,7 @@ struct DiagnosticState::Impl {
                     throw Failure(Error::BackendUnavailable, "State file unavailable");
                 Require(std::filesystem::is_empty(path),
                         "First initialization requires empty isolated directory");
-                Commit(InitialDataset(), support::NowNs() + 1000000000, false);
+                Commit(InitialDataset(), timing::NowNs() + 1000000000, false);
             }
             // A crash before rename may leave this one bounded staging file.
             // A valid committed file is authoritative; no implicit recovery seed.
@@ -189,20 +191,20 @@ struct DiagnosticState::Impl {
         if (directory >= 0)
             ::close(directory);
     }
-    void Check(support::Deadline deadline) const {
+    void Check(timing::Deadline deadline) const {
         if (stopped)
             throw Failure(Error::Unavailable, "Diagnostic stopping");
-        if (support::NowNs() >= deadline)
+        if (timing::NowNs() >= deadline)
             throw Failure(Error::ApiDeadlineExceeded, "Local call deadline exhausted");
     }
-    support::Deadline Admit(const RequestContext& request) const {
+    timing::Deadline Admit(const RequestContext& request) const {
         Require(request.api_major == 1 && !request.request_id.empty() &&
                     request.request_id.size() <= 64 &&
                     std::all_of(request.request_id.begin(),
                                 request.request_id.end(),
                                 [](unsigned char c) { return c >= 0x21 && c <= 0x7e; }),
                 "Invalid API version/request identifier");
-        const auto deadline = std::min(request.call_deadline_mono_ns, support::NowNs() + 100000000);
+        const auto deadline = std::min(request.call_deadline_mono_ns, timing::NowNs() + 100000000);
         Check(deadline);
         return deadline;
     }
@@ -286,7 +288,7 @@ struct DiagnosticState::Impl {
             throw Failure(Error::BackendUnavailable, "Diagnostic DTC data is not ready");
         }
     }
-    void Commit(const Dataset& proposed, support::Deadline deadline, bool recovery) {
+    void Commit(const Dataset& proposed, timing::Deadline deadline, bool recovery) {
         Check(deadline);
         if (directory < 0)
             throw Failure(Error::BackendUnavailable, "Configured directory unavailable");
@@ -371,16 +373,16 @@ struct DiagnosticState::Impl {
         if (!S_ISREG(status.st_mode) || status.st_size > static_cast<off_t>(maximumStoreBytes))
             throw Failure(Error::ResourceExhausted,
                           "Original evidence exceeds bounded recovery profile");
-        const auto name = "diagnostic.bin.quarantine-" + std::to_string(support::NowNs());
+        const auto name = "diagnostic.bin.quarantine-" + std::to_string(timing::NowNs());
         if (::linkat(directory, "diagnostic.bin", directory, name.c_str(), 0))
             throw Failure(Error::StorageError, "Could not preserve original snapshot");
         recoveryBackup = name;
     }
     Bytes Source(std::uint16_t did) const {
         if (did == 0xf190)
-            return support::ParseHex("54435544454D4F30303030303030303031");
+            return hex::ParseHex("54435544454D4F30303030303030303031");
         if (did == 0xf189)
-            return support::ParseHex("30302E30312E3030");
+            return hex::ParseHex("30302E30312E3030");
         if (live.quality != Quality::Good)
             throw Failure(Error::BackendUnavailable, "Live DID provider not ready");
         if (did == 0x100)
@@ -430,7 +432,7 @@ struct DiagnosticState::Impl {
         }
         return response;
     }
-    Bytes Dynamic(const Bytes& request, unsigned subfunction, support::Deadline deadline) {
+    Bytes Dynamic(const Bytes& request, unsigned subfunction, timing::Deadline deadline) {
         if (subfunction != 1 && subfunction != 3)
             return {0x7f, 0x2c, 0x12};
         if (subfunction == 3) {
@@ -524,7 +526,7 @@ struct DiagnosticState::Impl {
         result.live = live;
     }
     void Replace(const ReplaceDtcDatasetRequest& request,
-                 support::Deadline deadline,
+                 timing::Deadline deadline,
                  bool reset,
                  bool confirm) {
         try {

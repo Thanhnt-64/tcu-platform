@@ -1,6 +1,7 @@
-#include "BinaryCodec.h"
-#include "HostIdentity.h"
+#include "ProtocolMessage.h"
 #include "VehicleDataState.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
 #include <cmath>
 #include <iostream>
 #include <limits>
@@ -8,15 +9,15 @@
 using namespace tcu::vehicle;
 using tcu::vehicle::service::VehicleDataState;
 namespace {
-constexpr tcu::support::Deadline ms = 1000000;
+constexpr tcu::timing::Deadline ms = 1000000;
 void Check(bool ok, const char* text) {
     if (!ok)
         throw std::runtime_error(text);
 }
 struct Fixture {
-    tcu::support::Deadline now = 1000 * ms;
+    tcu::timing::Deadline now = 1000 * ms;
     VehicleDataState state{"boot-A", "vehicle-A"};
-    tcu::ipccontext::Peer admin{"admin-A", 11};
+    ipc::EndpointId admin{11};
     std::uint64_t sequence = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(sequence), now + 1000 * ms, 1};
@@ -152,7 +153,7 @@ void ProjectionAndCodec() {
     Fixture f;
     tcu::power::PowerSnapshot power;
     power.boot_id = "boot-A";
-    power.clock_id = tcu::support::monotonicClockId;
+    power.clock_id = tcu::timing::monotonicClockId;
     power.generation = "Power-A";
     power.revision = 1;
     power.evaluated_at = f.now;
@@ -198,10 +199,10 @@ void ProjectionAndCodec() {
         rejected = true;
     }
     Check(rejected, "Trailing bytes accepted");
-    tcu::support::Writer out;
+    ipc::Bytes out;
     rejected = false;
     try {
-        out.F64(std::numeric_limits<double>::quiet_NaN());
+        tcu::fields::F64(out, std::numeric_limits<double>::quiet_NaN());
     } catch (const std::invalid_argument&) {
         rejected = true;
     }
@@ -224,7 +225,7 @@ void BoundsAndReadOnly() {
     auto current = f.Request(0x321, {0, 0, 0, 0, 0, 0, 0, 0});
     Check(f.state.Frame(current, f.admin, f.now, f.now).status.error == Error::ResourceExhausted,
           "Reordered ingress moved refill clock backwards and minted capacity");
-    tcu::ipccontext::Peer reader{"reader", 21};
+    ipc::EndpointId reader{21};
     auto request = f.Request(0x321, {0, 0, 0, 0, 0, 0, 0, 0});
     Check(f.state.Frame(request, reader, f.now, f.now).status.error == Error::StaleContext,
           "Foreign native adapter session injected frame");

@@ -1,9 +1,11 @@
 #include "ConnectivityMgr.h"
-#include "CallerContext.h"
+#include "Binder.h"
 #include "ConnectivityInputMgr.h"
 #include "ConnectivityState.h"
-#include "HostIdentity.h"
 #include "NetworkAdapter.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
+#include "services/LinuxIds.h"
 #include <atomic>
 #include <condition_variable>
 #include <map>
@@ -11,7 +13,7 @@
 #include <optional>
 namespace tcu::connectivity::service {
 namespace {
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 Status Reply(const CallContext& ctx, Error error = Error::Ok, const std::string& detail = {}) {
     return {error, detail, ctx.request_id};
 }
@@ -52,10 +54,10 @@ class ConnectivityFixtureBridge final : public IConnectivityFixture {
 };
 struct ConnectivityMgr::Impl {
     struct Observer {
-        std::string id, name, instance;
+        std::string id, name;
         ipc::EndpointId peer = 0;
         std::uint64_t initial = 0, delivered = 0;
-        support::Deadline created = 0, pendingAt = 0, leaseUntil = 0;
+        timing::Deadline created = 0, pendingAt = 0, leaseUntil = 0;
         bool active = false;
         std::optional<NetworkSnapshot> latest;
     };
@@ -68,8 +70,7 @@ struct ConnectivityMgr::Impl {
     std::thread notifier;
     std::thread io_thread;
     std::unique_ptr<INetworkAdapter> adapter;
-    explicit Impl(ipc::rpc::Binder value)
-        : binder(value), state(support::HostBootId(), support::Uuid()) {
+    explicit Impl(ipc::rpc::Binder value) : binder(value), state(ids::HostBootId(), ids::Uuid()) {
     }
     void Start() {
         notifier = std::thread([this] { Notify(); });
@@ -80,7 +81,7 @@ struct ConnectivityMgr::Impl {
             return;
         {
             std::lock_guard<std::mutex> lock(mutex);
-            state.Stop(support::NowNs());
+            state.Stop(timing::NowNs());
             observers.clear();
         }
         changed.notify_all();
@@ -100,7 +101,7 @@ struct ConnectivityMgr::Impl {
             changed.wait_for(lock, std::chrono::milliseconds(10));
             if (stopping)
                 break;
-            const auto now = support::NowNs();
+            const auto now = timing::NowNs();
             auto current = state.Snapshot(now);
             const auto event = state.EventRevision();
             if (event != published) {
@@ -134,12 +135,12 @@ struct ConnectivityMgr::Impl {
                 bool delivered = false;
                 try {
                     Change event;
-                    event.ctx = {support::Uuid(), support::NowNs() + 50 * ms, 1};
+                    event.ctx = {ids::Uuid(), timing::NowNs() + 50 * ms, 1};
                     event.subscription_id = observer.id;
-                    event.valid_until = support::NowNs() + 1000 * ms;
+                    event.valid_until = timing::NowNs() + 1000 * ms;
                     event.snapshot = *observer.latest;
                     auto listener = binder.getService<ConnectivityListenerApi>(
-                        observer.name, support::Remaining(event.ctx.call_deadline));
+                        observer.name, timing::Remaining(event.ctx.call_deadline));
                     if (listener.Endpoint() == observer.peer) {
                         const auto reply = listener.OnChanged(event);
                         delivered = reply.status.error == Error::Ok;
@@ -152,19 +153,19 @@ struct ConnectivityMgr::Impl {
                     continue;
                 if (delivered) {
                     found->second.delivered = observer.latest->revision;
-                    found->second.leaseUntil = support::NowNs() + 1000 * ms;
+                    found->second.leaseUntil = timing::NowNs() + 1000 * ms;
                 } else
                     observers.erase(found);
             }
         }
     }
-    Observation Observe(const ObserveRequest& request, const ipccontext::Peer& peer) {
+    Observation Observe(const ObserveRequest& request, ipc::EndpointId peer) {
         Observation result;
-        result.status = CheckCall(request.ctx, peer, support::NowNs());
+        result.status = CheckCall(request.ctx, peer, timing::NowNs());
         if (result.status.error != Error::Ok)
             return result;
         if (request.listener_name !=
-            std::string(ConnectivityListenerApi::name) + "." + peer.instance) {
+            std::string(ConnectivityListenerApi::name) + ".endpoint-" + std::to_string(peer)) {
             result.status = Reply(request.ctx,
                                   Error::InvalidRequest,
                                   "Listener name must be bound to caller instance");
@@ -172,8 +173,8 @@ struct ConnectivityMgr::Impl {
         }
         try {
             const auto listener = binder.getService<ConnectivityListenerApi>(
-                request.listener_name, support::Remaining(request.ctx.call_deadline));
-            if (listener.Endpoint() != peer.endpoint) {
+                request.listener_name, timing::Remaining(request.ctx.call_deadline));
+            if (listener.Endpoint() != peer) {
                 result.status = Reply(request.ctx,
                                       Error::AuthDenied,
                                       "Listener must belong to the calling native endpoint");
@@ -194,30 +195,28 @@ struct ConnectivityMgr::Impl {
                 request.ctx, Error::ResourceExhausted, "Eight observer slots already allocated");
             return result;
         }
-        if (support::NowNs() >= request.ctx.call_deadline) {
+        if (timing::NowNs() >= request.ctx.call_deadline) {
             result.status =
                 Reply(request.ctx, Error::AdmissionExpired, "Initial handshake deadline elapsed");
             return result;
         }
-        result.snapshot = state.Snapshot(support::NowNs());
-        result.subscription_id = support::Uuid();
+        result.snapshot = state.Snapshot(timing::NowNs());
+        result.subscription_id = ids::Uuid();
         Observer slot;
         slot.id = result.subscription_id;
         slot.name = request.listener_name;
-        slot.instance = peer.instance;
-        slot.peer = peer.endpoint;
+        slot.peer = peer;
         slot.initial = slot.delivered = result.snapshot.revision;
-        slot.created = support::NowNs();
+        slot.created = timing::NowNs();
         slot.leaseUntil = slot.created + 1000 * ms;
         result.valid_until = slot.leaseUntil;
         // The initial snapshot and successor slot share this publication lock.
         observers.emplace(slot.id, std::move(slot));
         return result;
     }
-    Ack ObservationControlCall(const ObservationControl& request,
-                               const ipccontext::Peer& peer,
-                               bool activate) {
-        auto status = CheckCall(request.ctx, peer, support::NowNs());
+    Ack
+    ObservationControlCall(const ObservationControl& request, ipc::EndpointId peer, bool activate) {
+        auto status = CheckCall(request.ctx, peer, timing::NowNs());
         if (status.error != Error::Ok)
             return {status};
         std::lock_guard<std::mutex> lock(mutex);
@@ -225,20 +224,20 @@ struct ConnectivityMgr::Impl {
         if (found == observers.end())
             return {Reply(request.ctx, Error::ResyncRequired, "Subscription closed; resync")};
         auto& observer = found->second;
-        if (observer.peer != peer.endpoint || observer.instance != peer.instance)
+        if (observer.peer != peer)
             return {Reply(request.ctx, Error::AuthDenied, "Foreign subscription")};
         if (!activate) {
             observers.erase(found);
             return {status};
         }
         if (request.initial_revision != observer.initial ||
-            (!observer.active && support::NowNs() - observer.created >= 1000 * ms)) {
+            (!observer.active && timing::NowNs() - observer.created >= 1000 * ms)) {
             observers.erase(found);
             return {Reply(request.ctx, Error::ResyncRequired, "Initial fence expired/mismatched")};
         }
         // Activate is sent only after the caller received the initial RPC reply.
         observer.active = true;
-        observer.leaseUntil = support::NowNs() + 1000 * ms;
+        observer.leaseUntil = timing::NowNs() + 1000 * ms;
         changed.notify_all();
         return {status};
     }
@@ -273,84 +272,85 @@ void ConnectivityMgr::PublishFixture(unsigned short port) {
 }
 StatusResult ConnectivityMgr::GetNetworkStatus(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::SetPreference(const PreferenceRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.PreferenceChange(request, ipccontext::CurrentCaller(), support::NowNs());
+        impl_->state.PreferenceChange(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::SetTestOverride(const OverrideRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.SetOverride(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result =
+        impl_->state.SetOverride(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::ClearTestOverride(const OverrideRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.ClearOverride(request, ipccontext::CurrentCaller(), support::NowNs());
+        impl_->state.ClearOverride(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 OverrideResult ConnectivityMgr::GetOverrideResult(const OverrideQuery& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.QueryOverride(request, ipccontext::CurrentCaller(), support::NowNs());
+        impl_->state.QueryOverride(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureSetPath(const FixturePath& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.FixtureSetPath(request, ipccontext::CurrentCaller(), support::NowNs());
+        impl_->state.FixtureSetPath(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureCompleteRound(const FixtureRound& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result =
-        impl_->state.FixtureCompleteRound(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.FixtureCompleteRound(
+        request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureResyncGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), true);
+        impl_->state.GateInput(request, ipc::rpc::Binder::callingPeer(), timing::NowNs(), true);
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixturePushGate(const GateUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateInput(request, ipccontext::CurrentCaller(), support::NowNs(), false);
+        impl_->state.GateInput(request, ipc::rpc::Binder::callingPeer(), timing::NowNs(), false);
     impl_->changed.notify_all();
     return result;
 }
 Ack ConnectivityMgr::FixtureGateDisconnected(const ReadRequest& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
     auto result =
-        impl_->state.GateDisconnected(request, ipccontext::CurrentCaller(), support::NowNs());
+        impl_->state.GateDisconnected(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Observation ConnectivityMgr::ObservePathChange(const ObserveRequest& request) {
-    return impl_->Observe(request, ipccontext::CurrentCaller());
+    return impl_->Observe(request, ipc::rpc::Binder::callingPeer());
 }
 Ack ConnectivityMgr::ActivateObservation(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), true);
+    return impl_->ObservationControlCall(request, ipc::rpc::Binder::callingPeer(), true);
 }
 Ack ConnectivityMgr::Unobserve(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), false);
+    return impl_->ObservationControlCall(request, ipc::rpc::Binder::callingPeer(), false);
 }
 ObservationHealth ConnectivityMgr::CheckObservation(const ObservationControl& request) {
-    const auto peer = ipccontext::CurrentCaller();
-    auto status = CheckCall(request.ctx, peer, support::NowNs());
+    const auto peer = ipc::rpc::Binder::callingPeer();
+    auto status = CheckCall(request.ctx, peer, timing::NowNs());
     if (status.error != Error::Ok)
         return {status, 0, 0};
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -358,9 +358,9 @@ ObservationHealth ConnectivityMgr::CheckObservation(const ObservationControl& re
     if (found == impl_->observers.end())
         return {Reply(request.ctx, Error::ResyncRequired, "Subscription closed; resync"), 0, 0};
     auto& observer = found->second;
-    if (observer.peer != peer.endpoint || observer.instance != peer.instance)
+    if (observer.peer != peer)
         return {Reply(request.ctx, Error::AuthDenied, "Foreign subscription"), 0, 0};
-    const auto now = support::NowNs();
+    const auto now = timing::NowNs();
     if (!observer.active || now >= observer.leaseUntil ||
         (observer.latest && now - observer.pendingAt >= 1000 * ms)) {
         impl_->observers.erase(found);
@@ -376,12 +376,12 @@ void ConnectivityMgr::HandlePeerDisconnected(ipc::EndpointId peer) {
             it = impl_->observers.erase(it);
         else
             ++it;
-    impl_->state.PeerDisconnected(peer, support::NowNs());
+    impl_->state.PeerDisconnected(peer, timing::NowNs());
     impl_->changed.notify_all();
 }
 void ConnectivityMgr::Impl::IOWorker() {
     std::optional<RouteDecision> pendingDecision;
-    support::Deadline nextRound = support::NowNs();
+    timing::Deadline nextRound = timing::NowNs();
     std::uint64_t round = 0;
     try {
         adapter = MakeNetworkAdapter();
@@ -390,12 +390,12 @@ void ConnectivityMgr::Impl::IOWorker() {
             state.BackendMode(adapter->IsLinux());
         }
         while (!stopping) {
-            const auto now = support::NowNs();
+            const auto now = timing::NowNs();
             if (adapter->HasPending() && pendingDecision) {
                 const auto outcome = adapter->Reconcile(now + 200 * ms, stopping);
                 {
                     std::lock_guard<std::mutex> lock(mutex);
-                    state.RouteCompleted(*pendingDecision, outcome, support::NowNs());
+                    state.RouteCompleted(*pendingDecision, outcome, timing::NowNs());
                 }
                 if (!adapter->HasPending())
                     pendingDecision.reset();
@@ -408,19 +408,19 @@ void ConnectivityMgr::Impl::IOWorker() {
                     NetworkSnapshot current;
                     {
                         std::lock_guard<std::mutex> lock(mutex);
-                        state.Inspection(inspection, support::NowNs());
+                        state.Inspection(inspection, timing::NowNs());
                         if (adapter->IsLinux()) {
-                            state.ObservePath(inspection.wifi, support::NowNs());
-                            state.ObservePath(inspection.cellular, support::NowNs());
+                            state.ObservePath(inspection.wifi, timing::NowNs());
+                            state.ObservePath(inspection.cellular, timing::NowNs());
                         }
-                        current = state.Snapshot(support::NowNs());
+                        current = state.Snapshot(timing::NowNs());
                     }
                     if (adapter->IsLinux() && inspection.ready) {
                         const auto evidence = adapter->Probe(
                             scheduled, ++round, current.wifi, current.cellular, stopping);
                         std::lock_guard<std::mutex> lock(mutex);
                         for (const auto& result : evidence)
-                            state.CompleteRound(result, support::NowNs());
+                            state.CompleteRound(result, timing::NowNs());
                     }
                     nextRound = scheduled + 1000 * ms;
                 }
@@ -428,16 +428,16 @@ void ConnectivityMgr::Impl::IOWorker() {
             std::optional<RouteDecision> decision;
             {
                 std::lock_guard<std::mutex> lock(mutex);
-                decision = state.NextRoute(support::NowNs());
+                decision = state.NextRoute(timing::NowNs());
             }
             if (decision && !stopping) {
                 const auto outcome = adapter->Apply(*decision, stopping, [&] {
                     std::lock_guard<std::mutex> lock(mutex);
-                    return state.DecisionCurrent(*decision, support::NowNs());
+                    return state.DecisionCurrent(*decision, timing::NowNs());
                 });
                 {
                     std::lock_guard<std::mutex> lock(mutex);
-                    state.RouteCompleted(*decision, outcome, support::NowNs());
+                    state.RouteCompleted(*decision, outcome, timing::NowNs());
                 }
                 if (adapter->HasPending())
                     pendingDecision = decision;
@@ -450,7 +450,7 @@ void ConnectivityMgr::Impl::IOWorker() {
         std::lock_guard<std::mutex> lock(mutex);
         NetworkInspection failed;
         failed.reason = "BACKEND_INITIALIZATION_FAILED";
-        state.Inspection(failed, support::NowNs());
+        state.Inspection(failed, timing::NowNs());
     }
 }
 

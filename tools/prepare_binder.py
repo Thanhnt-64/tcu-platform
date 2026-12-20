@@ -63,23 +63,13 @@ def main():
           '                                        self->connectTimer_.cancel();')
     patch('framework/application/include/Binder.h',
           '    Bytes call(OperationId op, Bytes payload) const {\n        return process_.remote(address_).call(op, std::move(payload));\n    }',
-          '    Bytes call(OperationId op, Bytes payload, std::chrono::milliseconds timeout = std::chrono::seconds(5)) const {\n        return process_.remote(address_).call(op, std::move(payload), timeout);\n    }\n    EndpointId localIdentity() const { return process_.identity(); }\n    ServiceAddress address() const { return address_; }')
+          '    Bytes call(OperationId op, Bytes payload, std::chrono::milliseconds timeout = std::chrono::seconds(5)) const {\n        return process_.remote(address_).call(op, std::move(payload), timeout);\n    }\n    ServiceAddress address() const { return address_; }')
     patch('framework/application/include/Binder.h',
           'Bytes transact(Operation op, Bytes payload = {}) const {\n        return remote_.call(static_cast<OperationId>(op), std::move(payload));',
           'Bytes transact(Operation op, Bytes payload = {}, std::chrono::milliseconds timeout = std::chrono::seconds(5)) const {\n        return remote_.call(static_cast<OperationId>(op), std::move(payload), timeout);')
     patch('framework/application/include/Binder.h',
           '  protected:\n    template<class Operation>',
           '  protected:\n    const Remote& remote() const { return remote_; }\n    template<class Operation>')
-    patch('framework/application/include/Binder.h',
-          '    inline static thread_local EndpointId caller_ = 0;',
-          '    inline static thread_local EndpointId caller_ = 0;\n    inline static thread_local const Context* context_ = nullptr;\n    const Context* previousContext_ = context_;')
-    patch('framework/application/include/Binder.h',
-          '    explicit CallingContext(EndpointId caller) { caller_ = caller; }\n    ~CallingContext() { caller_ = previous_; }',
-          '    explicit CallingContext(const Context& context) { caller_ = context.caller; context_ = &context; }\n    ~CallingContext() { caller_ = previous_; context_ = previousContext_; }')
-    patch('framework/application/include/Binder.h',
-          '    const std::shared_ptr<Interface> service_;',
-          '    const std::shared_ptr<Interface> service_;\n    const Context& context() const {\n        if (!CallingContext::context_) throw std::logic_error("no active Binder context");\n        return *CallingContext::context_;\n    }')
-    patch('framework/application/include/Binder.h','CallingContext scope(context.caller);','CallingContext scope(context);')
     patch('framework/application/include/Binder.h',
           'typename Api::Proxy getService(const std::string& name = Api::name) const {\n        auto address = process_.resolve(name);',
           'typename Api::Proxy getService(const std::string& name = Api::name, std::chrono::milliseconds timeout = std::chrono::seconds(5)) const {\n        auto address = process_.resolve(name, timeout);')
@@ -96,7 +86,7 @@ def main():
     patch('framework/application/include/Application.h','        Process process;','        Process process(businessThreads, serialized);')
     patch('framework/application/include/Application.h', '        if (run)\n            run(*service);\n        else {\n            std::cout << "READY " << label << \' \' << process.identity() << std::endl;\n            process.waitForSignal();\n        }', '        try {\n            if (run) run(*service);\n            else {\n                std::cout << "READY " << label << \' \' << process.identity() << std::endl;\n                process.waitForSignal();\n            }\n        } catch (...) {\n            if constexpr (detail::HasStop<Implementation>::value) service->Stop();\n            process.stop();\n            throw;\n        }\n        if constexpr (detail::HasStop<Implementation>::value) service->Stop();\n        process.stop();')
     marker.write_text(adaptation)
-    print('Prepared native typed Binder APIs with deadlines/context; source dependency unchanged')
+    print('Prepared native typed Binder APIs with deadline forwarding; source dependency unchanged')
 
 if __name__=='__main__':
     main()

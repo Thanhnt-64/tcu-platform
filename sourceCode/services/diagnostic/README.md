@@ -13,7 +13,7 @@ Diagnostic là UDS server của chính TCU, chạy một process riêng. Luồng
 | [diagnostic_state_test.cpp](tests/diagnostic_state_test.cpp) | Pure DTO goldens, persistence, corruption, concurrent read/write và resource limits |
 | [diagnostic_sync_fault_test.cpp](tests/diagnostic_sync_fault_test.cpp) | Actual syscall failure positions bằng linker fsync wrapper, không production test hook |
 
-Public headers đặt trực tiếp trong interface/. Không có transport/registry/dispatcher thứ hai. Native binderSocket giữ framing/routing/correlation/executor/lifecycle; Stub decode bounded plain payload và lấy native caller context qua support/CallerContext.h rồi gọi business method. Authentication/role gate đã gỡ theo user; business/schema/CAS/deadline checks giữ nguyên. Composition root là service/src/main.cpp, bootstrap native `ipc::rpc::runService` với16 business threads và concurrent dispatch; business state vẫn đồng bộ bằng một mutex.
+Public headers đặt trực tiếp trong interface/. Không có transport/registry/dispatcher thứ hai. Native binderSocket giữ framing/routing/correlation/executor/lifecycle; Stub đọc trực tiếp payload của service, kiểm tra field rồi gọi business method. Authentication/role gate đã gỡ theo user; business/schema/CAS/deadline checks giữ nguyên. Composition root là service/src/main.cpp, bootstrap native `ipc::rpc::runService` với16 business threads và concurrent dispatch; business state vẫn đồng bộ bằng một mutex.
 
 ## Contract và quyền
 
@@ -43,29 +43,7 @@ NOT_READY chỉ recovery bằng ResetFixture(expected_revision0, valid revision1
 
 ## Kiểm tra
 
-Root quản lý native binder build adapter và integration executable. Unit tests dùng support/BinaryCodec.cpp, Utilities.cpp và interface codec, host OpenSSL đã có của authentication; không thêm runtime library. Dùng adapted binder headers ở build/diagnostic/binder-source và Asio ở build/deps/asio/include. Ví dụ sau build adapter:
-
-```sh
-g++ -std=c++17 -O0 -g -Wall -Wextra -Wpedantic -Werror \
-  -ffunction-sections -fdata-sections -IsourceCode \
-  -IsourceCode/services/diagnostic/interface \
-  -IsourceCode/services/diagnostic/service/include \
-  -Ibuild/deps/asio/include \
-  -Ibuild/diagnostic/binder-source/framework/application/include \
-  -Ibuild/diagnostic/binder-source/framework/logging/include \
-  -Ibuild/diagnostic/binder-source/framework/protocol/include \
-  -Ibuild/diagnostic/binder-source/framework/rpc/include \
-  -Ibuild/diagnostic/binder-source/framework/runtime/include \
-  -Ibuild/diagnostic/binder-source/framework/transport/include \
-  sourceCode/services/diagnostic/service/src/DiagnosticState.cpp \
-  sourceCode/services/diagnostic/interface/IDiagnosticMgr.cpp \
-  sourceCode/support/BinaryCodec.cpp sourceCode/support/Utilities.cpp \
-  sourceCode/services/diagnostic/tests/diagnostic_state_test.cpp \
-  -Wl,--gc-sections -pthread -lcrypto -o /tmp/diagnostic-state-test
-/tmp/diagnostic-state-test
-```
-
-Để chạy actual sync-failure test, thay test source thành diagnostic_sync_fault_test.cpp và thêm `-Wl,--wrap=fsync`; dùng output riêng. Linker garbage collection chỉ loại native proxy/auth functions không dùng trong pure DTO unit; test không giả native IPC. Process/authenticated IPC regressions do root/tester chạy riêng. Formatter dùng root .clang-format/clang-format18.1.8. [Checkpoint](../../../docs/project/ipc-correction-progress.md) ghi executed checks và review status.
+Từ thư mục gốc, dùng `make -j2 build-diagnostic` để build và `make -j2 test-diagnostic-units` để chạy các unit test, bao gồm Diagnostic state và lỗi fsync. Các target dùng native IntegerCodec và liên kết libcrypto cho checksum snapshot. Xem [dependency inventory](../../DEPENDENCIES.md) và [IPC profile](../../../docs/architecture/internal-ipc-profile.md).
 
 | Requirements | Implementation/test observation |
 |---|---|

@@ -1,5 +1,6 @@
 #include "VehicleDataState.h"
-#include "HostIdentity.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
 #include <algorithm>
 #include <limits>
 #include <set>
@@ -7,7 +8,7 @@
 
 namespace tcu::vehicle::service {
 namespace {
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 Status Result(const CallContext& ctx, Error code = Error::Ok, const std::string& detail = {}) {
     return {code, detail, ctx.request_id};
 }
@@ -16,11 +17,11 @@ bool Identifier(const std::string& text) {
         std::all_of(
             text.begin(), text.end(), [](unsigned char c) { return c >= 0x21 && c <= 0x7e; });
 }
-bool HasCallerSession(const ipccontext::Peer& peer) {
-    return peer.endpoint != 0;
+bool HasCallerSession(ipc::EndpointId peer) {
+    return peer != 0;
 }
 } // namespace
-Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
+Status CheckCall(const CallContext& ctx, ipc::EndpointId peer, timing::Deadline now) {
     if (!HasCallerSession(peer))
         return Result(ctx, Error::InvalidRequest, "Native caller session required");
     if (ctx.schema != 1)
@@ -33,14 +34,13 @@ Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::
 struct VehicleDataState::Impl {
     VehicleSnapshot state;
     std::uint64_t eventRevision = 1, lastSequence = 0;
-    std::string sourceOwner;
     ipc::EndpointId sourcePeer = 0;
     std::set<std::string> retiredSources;
     double tokens = 256;
-    support::Deadline bucketAt = 0;
+    timing::Deadline bucketAt = 0;
     Impl(std::string boot, std::string generation) {
         state.boot_id = std::move(boot);
-        state.clock_id = support::monotonicClockId;
+        state.clock_id = timing::monotonicClockId;
         state.generation = std::move(generation);
         state.revision = 1;
         state.profile_ref = "VD-SIM-1/FIXED-V1";
@@ -62,14 +62,13 @@ struct VehicleDataState::Impl {
         if (meaningful)
             eventRevision = state.revision;
     }
-    void Evaluate(support::Deadline now) {
+    void Evaluate(timing::Deadline now) {
         state.evaluated_at = now;
         bool changed = false;
-        auto signal = [&](SignalView& value, support::Deadline threshold) {
+        auto signal = [&](SignalView& value, timing::Deadline threshold) {
             const auto previous = value.value_status;
             if (value.last_valid_received_at) {
-                const auto age =
-                    std::max<support::Deadline>(0, now - *value.last_valid_received_at);
+                const auto age = std::max<timing::Deadline>(0, now - *value.last_valid_received_at);
                 value.receive_age_ms = static_cast<std::uint64_t>(age / ms);
                 value.value_status = age >= threshold ? ValueStatus::Stale : ValueStatus::Fresh;
             } else {
@@ -83,7 +82,7 @@ struct VehicleDataState::Impl {
         auto& projection = state.ignition;
         if (projection.last_known) {
             projection.source_observation_age_ms = static_cast<std::uint64_t>(
-                std::max<support::Deadline>(0, now - projection.last_known->evaluated_at) / ms);
+                std::max<timing::Deadline>(0, now - projection.last_known->evaluated_at) / ms);
         }
         if (projection.current &&
             (!projection.cache_valid_until || now >= *projection.cache_valid_until)) {
@@ -94,7 +93,7 @@ struct VehicleDataState::Impl {
         }
         if (projection.current && projection.current->last_valid_received_at)
             projection.current_receive_age_ms = static_cast<std::uint64_t>(
-                std::max<support::Deadline>(0, now - *projection.current->last_valid_received_at) /
+                std::max<timing::Deadline>(0, now - *projection.current->last_valid_received_at) /
                 ms);
         else
             projection.current_receive_age_ms.reset();
@@ -106,24 +105,22 @@ VehicleDataState::VehicleDataState(std::string boot, std::string generation)
     : impl_(std::make_unique<Impl>(std::move(boot), std::move(generation))) {
 }
 VehicleDataState::~VehicleDataState() = default;
-VehicleSnapshot VehicleDataState::Snapshot(support::Deadline now) {
+VehicleSnapshot VehicleDataState::Snapshot(timing::Deadline now) {
     impl_->Evaluate(now);
     return impl_->state;
 }
 std::uint64_t VehicleDataState::EventRevision() const {
     return impl_->eventRevision;
 }
-SnapshotResult VehicleDataState::Read(const ReadRequest& request,
-                                      const ipccontext::Peer& peer,
-                                      support::Deadline now) {
+SnapshotResult
+VehicleDataState::Read(const ReadRequest& request, ipc::EndpointId peer, timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status, {}};
     return {status, Snapshot(now)};
 }
-SignalResult VehicleDataState::Signal(const SignalRequest& request,
-                                      const ipccontext::Peer& peer,
-                                      support::Deadline now) {
+SignalResult
+VehicleDataState::Signal(const SignalRequest& request, ipc::EndpointId peer, timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status, {}};
@@ -132,8 +129,8 @@ SignalResult VehicleDataState::Signal(const SignalRequest& request,
     return {status, Snapshot(now)};
 }
 Ack VehicleDataState::Source(const SourceUpdate& request,
-                             const ipccontext::Peer& peer,
-                             support::Deadline now) {
+                             ipc::EndpointId peer,
+                             timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
     if (status.error != Error::Ok)
@@ -156,17 +153,16 @@ Ack VehicleDataState::Source(const SourceUpdate& request,
         impl_->lastSequence = 0;
         // A new adapter session does not manufacture a new valid measurement.
     }
-    impl_->sourceOwner = peer.instance;
-    impl_->sourcePeer = peer.endpoint;
+    impl_->sourcePeer = peer;
     state.endpoint = request.connected ? EndpointState::Connected : EndpointState::Disconnected;
     impl_->Changed();
     impl_->Evaluate(now);
     return {status};
 }
 Ack VehicleDataState::Frame(const FrameRequest& request,
-                            const ipccontext::Peer& peer,
-                            support::Deadline ingress,
-                            support::Deadline now) {
+                            ipc::EndpointId peer,
+                            timing::Deadline ingress,
+                            timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
     if (status.error != Error::Ok)
@@ -174,8 +170,8 @@ Ack VehicleDataState::Frame(const FrameRequest& request,
     if (state.stopping)
         return {Result(request.ctx, Error::Stopping, "VehicleData stopping")};
     if (state.endpoint != EndpointState::Connected ||
-        request.generation != state.source_generation || peer.instance != impl_->sourceOwner ||
-        peer.endpoint != impl_->sourcePeer || request.sequence <= impl_->lastSequence)
+        request.generation != state.source_generation || peer != impl_->sourcePeer ||
+        request.sequence <= impl_->lastSequence)
         return {Result(
             request.ctx, Error::StaleContext, "Active adapter/fresh local sequence required")};
     impl_->lastSequence = request.sequence;
@@ -183,7 +179,7 @@ Ack VehicleDataState::Frame(const FrameRequest& request,
         impl_->bucketAt = ingress;
     impl_->tokens = std::min(
         256.0,
-        impl_->tokens + std::max<support::Deadline>(0, ingress - impl_->bucketAt) / 1000000.0);
+        impl_->tokens + std::max<timing::Deadline>(0, ingress - impl_->bucketAt) / 1000000.0);
     // Several native workers may acquire the lock in a different order from
     // their pinned ingress times. An older arrival must never mint refill time.
     impl_->bucketAt = std::max(impl_->bucketAt, ingress);
@@ -258,7 +254,7 @@ Ack VehicleDataState::Frame(const FrameRequest& request,
     return {status};
 }
 bool VehicleDataState::AcceptPower(const tcu::power::PowerSnapshot& power,
-                                   support::Deadline observed) {
+                                   timing::Deadline observed) {
     auto& state = impl_->state;
     auto& projection = state.ignition;
     const auto inconsistent = [&] {
@@ -322,7 +318,7 @@ bool VehicleDataState::AcceptPower(const tcu::power::PowerSnapshot& power,
     impl_->Evaluate(observed);
     return true;
 }
-void VehicleDataState::PowerUnavailable(const std::string& reason, support::Deadline now) {
+void VehicleDataState::PowerUnavailable(const std::string& reason, timing::Deadline now) {
     auto& projection = impl_->state.ignition;
     const bool meaningful = projection.current.has_value() || projection.reason != reason ||
         projection.authority != Authority::Unconfirmed;
@@ -334,19 +330,19 @@ void VehicleDataState::PowerUnavailable(const std::string& reason, support::Dead
         impl_->Changed();
     impl_->Evaluate(now);
 }
-bool VehicleDataState::NeedsPowerRefresh(support::Deadline now) const {
+bool VehicleDataState::NeedsPowerRefresh(timing::Deadline now) const {
     const auto& projection = impl_->state.ignition;
     return !projection.current || !projection.cache_valid_until ||
         now >= *projection.cache_valid_until;
 }
-void VehicleDataState::PeerDisconnected(ipc::EndpointId peer, support::Deadline now) {
+void VehicleDataState::PeerDisconnected(ipc::EndpointId peer, timing::Deadline now) {
     if (!peer || peer == impl_->sourcePeer) {
         impl_->state.endpoint = EndpointState::Disconnected;
         impl_->Changed();
         impl_->Evaluate(now);
     }
 }
-void VehicleDataState::Stop(support::Deadline now) {
+void VehicleDataState::Stop(timing::Deadline now) {
     if (!impl_->state.stopping) {
         impl_->state.stopping = true;
         impl_->Changed();

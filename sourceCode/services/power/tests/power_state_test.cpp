@@ -1,20 +1,21 @@
-#include "HostIdentity.h"
 #include "PowerState.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
 #include <iostream>
 #include <stdexcept>
 #include <vector>
 using namespace tcu::power;
 using tcu::power::service::PowerState;
 namespace {
-constexpr tcu::support::Deadline ms = 1000000;
+constexpr tcu::timing::Deadline ms = 1000000;
 void Check(bool value, const char* text) {
     if (!value)
         throw std::runtime_error(text);
 }
 struct Fixture {
-    tcu::support::Deadline now = 1000 * ms;
+    tcu::timing::Deadline now = 1000 * ms;
     PowerState state{"boot-A", "power-A"};
-    tcu::ipccontext::Peer admin{"admin-A", 11}, owner{"owner-A", 22};
+    ipc::EndpointId admin{11}, owner{22};
     std::uint64_t revision = 0, operation = 0;
     CallContext Context() {
         return {"rpc-" + std::to_string(++operation), now + 1000 * ms, 1};
@@ -34,7 +35,7 @@ struct Fixture {
         request.generation = gen;
         request.revision = ++revision;
         request.boot_id = "boot-A";
-        request.clock_id = tcu::support::monotonicClockId;
+        request.clock_id = tcu::timing::monotonicClockId;
         request.connected = true;
         request.source_present = true;
         request.source = Supply::Available;
@@ -53,7 +54,7 @@ struct Fixture {
         request.generation = "gate-A";
         request.revision = 1;
         request.boot_id = "boot-A";
-        request.clock_id = tcu::support::monotonicClockId;
+        request.clock_id = tcu::timing::monotonicClockId;
         request.gate = Gate::Running;
         Check(state.GateInput(request, admin, now, true).status.error == Error::Ok,
               "Gate fixture failed");
@@ -70,7 +71,7 @@ struct Fixture {
         request.operation_id = "operation-" + std::to_string(++operation);
         request.power_generation = "power-A";
         request.boot_id = "boot-A";
-        request.clock_id = tcu::support::monotonicClockId;
+        request.clock_id = tcu::timing::monotonicClockId;
         request.epoch_id = Snapshot().epoch_id;
         request.work_key = work;
         request.ttl_ms = ttl;
@@ -114,7 +115,7 @@ void QualityAndGeneration() {
     duplicate.generation = "source-A";
     duplicate.revision = f.revision;
     duplicate.boot_id = "boot-A";
-    duplicate.clock_id = tcu::support::monotonicClockId;
+    duplicate.clock_id = tcu::timing::monotonicClockId;
     duplicate.ignition_present = true;
     duplicate.ignition_valid = true;
     duplicate.ignition = Ignition::On;
@@ -154,7 +155,7 @@ void HoldsAndRetries() {
     wrong.token = granted.token;
     wrong.work_key.clear();
     wrong.ttl_ms = 0;
-    tcu::ipccontext::Peer other{"other-owner", 33};
+    ipc::EndpointId other{33};
     Check(f.state.Release(wrong, other, f.now).status.error == Error::TokenOwnerMismatch,
           "Other owner released hold");
     ReadRequest read{f.Context()};
@@ -190,7 +191,7 @@ void ResyncFences() {
     gate.expected_gate_generation = gate.generation = "gate-A";
     gate.revision = 1;
     gate.boot_id = "boot-A";
-    gate.clock_id = tcu::support::monotonicClockId;
+    gate.clock_id = tcu::timing::monotonicClockId;
     gate.gate = Gate::Running;
     Check(f.state.GateInput(gate, f.admin, f.now, true).status.error == Error::Ok &&
               f.Snapshot().gate == Gate::Running,
@@ -214,7 +215,7 @@ void ResyncFences() {
     input.expected_input_generation = input.generation = "source-A";
     input.revision = 1;
     input.boot_id = "boot-A";
-    input.clock_id = tcu::support::monotonicClockId;
+    input.clock_id = tcu::timing::monotonicClockId;
     input.connected = true;
     input.source_present = true;
     input.source = Supply::Available;
@@ -242,7 +243,7 @@ void CapacityAndEpoch() {
     f.Park();
     std::vector<HoldResult> grants;
     for (unsigned owner = 0; owner < 4; ++owner) {
-        tcu::ipccontext::Peer peer{"owner-" + std::to_string(owner), 100 + owner};
+        ipc::EndpointId peer{100 + owner};
         for (unsigned work = 0; work < 8; ++work) {
             auto r = f.Request("work-" + std::to_string(work));
             auto result = f.state.Acquire(r, peer, f.now);

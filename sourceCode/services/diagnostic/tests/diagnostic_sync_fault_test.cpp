@@ -1,5 +1,5 @@
 #include "DiagnosticState.h"
-#include "support/Utilities.h"
+#include "services/Deadline.h"
 #include <atomic>
 #include <cassert>
 #include <cerrno>
@@ -33,7 +33,7 @@ namespace {
 RequestContext Context() {
     RequestContext request;
     request.request_id = "sync-fault";
-    request.call_deadline_mono_ns = tcu::support::NowNs() + 100000000;
+    request.call_deadline_mono_ns = tcu::timing::NowNs() + 100000000;
     return request;
 }
 std::string Read(const std::filesystem::path& file) {

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ProtocolMessage.h"
-#include "Utilities.h"
+#include "services/Deadline.h"
 #include <cstdint>
 #include <map>
 #include <string>
@@ -55,8 +55,8 @@ struct ExecutionRequest {
     Route route = Route::Unspecified;
     Addressing addressing = Addressing::Unspecified;
     ipc::Bytes uds_request;
-    support::Deadline caller_deadline = 0;
-    support::Deadline receive_deadline = 0;
+    timing::Deadline caller_deadline = 0;
+    timing::Deadline receive_deadline = 0;
     TimerStart timer_start = TimerStart::ConfirmedTx;
     std::uint32_t receive_window_ms = 1000;
     std::uint32_t tx_budget_ms = 1000;
@@ -71,13 +71,13 @@ struct ExecutionRequest {
 struct ReceiveRequest {
     std::string request_id;
     std::string context_id;
-    support::Deadline caller_deadline = 0;
-    support::Deadline receive_deadline = 0;
+    timing::Deadline caller_deadline = 0;
+    timing::Deadline receive_deadline = 0;
 };
 struct ControlRequest {
     std::string request_id;
     std::string context_id; // Cancel may use request identity before Execute returns.
-    support::Deadline caller_deadline = 0;
+    timing::Deadline caller_deadline = 0;
 };
 using CancelRequest = ControlRequest;
 using CloseRequest = ControlRequest;
@@ -120,7 +120,7 @@ struct ExecutionResult {
     std::vector<PartialData> partial_data;
     std::string context_id;
     bool terminal = true;
-    support::Deadline receive_deadline = 0;
+    timing::Deadline receive_deadline = 0;
     std::vector<DispatchOutcome> dispatch_outcomes;
     std::vector<TransportError> transport_errors;
     std::string cleanup_error;

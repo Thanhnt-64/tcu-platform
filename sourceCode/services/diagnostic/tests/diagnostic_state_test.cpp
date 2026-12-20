@@ -1,5 +1,6 @@
 #include "DiagnosticState.h"
-#include "support/Utilities.h"
+#include "services/Deadline.h"
+#include "services/Hex.h"
 #include <atomic>
 #include <cassert>
 #include <cstdlib>
@@ -14,7 +15,7 @@ namespace {
 RequestContext Context() {
     RequestContext request;
     request.request_id = "unit-request";
-    request.call_deadline_mono_ns = tcu::support::NowNs() + 100000000;
+    request.call_deadline_mono_ns = tcu::timing::NowNs() + 100000000;
     return request;
 }
 template <class T> T Request() {
@@ -28,7 +29,7 @@ StateResult State(DiagnosticState& state) {
 ExecutionResult
 Uds(DiagnosticState& state, const std::string& pdu, Addressing addressing = Addressing::Physical) {
     auto request = Request<ExecutionRequest>();
-    request.uds_request = tcu::support::ParseHex(pdu);
+    request.uds_request = tcu::hex::ParseHex(pdu);
     request.addressing = addressing;
     return state.Execute(request);
 }
@@ -38,10 +39,9 @@ void Wire(DiagnosticState& state,
           Addressing addressing = Addressing::Physical) {
     const auto result = Uds(state, request, addressing);
     if (result.error != Error::Ok || result.suppressed ||
-        tcu::support::UpperHex(result.uds_response) != expected) {
+        tcu::hex::UpperHex(result.uds_response) != expected) {
         std::cerr << request << " => error " << static_cast<unsigned>(result.error) << " "
-                  << tcu::support::UpperHex(result.uds_response) << ", expected " << expected
-                  << '\n';
+                  << tcu::hex::UpperHex(result.uds_response) << ", expected " << expected << '\n';
         std::abort();
     }
 }
@@ -195,7 +195,7 @@ int main() {
         Wire(state, "22F303F303F303F303", "7F2214");
         Wire(state, "22F190", "62F19054435544454D4F30303030303030303031");
         auto expired = Request<SetLiveFixtureRequest>();
-        expired.call_deadline_mono_ns = tcu::support::NowNs() - 1;
+        expired.call_deadline_mono_ns = tcu::timing::NowNs() - 1;
         assert(state.SetLiveFixture(expired).error == Error::ApiDeadlineExceeded);
         assert(State(state).live_revision == 3);
         auto forbidden = Request<ExecutionRequest>();
@@ -227,7 +227,7 @@ int main() {
             readers.emplace_back([&] {
                 for (unsigned i = 0; i < 50; ++i) {
                     const auto result = Uds(restarted, "1903");
-                    const auto bytes = tcu::support::UpperHex(result.uds_response);
+                    const auto bytes = tcu::hex::UpperHex(result.uds_response);
                     if (result.error != Error::Ok ||
                         (bytes != "5903012345010ABCDE02" && bytes != "590301234503"))
                         bad = true;

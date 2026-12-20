@@ -1,27 +1,25 @@
 #pragma once
-#include "CallerContext.h"
 #include "IVehicleDataMgr.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
 #include <memory>
 namespace tcu::vehicle::service {
-Status CheckCall(const CallContext&, const ipccontext::Peer&, support::Deadline);
+Status CheckCall(const CallContext&, ipc::EndpointId, timing::Deadline);
 class VehicleDataState {
   public:
     VehicleDataState(std::string boot, std::string generation);
     ~VehicleDataState();
-    VehicleSnapshot Snapshot(support::Deadline);
+    VehicleSnapshot Snapshot(timing::Deadline);
     std::uint64_t EventRevision() const;
-    SnapshotResult Read(const ReadRequest&, const ipccontext::Peer&, support::Deadline);
-    SignalResult Signal(const SignalRequest&, const ipccontext::Peer&, support::Deadline);
-    Ack Source(const SourceUpdate&, const ipccontext::Peer&, support::Deadline);
-    Ack Frame(const FrameRequest&,
-              const ipccontext::Peer&,
-              support::Deadline ingress,
-              support::Deadline now);
-    bool AcceptPower(const tcu::power::PowerSnapshot&, support::Deadline observed);
-    void PowerUnavailable(const std::string&, support::Deadline);
-    bool NeedsPowerRefresh(support::Deadline) const;
-    void PeerDisconnected(ipc::EndpointId, support::Deadline);
-    void Stop(support::Deadline);
+    SnapshotResult Read(const ReadRequest&, ipc::EndpointId, timing::Deadline);
+    SignalResult Signal(const SignalRequest&, ipc::EndpointId, timing::Deadline);
+    Ack Source(const SourceUpdate&, ipc::EndpointId, timing::Deadline);
+    Ack Frame(const FrameRequest&, ipc::EndpointId, timing::Deadline ingress, timing::Deadline now);
+    bool AcceptPower(const tcu::power::PowerSnapshot&, timing::Deadline observed);
+    void PowerUnavailable(const std::string&, timing::Deadline);
+    bool NeedsPowerRefresh(timing::Deadline) const;
+    void PeerDisconnected(ipc::EndpointId, timing::Deadline);
+    void Stop(timing::Deadline);
 
   private:
     struct Impl;

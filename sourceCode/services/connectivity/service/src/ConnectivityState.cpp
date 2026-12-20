@@ -1,6 +1,9 @@
 #include "ConnectivityState.h"
-#include "BinaryCodec.h"
-#include "HostIdentity.h"
+#include "ProtocolMessage.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
+#include "services/Fingerprint.h"
+#include "services/LinuxIds.h"
 #include <algorithm>
 #include <limits>
 #include <map>
@@ -8,7 +11,7 @@
 #include <utility>
 namespace tcu::connectivity::service {
 namespace {
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 Status Result(const CallContext& ctx, Error code = Error::Ok, const std::string& detail = {}) {
     return {code, detail, ctx.request_id};
 }
@@ -20,24 +23,24 @@ bool Identifier(const std::string& text) {
 bool Target(Path path) {
     return path == Path::Wifi || path == Path::Cellular;
 }
-bool HasCallerSession(const ipccontext::Peer& peer) {
-    return peer.endpoint != 0;
+bool HasCallerSession(ipc::EndpointId peer) {
+    return peer != 0;
 }
 std::string Fingerprint(const OverrideRequest& request, bool clear) {
-    support::Writer out;
-    out.Bool(clear);
-    out.Text(request.operation_id);
-    out.Text(request.owner_generation);
-    out.Text(request.boot_id);
-    out.Text(request.clock_id);
-    out.U64(request.expected_revision);
-    out.U8(static_cast<std::uint8_t>(request.target));
-    out.I64(request.expires_at);
-    out.I64(request.not_after);
-    return support::Digest(out.bytes);
+    ipc::Bytes out;
+    fields::Bool(out, clear);
+    fields::Text(out, request.operation_id);
+    fields::Text(out, request.owner_generation);
+    fields::Text(out, request.boot_id);
+    fields::Text(out, request.clock_id);
+    fields::U64(out, request.expected_revision);
+    fields::U8(out, static_cast<std::uint8_t>(request.target));
+    fields::I64(out, request.expires_at);
+    fields::I64(out, request.not_after);
+    return fingerprint::Digest(out);
 }
 } // namespace
-Status CheckCall(const CallContext& ctx, const ipccontext::Peer& peer, support::Deadline now) {
+Status CheckCall(const CallContext& ctx, ipc::EndpointId peer, timing::Deadline now) {
     if (!HasCallerSession(peer))
         return Result(ctx, Error::AuthDenied, "Caller cannot access Connectivity");
     if (ctx.schema != 1)
@@ -51,19 +54,20 @@ struct ConnectivityState::Impl {
     struct Receipt {
         std::string fingerprint;
         OverrideResult original;
-        support::Deadline retain_until = 0;
+        timing::Deadline retain_until = 0;
     };
     NetworkSnapshot state;
     std::uint64_t eventRevision = 1;
-    std::map<std::pair<std::string, std::string>, Receipt> receipts;
-    std::string activeOperation, activeOwner, gateOwner;
+    std::map<std::pair<ipc::EndpointId, std::string>, Receipt> receipts;
+    std::string activeOperation;
+    ipc::EndpointId activeOwner = 0;
     ipc::EndpointId gatePeer = 0;
     bool gateStopped = false, routePending = false, mutationBlocked = false;
     Gate lastKnownGate = Gate::Unknown;
     std::set<std::string> retiredGates;
     Impl(std::string boot, std::string generation) {
         state.boot_id = std::move(boot);
-        state.clock_id = support::monotonicClockId;
+        state.clock_id = timing::monotonicClockId;
         state.generation = std::move(generation);
         state.revision = 1;
         state.preference = Preference::WifiFirst;
@@ -89,7 +93,7 @@ struct ConnectivityState::Impl {
     const PathStatus& PathFor(Path path) const {
         return path == Path::Wifi ? state.wifi : state.cellular;
     }
-    bool Usable(Path path, support::Deadline now) const {
+    bool Usable(Path path, timing::Deadline now) const {
         if (!Target(path))
             return false;
         const auto& value = PathFor(path);
@@ -97,7 +101,7 @@ struct ConnectivityState::Impl {
             value.health == Health::Healthy && value.evidence_valid_until &&
             now < *value.evidence_valid_until;
     }
-    void Evaluate(support::Deadline now) {
+    void Evaluate(timing::Deadline now) {
         state.evaluated_at = now;
         bool changed = false;
         for (auto* path : {&state.wifi, &state.cellular}) {
@@ -120,7 +124,7 @@ struct ConnectivityState::Impl {
             state.override_expires_at.reset();
             state.override_target = Path::None;
             activeOperation.clear();
-            activeOwner.clear();
+            activeOwner = 0;
             Increment(state.override_revision);
             changed = true;
         }
@@ -159,8 +163,8 @@ struct ConnectivityState::Impl {
             Changed();
     }
     OverrideResult Override(const OverrideRequest& request,
-                            const ipccontext::Peer& peer,
-                            support::Deadline now,
+                            ipc::EndpointId peer,
+                            timing::Deadline now,
                             bool clear) {
         Evaluate(now);
         OverrideResult result;
@@ -179,7 +183,7 @@ struct ConnectivityState::Impl {
             return fail(Error::ClockDomainMismatch, "Override clock mismatch");
         if (!Identifier(request.operation_id))
             return fail(Error::InvalidRequest, "Invalid operation identity");
-        const auto key = std::make_pair(peer.instance, request.operation_id);
+        const auto key = std::make_pair(peer, request.operation_id);
         const auto fp = Fingerprint(request, clear);
         const auto old = receipts.find(key);
         if (old != receipts.end()) {
@@ -188,7 +192,7 @@ struct ConnectivityState::Impl {
             result = old->second.original;
             result.status.request_id = request.ctx.request_id;
             result.replayed = true;
-            result.currently_active = !clear && activeOwner == peer.instance &&
+            result.currently_active = !clear && activeOwner == peer &&
                 activeOperation == request.operation_id && state.override_expires_at &&
                 now < *state.override_expires_at;
             return result;
@@ -224,12 +228,12 @@ struct ConnectivityState::Impl {
                 state.override_expires_at.reset();
                 state.override_target = Path::None;
                 activeOperation.clear();
-                activeOwner.clear();
+                activeOwner = 0;
             } else {
                 state.override_target = request.target;
                 state.override_expires_at = request.expires_at;
                 activeOperation = request.operation_id;
-                activeOwner = peer.instance;
+                activeOwner = peer;
             }
             Changed();
             Evaluate(now);
@@ -245,24 +249,23 @@ ConnectivityState::ConnectivityState(std::string boot, std::string generation)
     : impl_(std::make_unique<Impl>(std::move(boot), std::move(generation))) {
 }
 ConnectivityState::~ConnectivityState() = default;
-NetworkSnapshot ConnectivityState::Snapshot(support::Deadline now) {
+NetworkSnapshot ConnectivityState::Snapshot(timing::Deadline now) {
     impl_->Evaluate(now);
     return impl_->state;
 }
 std::uint64_t ConnectivityState::EventRevision() const {
     return impl_->eventRevision;
 }
-StatusResult ConnectivityState::Read(const ReadRequest& request,
-                                     const ipccontext::Peer& peer,
-                                     support::Deadline now) {
+StatusResult
+ConnectivityState::Read(const ReadRequest& request, ipc::EndpointId peer, timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status, {}};
     return {status, Snapshot(now)};
 }
 Ack ConnectivityState::PreferenceChange(const PreferenceRequest& request,
-                                        const ipccontext::Peer& peer,
-                                        support::Deadline now) {
+                                        ipc::EndpointId peer,
+                                        timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
@@ -270,19 +273,17 @@ Ack ConnectivityState::PreferenceChange(const PreferenceRequest& request,
                    Error::DependencyUnavailable,
                    "ConfigMgr runtime/CAS adoption not implemented; fixed policy unchanged")};
 }
-OverrideResult ConnectivityState::SetOverride(const OverrideRequest& r,
-                                              const ipccontext::Peer& p,
-                                              support::Deadline n) {
+OverrideResult
+ConnectivityState::SetOverride(const OverrideRequest& r, ipc::EndpointId p, timing::Deadline n) {
     return impl_->Override(r, p, n, false);
 }
-OverrideResult ConnectivityState::ClearOverride(const OverrideRequest& r,
-                                                const ipccontext::Peer& p,
-                                                support::Deadline n) {
+OverrideResult
+ConnectivityState::ClearOverride(const OverrideRequest& r, ipc::EndpointId p, timing::Deadline n) {
     return impl_->Override(r, p, n, true);
 }
 OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
-                                                const ipccontext::Peer& peer,
-                                                support::Deadline now) {
+                                                ipc::EndpointId peer,
+                                                timing::Deadline now) {
     impl_->Evaluate(now);
     OverrideResult result;
     result.operation_id = request.operation_id;
@@ -293,7 +294,7 @@ OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
         result.status = Result(request.ctx, Error::StaleContext, "Connectivity instance changed");
         return result;
     }
-    const auto found = impl_->receipts.find({peer.instance, request.operation_id});
+    const auto found = impl_->receipts.find({peer, request.operation_id});
     if (found == impl_->receipts.end()) {
         result.status = Result(
             request.ctx, Error::StaleContext, "UNKNOWN/HISTORY_EXPIRED does not prove no effect");
@@ -302,14 +303,14 @@ OverrideResult ConnectivityState::QueryOverride(const OverrideQuery& request,
     result = found->second.original;
     result.status.request_id = request.ctx.request_id;
     result.replayed = true;
-    result.currently_active = impl_->activeOwner == peer.instance &&
+    result.currently_active = impl_->activeOwner == peer &&
         impl_->activeOperation == request.operation_id && impl_->state.override_expires_at &&
         now < *impl_->state.override_expires_at;
     return result;
 }
 Ack ConnectivityState::GateInput(const GateUpdate& request,
-                                 const ipccontext::Peer& peer,
-                                 support::Deadline now,
+                                 ipc::EndpointId peer,
+                                 timing::Deadline now,
                                  bool resync) {
     auto status = CheckCall(request.ctx, peer, now);
     auto& state = impl_->state;
@@ -344,16 +345,14 @@ Ack ConnectivityState::GateInput(const GateUpdate& request,
             impl_->gateStopped = false;
             impl_->lastKnownGate = Gate::Unknown;
         }
-        impl_->gateOwner = peer.instance;
-        impl_->gatePeer = peer.endpoint;
+        impl_->gatePeer = peer;
         if (request.revision == state.gate_revision) {
             state.gate = impl_->lastKnownGate;
             impl_->Changed();
             impl_->Evaluate(now);
             return {status};
         }
-    } else if (request.generation != state.gate_generation || peer.instance != impl_->gateOwner ||
-               peer.endpoint != impl_->gatePeer)
+    } else if (request.generation != state.gate_generation || peer != impl_->gatePeer)
         return {Result(request.ctx, Error::StaleContext, "Gate resync required")};
     if (request.revision <= state.gate_revision)
         return {status};
@@ -369,15 +368,15 @@ Ack ConnectivityState::GateInput(const GateUpdate& request,
     return {status};
 }
 Ack ConnectivityState::GateDisconnected(const ReadRequest& request,
-                                        const ipccontext::Peer& peer,
-                                        support::Deadline now) {
+                                        ipc::EndpointId peer,
+                                        timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
     ControlUnavailable(now);
     return {status};
 }
-void ConnectivityState::ControlUnavailable(support::Deadline now) {
+void ConnectivityState::ControlUnavailable(timing::Deadline now) {
     if (impl_->state.gate != Gate::Unknown) {
         impl_->state.gate = Gate::Unknown;
         impl_->Changed();
@@ -385,8 +384,8 @@ void ConnectivityState::ControlUnavailable(support::Deadline now) {
     }
 }
 Ack ConnectivityState::FixtureSetPath(const FixturePath& request,
-                                      const ipccontext::Peer& peer,
-                                      support::Deadline now) {
+                                      ipc::EndpointId peer,
+                                      timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
@@ -403,8 +402,8 @@ Ack ConnectivityState::FixtureSetPath(const FixturePath& request,
     return {status};
 }
 Ack ConnectivityState::FixtureCompleteRound(const FixtureRound& request,
-                                            const ipccontext::Peer& peer,
-                                            support::Deadline now) {
+                                            ipc::EndpointId peer,
+                                            timing::Deadline now) {
     auto status = CheckCall(request.ctx, peer, now);
     if (status.error != Error::Ok)
         return {status};
@@ -419,7 +418,7 @@ Ack ConnectivityState::FixtureCompleteRound(const FixtureRound& request,
         return {Result(request.ctx, Error::StaleContext, "Stale/late/incomplete probe round")};
     return {status};
 }
-void ConnectivityState::ObservePath(const PathObservation& input, support::Deadline now) {
+void ConnectivityState::ObservePath(const PathObservation& input, timing::Deadline now) {
     if (!Target(input.path))
         return;
     auto& value = impl_->PathFor(input.path);
@@ -444,7 +443,7 @@ void ConnectivityState::ObservePath(const PathObservation& input, support::Deadl
     }
     impl_->Evaluate(now);
 }
-bool ConnectivityState::CompleteRound(const FixtureRound& input, support::Deadline now) {
+bool ConnectivityState::CompleteRound(const FixtureRound& input, timing::Deadline now) {
     if (!Target(input.path))
         return false;
     auto& value = impl_->PathFor(input.path);
@@ -494,7 +493,7 @@ void ConnectivityState::BackendMode(bool linux_backend) {
         linux_backend ? "NET-SIM-1/SCOPED-LINUX" : "NET-POLICY-FIXTURE/STATIC-WIFI-FIRST";
     impl_->Changed();
 }
-void ConnectivityState::Inspection(const NetworkInspection& input, support::Deadline now) {
+void ConnectivityState::Inspection(const NetworkInspection& input, timing::Deadline now) {
     auto& state = impl_->state;
     if (state.ready != input.ready || state.reason != input.reason) {
         state.ready = input.ready;
@@ -511,7 +510,7 @@ void ConnectivityState::Inspection(const NetworkInspection& input, support::Dead
         state.route_fingerprint = input.fingerprint;
     impl_->Evaluate(now);
 }
-std::optional<RouteDecision> ConnectivityState::NextRoute(support::Deadline now) {
+std::optional<RouteDecision> ConnectivityState::NextRoute(timing::Deadline now) {
     impl_->Evaluate(now);
     auto& state = impl_->state;
     if (impl_->routePending || impl_->mutationBlocked || !state.ready || state.stopping ||
@@ -524,7 +523,7 @@ std::optional<RouteDecision> ConnectivityState::NextRoute(support::Deadline now)
         state.simulated_effective == state.selected)
         return {};
     RouteDecision decision;
-    decision.id = support::Uuid();
+    decision.id = ids::Uuid();
     decision.expected_fingerprint = state.route_fingerprint;
     decision.candidate = state.selected;
     decision.decided_at = now;
@@ -543,7 +542,7 @@ std::optional<RouteDecision> ConnectivityState::NextRoute(support::Deadline now)
     impl_->Changed();
     return decision;
 }
-bool ConnectivityState::DecisionCurrent(const RouteDecision& decision, support::Deadline now) {
+bool ConnectivityState::DecisionCurrent(const RouteDecision& decision, timing::Deadline now) {
     impl_->Evaluate(now);
     const auto& state = impl_->state;
     return !state.stopping && state.gate == Gate::Running &&
@@ -556,7 +555,7 @@ bool ConnectivityState::DecisionCurrent(const RouteDecision& decision, support::
 }
 void ConnectivityState::RouteCompleted(const RouteDecision& decision,
                                        const RouteOutcome& outcome,
-                                       support::Deadline published) {
+                                       timing::Deadline published) {
     auto& state = impl_->state;
     if (decision.id != state.decision_id)
         return;
@@ -564,12 +563,12 @@ void ConnectivityState::RouteCompleted(const RouteDecision& decision,
     impl_->mutationBlocked = outcome.uncertain || outcome.owner_conflict;
     state.published_at = published;
     state.effect_not_before_at = outcome.effect_not_before
-        ? std::optional<support::Deadline>(outcome.effect_not_before)
+        ? std::optional<timing::Deadline>(outcome.effect_not_before)
         : std::nullopt;
     state.effect_observed_at =
-        outcome.observed_at ? std::optional<support::Deadline>(outcome.observed_at) : std::nullopt;
+        outcome.observed_at ? std::optional<timing::Deadline>(outcome.observed_at) : std::nullopt;
     state.verification_completed_at =
-        outcome.verified_at ? std::optional<support::Deadline>(outcome.verified_at) : std::nullopt;
+        outcome.verified_at ? std::optional<timing::Deadline>(outcome.verified_at) : std::nullopt;
     state.timing_profile_missed = published > decision.decided_at + 2000 * ms ||
         (outcome.effect_not_before && published > outcome.effect_not_before + 500 * ms);
     state.parent_timing_proven =
@@ -600,11 +599,11 @@ void ConnectivityState::RouteCompleted(const RouteDecision& decision,
     impl_->Changed();
     impl_->Evaluate(published);
 }
-void ConnectivityState::PeerDisconnected(ipc::EndpointId peer, support::Deadline now) {
+void ConnectivityState::PeerDisconnected(ipc::EndpointId peer, timing::Deadline now) {
     if (!peer || peer == impl_->gatePeer)
         ControlUnavailable(now);
 }
-void ConnectivityState::Stop(support::Deadline now) {
+void ConnectivityState::Stop(timing::Deadline now) {
     if (!impl_->state.stopping) {
         impl_->state.stopping = true;
         impl_->Changed();

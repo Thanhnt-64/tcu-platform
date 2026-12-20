@@ -16,7 +16,7 @@ Basis published `9d6f645`. [Native interface contract](core-services-interface-c
 | ConnectivityState | Pure path evidence/stability/policy/gate/override state; NextRoute/DecisionCurrent immutable fence; RouteCompleted records actual effect/timing without clock reset |
 | INetworkAdapter / ScopedLinux | Scope/capability/protected-state checks, bounded netlink inspection, source-bound UDP rounds, owned default write, unbound canary, read-only reconciliation |
 | PolicyFixture | Explicit simulation result only; never sets verified route/availability or parent timing proof |
-| HostIdentity / BinaryCodec additions | Read Linux boot identity, existing monotonic clock ID; finite F64 primitive. No registry/socket/process ownership in support |
+| Service data | Linux boot ID and monotonic clock identify the time domain. Fields.h bounds each data field and validates finite F64 values. Binder::callingPeer() supplies session ownership. |
 
 ## Function invariants
 

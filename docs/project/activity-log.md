@@ -2,6 +2,22 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-20 — TASK-046, dùng binderSocket trực tiếp
+
+Theo yêu cầu user, main đã đối chiếu protocol, Stub, Binder và hai mẫu service_a/service_b tại pin 085a152. Đã bỏ sourceCode/support, context bổ sung trong bản build và prefix chung hai byte ở cả Proxy, Stub và raw client. [IPC profile](../architecture/internal-ipc-profile.md) ghi ranh giới giữa native frame và field nghiệp vụ. Cần rebuild tất cả client và service cùng nhau. Giữ cấu trúc snapshot Diagnostic và phạm vi SHA256 cho checksum và fingerprint.
+
+Main tự review luồng ADA qua RemoteDiag đến Diagnostic hoặc MCU, quyền sở hữu theo endpoint và ánh xạ lỗi của native Stub. Đã sửa lỗi namespace của fixture Vehicle Data. Main build lại từ thư mục BUILD trống với `make -j2 build-platform build-sldd check-config-declarations` và chạy `make review-check`. Cả hai đều đạt. Chưa có independent review hay user acceptance.
+
+Dùng cùng thư mục BUILD cho các target `test-diagnostic-units`, `test-core-units`, `test-sldd-units` và truyền thư mục bin tương ứng qua `--build-dir` cho các script dưới tools. Tổng cộng 80 nhóm đạt, không có nhóm FAIL.
+
+| Phạm vi | PASS | Giới hạn |
+|---|---:|---|
+| Unit | 29 | Kernel adapter dùng syscall giả lập |
+| check_diagnostic.py | 17 | DV2-LONG chưa chạy, KERNEL-CAN bị chặn |
+| check_core_services.py | 9 | Chưa xác nhận đổi route trên Linux thật |
+| check_sldd.py | 7 | ADA và Power |
+| check_diagnostic.py --external | 18 | SIMCAN. DV1-17, IPC-OWNER-DEADLINE, DV1-21, DV1-22 và DV1-24 đạt một phần. KERNEL-CAN bị chặn |
+
 ## 2026-12-19 — SLDD ADA/Power và bỏ internal authentication
 
 User chọn một debug daemon, module riêng ở mỗi service/sldd, chỉ2–3API/owner đầu tiên. Main implement hai API cho mỗi ADA/Power và CLI C++ qua native typed ISlddMgr. Modules chỉ link public API objects; symbol checks xác nhận không business managers trong daemon, business executables không kéo debug modules. Frozen registry, bounds, deadlines/error output, concurrent progress và stop/drain theo [design](../swe2/sldd-architecture.md).

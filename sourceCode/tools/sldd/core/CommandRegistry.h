@@ -1,5 +1,6 @@
 #pragma once
 #include "Binder.h"
+#include "services/Deadline.h"
 #include "tools/sldd/interface/Types.h"
 #include <functional>
 #include <map>
@@ -48,6 +49,6 @@ class Output {
 };
 Error Validate(const Request&);
 Result Failure(const Request&, Error, const std::string& message);
-support::Deadline DownstreamDeadline(const Request&, bool power);
+timing::Deadline DownstreamDeadline(const Request&, bool power);
 unsigned short Port(const std::string&);
 } // namespace tcu::sldd

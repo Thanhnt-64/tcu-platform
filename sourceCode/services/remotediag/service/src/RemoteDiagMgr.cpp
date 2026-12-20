@@ -1,8 +1,12 @@
 #include "RemoteDiagMgr.h"
-#include "CallerContext.h"
+#include "Binder.h"
 #include "IDiagnosticMgr.h"
 #include "IMCUMgr.h"
+#include "ProtocolMessage.h"
 #include "RemoteDiagInputMgr.h"
+#include "services/Deadline.h"
+#include "services/Hex.h"
+#include "services/LinuxIds.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -15,7 +19,7 @@
 namespace tcu::remotediag::service {
 namespace {
 namespace mcu = tcu::mcu;
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 constexpr auto replyReserve = 20 * ms;
 constexpr auto cleanupReserve = 120 * ms;
 bool Identifier(const std::string& text) {
@@ -38,7 +42,7 @@ ipc::Bytes BootBytes(const std::string& text) {
             hex.push_back(c >= 'a' && c <= 'f' ? static_cast<char>(c - 'a' + 'A') : c);
         }
     }
-    return support::ParseHex(hex);
+    return hex::ParseHex(hex);
 }
 struct Assembly {
     std::uint32_t response = 0, total = 0;
@@ -48,18 +52,18 @@ struct Assembly {
 };
 struct Context {
     std::string id, request, operation, boot;
-    ipccontext::Peer owner;
+    ipc::EndpointId owner{};
     std::optional<mcu::TransferHandle> handle;
     std::vector<DispatchOutcome> tx;
     std::uint32_t profile = 1, maxBytes = maxResultBytes, maxPduCount = maxPdus;
     std::set<std::pair<std::uint16_t, std::uint16_t>> sources;
-    support::Deadline outerEnd = 0, lifetimeEnd = 0;
-    std::atomic<support::Deadline> receiveEnd{0}, disconnectedAt{0};
+    timing::Deadline outerEnd = 0, lifetimeEnd = 0;
+    std::atomic<timing::Deadline> receiveEnd{0}, disconnectedAt{0};
     std::uint64_t cursor = 0;
     std::uint32_t lastResponse = 0, totalBytes = 0, pdus = 0;
     Assembly assembly;
     std::atomic<bool> closed{false}, beginPending{true};
-    std::atomic<support::Deadline> closedAt{0}, beginUncertainUntil{0};
+    std::atomic<timing::Deadline> closedAt{0}, beginUncertainUntil{0};
     std::mutex readMutex, metadataMutex, cleanupMutex;
 };
 ExecutionResult
@@ -106,21 +110,21 @@ struct RemoteDiagMgr::Impl {
     std::condition_variable sweepWake;
     std::thread sweeper;
 
-    mcu::McuCall Call(Context& context, support::Deadline end, unsigned ceilingMs) {
-        const auto now = support::NowNs();
+    mcu::McuCall Call(Context& context, timing::Deadline end, unsigned ceilingMs) {
+        const auto now = timing::NowNs();
         const auto deadline = std::min(end, now + ceilingMs * ms);
         if (deadline <= now + ms)
             throw std::runtime_error("MCU call budget exhausted");
         mcu::McuCall call;
-        call.rpc_id = support::Uuid();
-        call.caller_instance_id = ipccontext::InstanceId(binder.identity());
+        call.rpc_id = ids::Uuid();
+        call.caller_instance_id = "endpoint-" + std::to_string(binder.identity());
         call.expected_mcu_boot_id = context.boot;
         call.call_deadline_mono_ns = deadline;
         return call;
     }
     auto Mcu(const mcu::McuCall& call) {
         return binder.getService<mcu::MCUApi>(mcu::MCUApi::name,
-                                              support::Remaining(call.call_deadline_mono_ns));
+                                              timing::Remaining(call.call_deadline_mono_ns));
     }
     template <class T>
     void Validate(const Context& context, const mcu::McuCall& call, const mcu::Reply<T>& reply) {
@@ -145,14 +149,14 @@ struct RemoteDiagMgr::Impl {
     }
     void Finish(Context& context) {
         context.closed = true;
-        context.closedAt = support::NowNs();
+        context.closedAt = timing::NowNs();
         std::lock_guard<std::mutex> lock(mutex);
         // Early cancellation must not admit a second transfer until a late
         // Begin reply has been reconciled and its handle cleaned up.
         if (!context.beginPending && active.get() == &context)
             active.reset();
     }
-    std::string Cleanup(Context& context, bool cancel, support::Deadline deadline) {
+    std::string Cleanup(Context& context, bool cancel, timing::Deadline deadline) {
         std::lock_guard<std::mutex> cleanup(context.cleanupMutex);
         std::string uncertainty;
         const auto selector = Metadata(context);
@@ -175,7 +179,7 @@ struct RemoteDiagMgr::Impl {
         Finish(context);
         return uncertainty;
     }
-    std::shared_ptr<Context> Find(const ControlRequest& request, const ipccontext::Peer& owner) {
+    std::shared_ptr<Context> Find(const ControlRequest& request, ipc::EndpointId owner) {
         if (!Identifier(request.request_id) ||
             (!request.context_id.empty() && !Identifier(request.context_id)))
             throw std::invalid_argument("Invalid context identity");
@@ -191,16 +195,15 @@ struct RemoteDiagMgr::Impl {
                 return {};
             context = found->second;
         }
-        if (context->request != request.request_id || context->owner.instance != owner.instance)
+        if (context->request != request.request_id || context->owner != owner)
             throw std::runtime_error("ACCESS_DENIED");
-        context->owner.endpoint = owner.endpoint;
         context->disconnectedAt = 0;
         return context;
     }
     void Disconnect(ipc::EndpointId endpoint) {
         std::lock_guard<std::mutex> lock(mutex);
-        if (active && (!endpoint || active->owner.endpoint == endpoint))
-            active->disconnectedAt = support::NowNs();
+        if (active && (!endpoint || active->owner == endpoint))
+            active->disconnectedAt = timing::NowNs();
         sweepWake.notify_all();
     }
     void Sweep() {
@@ -212,7 +215,7 @@ struct RemoteDiagMgr::Impl {
             {
                 std::lock_guard<std::mutex> lock(mutex);
                 if (active) {
-                    const auto now = support::NowNs(), lost = active->disconnectedAt.load();
+                    const auto now = timing::NowNs(), lost = active->disconnectedAt.load();
                     if ((active->beginUncertainUntil && now >= active->beginUncertainUntil) ||
                         now >= active->outerEnd || now >= active->lifetimeEnd ||
                         (lost && now - lost >= 5000 * ms))
@@ -220,12 +223,12 @@ struct RemoteDiagMgr::Impl {
                 }
             }
             if (context && context->beginUncertainUntil &&
-                support::NowNs() >= context->beginUncertainUntil) {
+                timing::NowNs() >= context->beginUncertainUntil) {
                 // A failed first RPC may have left Begin queued on MCU. Its
                 // signed deadline has now expired, so no later admission can
                 // occur. Reconcile and revoke by the same operation identity.
                 try {
-                    const auto call = Call(*context, support::NowNs() + 100 * ms, 100);
+                    const auto call = Call(*context, timing::NowNs() + 100 * ms, 100);
                     mcu::TransferSelector selector;
                     selector.operation_id = context->operation;
                     const auto reply = Mcu(call).GetTransfer(call, selector);
@@ -236,15 +239,15 @@ struct RemoteDiagMgr::Impl {
                 }
                 context->beginUncertainUntil = 0;
                 context->beginPending = false;
-                Cleanup(*context, true, support::NowNs() + 100 * ms);
+                Cleanup(*context, true, timing::NowNs() + 100 * ms);
             } else if (context && !context->closed)
-                Cleanup(*context, true, support::NowNs() + 100 * ms);
+                Cleanup(*context, true, timing::NowNs() + 100 * ms);
         }
     }
-    std::shared_ptr<Context> Admit(const ExecutionRequest& input, const ipccontext::Peer& owner) {
+    std::shared_ptr<Context> Admit(const ExecutionRequest& input, ipc::EndpointId owner) {
         auto context = std::make_shared<Context>();
-        context->id = support::Uuid();
-        context->operation = support::Uuid();
+        context->id = ids::Uuid();
+        context->operation = ids::Uuid();
         context->owner = owner;
         context->request = input.request_id;
         context->boot = input.expected_mcu_boot_id;
@@ -252,14 +255,14 @@ struct RemoteDiagMgr::Impl {
         context->profile = input.expected_profile_revision;
         context->outerEnd = input.caller_deadline;
         context->receiveEnd = input.receive_deadline;
-        context->lifetimeEnd = support::NowNs() + input.lifetime_ms * ms;
+        context->lifetimeEnd = timing::NowNs() + input.lifetime_ms * ms;
         context->maxBytes = input.max_result_bytes;
         context->maxPduCount = input.max_pdus;
         if (!context->profile || !input.lifetime_ms || input.lifetime_ms > 30000 ||
             !input.max_result_bytes || input.max_result_bytes > maxResultBytes || !input.max_pdus ||
             input.max_pdus > maxPdus ||
-            context->outerEnd <= support::NowNs() + cleanupReserve + replyReserve ||
-            context->receiveEnd <= support::NowNs() || context->receiveEnd > context->outerEnd ||
+            context->outerEnd <= timing::NowNs() + cleanupReserve + replyReserve ||
+            context->receiveEnd <= timing::NowNs() || context->receiveEnd > context->outerEnd ||
             input.timer_start != TimerStart::ConfirmedTx || !input.receive_window_ms ||
             input.receive_window_ms > 10000 || !input.tx_budget_ms || input.tx_budget_ms > 5000)
             throw std::invalid_argument("Invalid response/caller budgets");
@@ -292,7 +295,7 @@ struct RemoteDiagMgr::Impl {
              context->sources.begin()->second != input.branches[0].target_id))
             throw std::invalid_argument("Physical source/target mismatch");
         std::lock_guard<std::mutex> lock(mutex);
-        const auto now = support::NowNs();
+        const auto now = timing::NowNs();
         for (auto it = contexts.begin(); it != contexts.end();) {
             if (it->second->closed && now - it->second->closedAt > 5000 * ms)
                 it = contexts.erase(it);
@@ -326,7 +329,7 @@ struct RemoteDiagMgr::Impl {
         }
     }
     ExecutionResult ExecuteLocal(const ExecutionRequest& input) {
-        const auto now = support::NowNs();
+        const auto now = timing::NowNs();
         const auto receiveEnd =
             std::min(input.receive_deadline, now + input.receive_window_ms * ms);
         if (input.timer_start != TimerStart::LocalDispatch || !input.receive_window_ms ||
@@ -362,7 +365,7 @@ struct RemoteDiagMgr::Impl {
             request.uds_request = input.uds_request;
             const auto reply = binder
                                    .getService<diagnostic::DiagnosticApi>(
-                                       diagnostic::DiagnosticApi::name, support::Remaining(end))
+                                       diagnostic::DiagnosticApi::name, timing::Remaining(end))
                                    .Execute(request);
             if (reply.api_major != 1 || reply.request_id != request.request_id ||
                 reply.source != "CURRENT_TCU")
@@ -391,7 +394,7 @@ struct RemoteDiagMgr::Impl {
             }
             if (!reply.suppressed)
                 result.responses.push_back(
-                    {0, 0, 1, reply.uds_response, static_cast<std::uint64_t>(support::NowNs())});
+                    {0, 0, 1, reply.uds_response, static_cast<std::uint64_t>(timing::NowNs())});
             return result;
         } catch (const ipc::rpc::Error& error) {
             return Result(input.request_id,
@@ -415,7 +418,7 @@ struct RemoteDiagMgr::Impl {
             record.transfer_id != metadata.transfer_handle->transfer_id ||
             record.sequence != context.cursor || bytes.size() != 64U + record.payload_length ||
             !record.received_mono_ns ||
-            record.received_mono_ns > static_cast<std::uint64_t>(support::NowNs() + 100 * ms))
+            record.received_mono_ns > static_cast<std::uint64_t>(timing::NowNs() + 100 * ms))
             throw std::invalid_argument("Invalid record handle/sequence/size/timestamp");
         const auto bus = record.bus_id, source = record.responder_id;
         if (record.type != 1) {
@@ -470,7 +473,7 @@ struct RemoteDiagMgr::Impl {
         return response;
     }
     ExecutionResult
-    Read(Context& context, support::Deadline receiveEnd, support::Deadline callerEnd) {
+    Read(Context& context, timing::Deadline receiveEnd, timing::Deadline callerEnd) {
         context.receiveEnd =
             std::min({receiveEnd, callerEnd - cleanupReserve, context.lifetimeEnd});
         std::optional<RawResponse> retained;
@@ -480,20 +483,20 @@ struct RemoteDiagMgr::Impl {
             if (retained)
                 result.responses.push_back(*retained);
             result.cleanup_error = Cleanup(
-                context, true, std::min(callerEnd - replyReserve, support::NowNs() + 100 * ms));
+                context, true, std::min(callerEnd - replyReserve, timing::NowNs() + 100 * ms));
             result.terminal = true;
             return Complete(context, std::move(result));
         };
         try {
             while (!context.closed) {
-                const auto now = support::NowNs();
+                const auto now = timing::NowNs();
                 if (context.receiveEnd <= now + replyReserve)
                     return fail(Error::ResponseTimeout, "Receive/assembly window expired");
-                const auto waitMs = static_cast<unsigned>(std::min<support::Deadline>(
+                const auto waitMs = static_cast<unsigned>(std::min<timing::Deadline>(
                     1000, (context.receiveEnd - now - replyReserve) / ms));
                 const auto call = Call(context,
-                                       std::min<support::Deadline>(context.receiveEnd.load(),
-                                                                   now + (waitMs + 40LL) * ms),
+                                       std::min<timing::Deadline>(context.receiveEnd.load(),
+                                                                  now + (waitMs + 40LL) * ms),
                                        1040);
                 mcu::Reply<mcu::ReadChunkResult> reply;
                 try {
@@ -514,12 +517,12 @@ struct RemoteDiagMgr::Impl {
                     result.cleanup_error =
                         Cleanup(context,
                                 false,
-                                std::min(callerEnd - replyReserve, support::NowNs() + 100 * ms));
+                                std::min(callerEnd - replyReserve, timing::NowNs() + 100 * ms));
                     result.terminal = true;
                     return Complete(context, std::move(result));
                 }
                 if (reply.code != 0) {
-                    if (reply.code == 7 && support::NowNs() + replyReserve >= context.receiveEnd)
+                    if (reply.code == 7 && timing::NowNs() + replyReserve >= context.receiveEnd)
                         return fail(Error::ResponseTimeout, "Read reached configured window");
                     return fail(reply.code == 15 ? Error::Interrupted : Error::McuError,
                                 reply.error);
@@ -531,7 +534,7 @@ struct RemoteDiagMgr::Impl {
                 if (complete)
                     retained = complete;
                 const auto ackCall = Call(
-                    context, std::min(callerEnd - replyReserve, support::NowNs() + 100 * ms), 100);
+                    context, std::min(callerEnd - replyReserve, timing::NowNs() + 100 * ms), 100);
                 mcu::Reply<mcu::AckRecordsResult> ack;
                 try {
                     ack = Mcu(ackCall).AckRecords(ackCall, {Metadata(context), context.cursor});
@@ -539,7 +542,7 @@ struct RemoteDiagMgr::Impl {
                 } catch (const ipc::rpc::Error&) {
                     const auto retry =
                         Call(context,
-                             std::min(callerEnd - replyReserve, support::NowNs() + 100 * ms),
+                             std::min(callerEnd - replyReserve, timing::NowNs() + 100 * ms),
                              100);
                     ack = Mcu(retry).AckRecords(retry, {Metadata(context), context.cursor});
                     Validate(context, retry, ack);
@@ -581,7 +584,7 @@ struct RemoteDiagMgr::Impl {
                                                       : "MCU read/ACK failed");
         }
     }
-    ExecutionResult Execute(const ExecutionRequest& input, const ipccontext::Peer& owner) {
+    ExecutionResult Execute(const ExecutionRequest& input, ipc::EndpointId owner) {
         if (input.route == Route::Local)
             return ExecuteLocal(input);
         if (input.route != Route::External)
@@ -627,8 +630,8 @@ struct RemoteDiagMgr::Impl {
                     const std::exception&) { /* Retain uncertainty until signed Begin expiry. */
                 }
                 if (!reconciled) {
-                    if (support::NowNs() <
-                        static_cast<support::Deadline>(beginCall.call_deadline_mono_ns))
+                    if (timing::NowNs() <
+                        static_cast<timing::Deadline>(beginCall.call_deadline_mono_ns))
                         context->beginUncertainUntil = beginCall.call_deadline_mono_ns;
                     else
                         context->beginPending = false;
@@ -638,7 +641,7 @@ struct RemoteDiagMgr::Impl {
                     result.cleanup_error = Cleanup(
                         *context,
                         true,
-                        std::min(context->outerEnd - replyReserve, support::NowNs() + 100 * ms));
+                        std::min(context->outerEnd - replyReserve, timing::NowNs() + 100 * ms));
                     result.terminal = true;
                     return Complete(*context, std::move(result));
                 }
@@ -649,10 +652,10 @@ struct RemoteDiagMgr::Impl {
             if (context->closed) {
                 auto result = ContextResult(
                     *context, Error::Cancelled, "Cancelled while transport admission was pending");
-                result.cleanup_error = Cleanup(
-                    *context,
-                    true,
-                    std::min(context->outerEnd - replyReserve, support::NowNs() + 100 * ms));
+                result.cleanup_error =
+                    Cleanup(*context,
+                            true,
+                            std::min(context->outerEnd - replyReserve, timing::NowNs() + 100 * ms));
                 result.terminal = true;
                 return Complete(*context, std::move(result));
             }
@@ -660,10 +663,10 @@ struct RemoteDiagMgr::Impl {
                 auto result = ContextResult(*context, Error::McuError, begin.error);
                 result.mcu_code = begin.code;
                 result.mcu_error = begin.error;
-                result.cleanup_error = Cleanup(
-                    *context,
-                    true,
-                    std::min(context->outerEnd - replyReserve, support::NowNs() + 100 * ms));
+                result.cleanup_error =
+                    Cleanup(*context,
+                            true,
+                            std::min(context->outerEnd - replyReserve, timing::NowNs() + 100 * ms));
                 result.terminal = true;
                 return Complete(*context, std::move(result));
             }
@@ -683,8 +686,7 @@ struct RemoteDiagMgr::Impl {
                         });
                     if (!selected || !buses.insert(tx.bus_id).second || tx.code ||
                         !tx.tx_monotonic_ns ||
-                        tx.tx_monotonic_ns >
-                            static_cast<std::uint64_t>(support::NowNs() + 100 * ms))
+                        tx.tx_monotonic_ns > static_cast<std::uint64_t>(timing::NowNs() + 100 * ms))
                         throw std::invalid_argument("Invalid confirmed TX outcome");
                     lastTx = std::max(lastTx, tx.tx_monotonic_ns);
                 }
@@ -693,7 +695,7 @@ struct RemoteDiagMgr::Impl {
                 throw std::invalid_argument("Confirmed TX marker unavailable");
             context->receiveEnd =
                 std::min(context->receiveEnd.load(),
-                         static_cast<support::Deadline>(lastTx) + input.receive_window_ms * ms);
+                         static_cast<timing::Deadline>(lastTx) + input.receive_window_ms * ms);
             return Read(*context, context->receiveEnd, context->outerEnd);
         } catch (const std::exception& error) {
             context->beginPending = false;
@@ -706,27 +708,27 @@ struct RemoteDiagMgr::Impl {
             result.cleanup_error =
                 Cleanup(*context,
                         true,
-                        std::min(context->outerEnd - replyReserve, support::NowNs() + 100 * ms));
+                        std::min(context->outerEnd - replyReserve, timing::NowNs() + 100 * ms));
             result.terminal = true;
             return Complete(*context, std::move(result));
         }
     }
     ExecutionResult Control(const ControlRequest& input, bool cancel) {
         try {
-            auto context = Find(input, ipccontext::CurrentCaller());
+            auto context = Find(input, ipc::rpc::Binder::callingPeer());
             if (!context)
                 return Result(input.request_id, Error::UnknownContext, "Context not retained");
             if (context->closed)
                 return Complete(*context, ContextResult(*context));
             const auto end = std::min(input.caller_deadline, context->outerEnd);
-            if (end <= support::NowNs() + replyReserve)
+            if (end <= timing::NowNs() + replyReserve)
                 return Complete(*context,
                                 ContextResult(*context,
                                               Error::ApiDeadlineExceeded,
                                               "Caller deadline exhausted"));
             auto result = ContextResult(*context);
-            result.cleanup_error = Cleanup(
-                *context, cancel, std::min(end - replyReserve, support::NowNs() + 100 * ms));
+            result.cleanup_error =
+                Cleanup(*context, cancel, std::min(end - replyReserve, timing::NowNs() + 100 * ms));
             result.terminal = true;
             return Complete(*context, std::move(result));
         } catch (const std::invalid_argument&) {
@@ -747,7 +749,7 @@ struct RemoteDiagMgr::Impl {
             context = active;
         }
         if (context && !context->closed)
-            Cleanup(*context, true, support::NowNs() + 100 * ms);
+            Cleanup(*context, true, timing::NowNs() + 100 * ms);
     }
 };
 std::shared_ptr<RemoteDiagMgr> RemoteDiagMgr::create(ipc::rpc::Binder binder) {
@@ -780,7 +782,7 @@ ExecutionResult RemoteDiagMgr::Execute(const ExecutionRequest& input) {
     if (impl_->stopped)
         return Result(input.request_id, Error::Unavailable, "RemoteDiag is stopping");
     try {
-        return impl_->Execute(input, ipccontext::CurrentCaller());
+        return impl_->Execute(input, ipc::rpc::Binder::callingPeer());
     } catch (const std::invalid_argument&) {
         return Result(input.request_id, Error::InvalidArgument, "Invalid execution bounds");
     } catch (const std::exception& error) {
@@ -797,13 +799,13 @@ ExecutionResult RemoteDiagMgr::ContinueReceive(const ReceiveRequest& input) {
         return Result(input.request_id, Error::InvalidArgument, "Context identity required");
     try {
         auto context = impl_->Find({input.request_id, input.context_id, input.caller_deadline},
-                                   ipccontext::CurrentCaller());
+                                   ipc::rpc::Binder::callingPeer());
         if (!context)
             return Result(input.request_id, Error::UnknownContext, "Context not retained");
         if (context->closed)
             return impl_->Complete(*context, ContextResult(*context, Error::ContextClosed));
         const auto end = std::min(input.caller_deadline, context->outerEnd);
-        if (end <= support::NowNs() + replyReserve)
+        if (end <= timing::NowNs() + replyReserve)
             return impl_->Complete(
                 *context,
                 ContextResult(*context, Error::ApiDeadlineExceeded, "Caller deadline exhausted"));
@@ -811,8 +813,7 @@ ExecutionResult RemoteDiagMgr::ContinueReceive(const ReceiveRequest& input) {
         if (!readLock.owns_lock())
             return impl_->Complete(
                 *context, ContextResult(*context, Error::Busy, "One read per active context"));
-        if (input.receive_deadline <= support::NowNs() ||
-            input.receive_deadline > context->outerEnd)
+        if (input.receive_deadline <= timing::NowNs() || input.receive_deadline > context->outerEnd)
             return impl_->Complete(
                 *context,
                 ContextResult(*context, Error::InvalidArgument, "Invalid continuation deadline"));

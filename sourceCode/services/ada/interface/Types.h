@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ProtocolMessage.h"
-#include "Utilities.h"
+#include "services/Deadline.h"
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -40,7 +40,7 @@ struct Request {
     Addressing addressing = Addressing::Unspecified;
     std::string target;
     ipc::Bytes uds_request;
-    support::Deadline call_deadline = 0;
+    timing::Deadline call_deadline = 0;
 };
 struct Response {
     std::string source_ecu;
@@ -69,7 +69,7 @@ struct Result {
     std::string cleanup_error;
 };
 struct StatsRequest {
-    support::Deadline call_deadline = 0;
+    timing::Deadline call_deadline = 0;
 };
 struct Stats {
     Error error = Error::Ok;

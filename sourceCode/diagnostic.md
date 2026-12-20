@@ -28,7 +28,7 @@ CURRENT_TCU đi ADA → RemoteDiag → Diagnostic, không mở PN/CAN. ECU_A/B/C
 
 Dynamic DID chỉ sống trong RAM của Diagnostic; nhiều `--uds` trong cùng launcher giữ definitions. Durable DTC snapshot nằm tại `diagnostic.bin` trong artifacts directory được launcher in ra.
 
-Khi chạy riêng từng executable, argv1 là Driver port. User đã gỡ internal authentication: không cần TCU_ID/TCU_AUTH_CONFIG, không HMAC/role gate. [Current IPC profile](../docs/architecture/internal-ipc-profile.md) quy định native caller-session ownership và wire prefix2, phải rebuild các binaries/clients cùng nhau; existing persisted checksum format giữ nguyên. MCU mặc định kernel; SIMCAN cần TCU_MCU_TRANSPORT=simcan và simulator port.
+Khi chạy riêng từng executable, argv1 là Driver port. User đã gỡ internal authentication: không cần TCU_ID/TCU_AUTH_CONFIG, không HMAC/role gate. [Current IPC profile](../docs/architecture/internal-ipc-profile.md) quy định native caller-session ownership và payload trực tiếp của service, phải rebuild các binaries/clients cùng nhau; existing persisted checksum format giữ nguyên. MCU mặc định kernel; SIMCAN cần TCU_MCU_TRANSPORT=simcan và simulator port.
 
 ## Source map
 
@@ -41,7 +41,7 @@ Khi chạy riêng từng executable, argv1 là Driver port. User đã gỡ inter
 
 `interface/Types.h` của từng module công bố DTO của chính API đó; Proxy/Stub có implementation thật trong `.cpp`. `service/src/main.cpp` chỉ bootstrap bằng native `runService`. Client link public interface objects, không link manager của service khác.
 
-[Thiết kế binding hiện hành](../docs/swe3/diagnostic-design.md) mô tả operation IDs, dispatch và downstream native API additions. `support/` chỉ chứa bounded primitive codec, clock/UUID/hex/digest và native caller-session helpers; Process, registry, framing, routing, executor và correlation vẫn thuộc binderSocket.
+[Thiết kế binding hiện hành](../docs/swe3/diagnostic-design.md) mô tả operation IDs, dispatch và downstream native API additions. Proxy/Stub truyền trực tiếp `ipc::Bytes`. BinderSocket quản lý Process, registry, framing, routing, executor và correlation.
 
 ## Kiểm tra
 

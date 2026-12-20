@@ -1,10 +1,13 @@
 #define IPC_LOG_CLASS "ADAMgr"
 #include "ADAMgr.h"
 #include "ADAInputMgr.h"
-#include "CallerContext.h"
+#include "Binder.h"
 #include "IMCUMgr.h"
 #include "IRemoteDiagMgr.h"
+#include "ProtocolMessage.h"
 #include "UdsValidation.h"
+#include "services/Deadline.h"
+#include "services/LinuxIds.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -19,7 +22,7 @@ namespace tcu::ada::service {
 namespace {
 namespace remote = tcu::remotediag;
 namespace mcu = tcu::mcu;
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 constexpr auto cleanupReserve = 650 * ms;
 constexpr std::size_t maxResultBytes = 24576, maxPdus = 6;
 struct Failure : std::runtime_error {
@@ -200,14 +203,14 @@ struct ADAMgr::Impl {
         std::string context, contextRequest, cleanupError;
         bool guardDue = false;
     };
-    void CheckTime(support::Deadline deadline) const {
+    void CheckTime(timing::Deadline deadline) const {
         if (stopping || ownerLost)
             throw Failure(Error::Cancelled, "ADA stopped or tester disconnected");
-        if (support::NowNs() >= deadline)
+        if (timing::NowNs() >= deadline)
             throw Failure(Error::ResponseTimeout, "Request deadline reached; no retransmission");
     }
-    void Wait(support::Deadline deadline, unsigned milliseconds) {
-        const auto end = std::min(deadline, support::NowNs() + milliseconds * ms);
+    void Wait(timing::Deadline deadline, unsigned milliseconds) {
+        const auto end = std::min(deadline, timing::NowNs() + milliseconds * ms);
         std::unique_lock<std::mutex> lock(mutex);
         changed.wait_until(lock,
                            std::chrono::steady_clock::time_point(std::chrono::nanoseconds(end)),
@@ -216,15 +219,15 @@ struct ADAMgr::Impl {
         CheckTime(deadline);
     }
     mcu::McuCall
-    Call(Resources& resources, support::Deadline outer, unsigned ceilingMs, bool cleanup = false) {
+    Call(Resources& resources, timing::Deadline outer, unsigned ceilingMs, bool cleanup = false) {
         if (!cleanup)
             CheckTime(outer);
-        const auto end = std::min(outer, support::NowNs() + (ceilingMs + 20) * ms);
-        if (end <= support::NowNs())
+        const auto end = std::min(outer, timing::NowNs() + (ceilingMs + 20) * ms);
+        if (end <= timing::NowNs())
             throw Failure(Error::ResponseTimeout, "MCU operation deadline reached");
         mcu::McuCall call;
-        call.rpc_id = support::Uuid();
-        call.caller_instance_id = ipccontext::InstanceId(binder.identity());
+        call.rpc_id = ids::Uuid();
+        call.caller_instance_id = "endpoint-" + std::to_string(binder.identity());
         call.call_deadline_mono_ns = end;
         if (!resources.boot.empty())
             call.expected_mcu_boot_id = resources.boot;
@@ -232,7 +235,7 @@ struct ADAMgr::Impl {
     }
     auto Mcu(const mcu::McuCall& call) {
         return binder.getService<mcu::MCUApi>(mcu::MCUApi::name,
-                                              support::Remaining(call.call_deadline_mono_ns));
+                                              timing::Remaining(call.call_deadline_mono_ns));
     }
     template <class T>
     void
@@ -242,27 +245,27 @@ struct ADAMgr::Impl {
         if (!resources.boot.empty() && reply.mcu_boot_id != resources.boot)
             throw Failure(Error::Interrupted, "MCU boot generation changed");
     }
-    auto Remote(support::Deadline deadline, bool cleanup = false) {
+    auto Remote(timing::Deadline deadline, bool cleanup = false) {
         if (!cleanup)
             CheckTime(deadline);
-        if (support::NowNs() >= deadline)
+        if (timing::NowNs() >= deadline)
             throw Failure(Error::ResponseTimeout, "RemoteDiag deadline reached");
         return binder.getService<remote::RemoteDiagApi>(remote::RemoteDiagApi::name,
-                                                        support::Remaining(deadline));
+                                                        timing::Remaining(deadline));
     }
-    void CloseContext(Resources& resources, support::Deadline deadline, bool cancel) {
+    void CloseContext(Resources& resources, timing::Deadline deadline, bool cancel) {
         if (resources.context.empty())
             return;
         try {
             if (cancel) {
-                const auto end = std::min(deadline, support::NowNs() + 120 * ms);
+                const auto end = std::min(deadline, timing::NowNs() + 120 * ms);
                 const auto reply =
                     Remote(end, true).Cancel({resources.contextRequest, resources.context, end});
                 if (reply.error != remote::Error::Ok &&
                     reply.error != remote::Error::UnknownContext)
                     resources.cleanupError = remote::ToString(reply.error);
             }
-            const auto end = std::min(deadline, support::NowNs() + 120 * ms);
+            const auto end = std::min(deadline, timing::NowNs() + 120 * ms);
             const auto reply =
                 Remote(end, true).Close({resources.contextRequest, resources.context, end});
             if (reply.error != remote::Error::Ok && reply.error != remote::Error::UnknownContext)
@@ -275,9 +278,9 @@ struct ADAMgr::Impl {
         resources.context.clear();
         resources.guardDue = true;
     }
-    void Cleanup(Resources& resources, support::Deadline outer, bool cancel) {
+    void Cleanup(Resources& resources, timing::Deadline outer, bool cancel) {
         CloseContext(resources, outer, cancel);
-        if (resources.guardDue && !stopping && !ownerLost && support::NowNs() + 250 * ms < outer) {
+        if (resources.guardDue && !stopping && !ownerLost && timing::NowNs() + 250 * ms < outer) {
             try {
                 Wait(outer, 250);
             } catch (...) {
@@ -297,7 +300,7 @@ struct ADAMgr::Impl {
         }
         resources.grants.clear();
     }
-    void Acquire(Plan& plan, Resources& resources, support::Deadline deadline) {
+    void Acquire(Plan& plan, Resources& resources, timing::Deadline deadline) {
         const auto call = Call(resources, deadline, 100);
         const auto capabilities = Mcu(call).GetCapabilities(call, {});
         Validate(resources, call, capabilities);
@@ -310,7 +313,7 @@ struct ADAMgr::Impl {
         for (auto& branch : plan.branches) {
             mcu::AcquireNetworkArgs args;
             args.network_id = branch.network_id;
-            args.acquire_id = support::Uuid();
+            args.acquire_id = ids::Uuid();
             args.expected_profile_revision = resources.revision;
             mcu::ReleaseNetworkArgs revoke;
             revoke.acquire_id = args.acquire_id;
@@ -360,7 +363,7 @@ struct ADAMgr::Impl {
                    Resources& resources,
                    const ipc::Bytes& uds,
                    const std::string& requestId,
-                   support::Deadline outer,
+                   timing::Deadline outer,
                    unsigned windowMs) {
         const auto workEnd = outer - cleanupReserve;
         CheckTime(workEnd);
@@ -388,8 +391,8 @@ struct ADAMgr::Impl {
         request.receive_window_ms = windowMs;
         request.timer_start =
             plan.local ? remote::TimerStart::LocalDispatch : remote::TimerStart::ConfirmedTx;
-        request.lifetime_ms = static_cast<unsigned>(std::min<support::Deadline>(
-            15000, std::max<support::Deadline>(1, (workEnd - support::NowNs()) / ms)));
+        request.lifetime_ms = static_cast<unsigned>(std::min<timing::Deadline>(
+            15000, std::max<timing::Deadline>(1, (workEnd - timing::NowNs()) / ms)));
         if (!plan.local) {
             request.expected_mcu_boot_id = resources.boot;
             request.expected_profile_revision = resources.revision;
@@ -399,9 +402,9 @@ struct ADAMgr::Impl {
         std::set<std::pair<unsigned, unsigned>> completed;
         std::size_t byteCount = 0;
         bool negative = false, first = true;
-        auto receiveEnd = std::min(workEnd, support::NowNs() + windowMs * ms);
+        auto receiveEnd = std::min(workEnd, timing::NowNs() + windowMs * ms);
         for (;;) {
-            if (stopping || ownerLost || support::NowNs() >= workEnd) {
+            if (stopping || ownerLost || timing::NowNs() >= workEnd) {
                 output.error = stopping || ownerLost ? Error::Cancelled : Error::ResponseTimeout;
                 output.detail = "Execution stopped or absolute request deadline reached";
                 return output;
@@ -422,7 +425,7 @@ struct ADAMgr::Impl {
                 // its context handle, was lost after downstream admission.
                 if (resources.context.empty()) {
                     try {
-                        const auto end = std::min(outer, support::NowNs() + 120 * ms);
+                        const auto end = std::min(outer, timing::NowNs() + 120 * ms);
                         const auto cancelled = Remote(end, true).Cancel({requestId, {}, end});
                         if (cancelled.error != remote::Error::Ok &&
                             cancelled.error != remote::Error::UnknownContext)
@@ -510,7 +513,7 @@ struct ADAMgr::Impl {
                     return output;
                 }
                 if (validation.kind == ResponseKind::Pending) {
-                    receiveEnd = std::min(workEnd, support::NowNs() + 2000 * ms);
+                    receiveEnd = std::min(workEnd, timing::NowNs() + 2000 * ms);
                     continue;
                 }
                 completed.emplace(bus, source);
@@ -559,7 +562,7 @@ struct ADAMgr::Impl {
                                          : "Validated complete ECU response";
                 return output;
             }
-            if (reply.terminal || support::NowNs() >= receiveEnd || resources.context.empty() ||
+            if (reply.terminal || timing::NowNs() >= receiveEnd || resources.context.empty() ||
                 !output.partial_data.empty()) {
                 if (plan.functional) {
                     if (completed.empty())
@@ -598,7 +601,7 @@ struct ADAMgr::Impl {
                 Acquire(plan, resources, workEnd);
             bool prepared = true;
             if (plan.extended && !plan.local) {
-                auto prep = Collect(plan, resources, {0x10, 0x03}, support::Uuid(), outer, 1000);
+                auto prep = Collect(plan, resources, {0x10, 0x03}, ids::Uuid(), outer, 1000);
                 CloseContext(resources, workEnd, prep.error != Error::Ok);
                 if (prep.error != Error::Ok) {
                     result = std::move(prep);
@@ -667,7 +670,7 @@ struct ADAMgr::Impl {
         }
         if (!request.empty()) {
             try {
-                const auto end = support::NowNs() + 120 * ms;
+                const auto end = timing::NowNs() + 120 * ms;
                 (void)Remote(end, true).Cancel({request, {}, end});
             } catch (const std::exception&) { /* Bounded backend lifetime is the final fallback. */
             }
@@ -725,10 +728,10 @@ void ADAMgr::Stop() {
         main_thread_.join();
 }
 Result ADAMgr::Execute(const Request& request) {
-    const auto peer = ipccontext::CurrentCaller();
+    const auto peer = ipc::rpc::Binder::callingPeer();
     try {
         auto plan = Resolve(request);
-        const auto outer = request.call_deadline, now = support::NowNs();
+        const auto outer = request.call_deadline, now = timing::NowNs();
         if (outer <= now)
             return ResultFor(request.request_id,
                              Error::ResponseTimeout,
@@ -745,7 +748,7 @@ Result ADAMgr::Execute(const Request& request) {
         std::unique_lock<std::mutex> lock(impl_->mutex);
         if (impl_->stopping)
             return ResultFor(request.request_id, Error::Cancelled, "ADA is stopping");
-        const auto key = peer.instance + ":" + request.request_id;
+        const auto key = std::to_string(peer) + ":" + request.request_id;
         if (impl_->requestKeys.count(key))
             return ResultFor(request.request_id,
                              Error::RequestIdConflict,
@@ -754,7 +757,7 @@ Result ADAMgr::Execute(const Request& request) {
             return ResultFor(request.request_id, Error::QueueFull, "ADA waiting queue is full");
         auto waiter = std::make_shared<Impl::Waiter>();
         waiter->ticket = ++impl_->nextTicket;
-        waiter->endpoint = peer.endpoint;
+        waiter->endpoint = peer;
         impl_->queue.push_back(waiter);
         impl_->requestKeys.insert(key);
         const auto ready = [&] {
@@ -776,7 +779,7 @@ Result ADAMgr::Execute(const Request& request) {
         }
         impl_->queue.pop_front();
         impl_->active = true;
-        impl_->activePeer = peer.endpoint;
+        impl_->activePeer = peer;
         impl_->ownerLost = false;
         lock.unlock();
         IPC_LOG_INFO("Started request_id=" << request.request_id << " target=" << request.target);

@@ -1,5 +1,5 @@
 #pragma once
-#include "Utilities.h"
+#include "services/Deadline.h"
 #include <string>
 #include <vector>
 namespace tcu::sldd {
@@ -21,7 +21,7 @@ enum class Error : std::uint8_t {
 const char* ToString(Error);
 struct Request {
     std::string request_id;
-    support::Deadline deadline = 0;
+    timing::Deadline deadline = 0;
     std::string command;
     std::vector<std::string> arguments;
 };

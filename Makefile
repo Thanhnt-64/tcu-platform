@@ -7,13 +7,14 @@ BINDER_BUILD := $(BUILD)/binder
 ASIO_INCLUDE ?= $(if $(wildcard build/deps/asio/include/asio.hpp),$(abspath build/deps/asio/include),/usr/include)
 NATIVE_LAYERS := logging protocol transport rpc runtime application
 NATIVE_INCLUDES := $(foreach layer,$(NATIVE_LAYERS),-I$(BINDER_SOURCE)/framework/$(layer)/include)
-CPPFLAGS := -DASIO_STANDALONE -IsourceCode -IsourceCode/support -I$(ASIO_INCLUDE) $(NATIVE_INCLUDES)
+CPPFLAGS := -DASIO_STANDALONE -IsourceCode -I$(ASIO_INCLUDE) $(NATIVE_INCLUDES)
 CXXFLAGS ?= -std=c++17 -O0 -g -Wall -Wextra -Wpedantic -Werror
 LDFLAGS ?=
-LDLIBS := -pthread -lcrypto
+LDLIBS := -pthread
+# Snapshot checksums and operation fingerprints are local to these services.
+$(addprefix $(BIN)/,mcu-service diagnostic-service power-service connectivity-service) \
+$(addprefix $(BUILD)/tests/,diagnostic-state diagnostic-sync-fault power-state connectivity-state): private LDLIBS += -lcrypto
 objects = $(addprefix $(BUILD)/obj/,$(patsubst %.cpp,%.o,$(1)))
-SUPPORT_SOURCES := $(wildcard sourceCode/support/*.cpp)
-SUPPORT_OBJECTS := $(call objects,$(SUPPORT_SOURCES))
 MCU_API := $(call objects,$(wildcard sourceCode/services/mcu/interface/*.cpp))
 DIAG_API := $(call objects,$(wildcard sourceCode/services/diagnostic/interface/*.cpp))
 REMOTE_API := $(call objects,$(wildcard sourceCode/services/remotediag/interface/*.cpp))
@@ -43,23 +44,23 @@ $(BIN)/driver: binder-runtime
 	@mkdir -p $(dir $@)
 	ln -sfn ../binder/driver $@
 
-$(BIN)/mcu-service: $(SUPPORT_OBJECTS) $(MCU_API) $(call objects,$(wildcard sourceCode/services/mcu/service/src/*.cpp)) | binder-runtime
+$(BIN)/mcu-service: $(MCU_API) $(call objects,$(wildcard sourceCode/services/mcu/service/src/*.cpp)) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BIN)/diagnostic-service: $(SUPPORT_OBJECTS) $(DIAG_API) $(call objects,$(wildcard sourceCode/services/diagnostic/service/src/*.cpp)) | binder-runtime
+$(BIN)/diagnostic-service: $(DIAG_API) $(call objects,$(wildcard sourceCode/services/diagnostic/service/src/*.cpp)) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BIN)/remotediag-service: $(SUPPORT_OBJECTS) $(REMOTE_API) $(MCU_API) $(DIAG_API) $(call objects,$(wildcard sourceCode/services/remotediag/service/src/*.cpp)) | binder-runtime
+$(BIN)/remotediag-service: $(REMOTE_API) $(MCU_API) $(DIAG_API) $(call objects,$(wildcard sourceCode/services/remotediag/service/src/*.cpp)) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BIN)/ada-service: $(SUPPORT_OBJECTS) $(ADA_API) $(REMOTE_API) $(MCU_API) $(call objects,$(wildcard sourceCode/services/ada/service/src/*.cpp)) | binder-runtime
+$(BIN)/ada-service: $(ADA_API) $(REMOTE_API) $(MCU_API) $(call objects,$(wildcard sourceCode/services/ada/service/src/*.cpp)) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(BIN)/diagnostic-cli: $(SUPPORT_OBJECTS) $(ADA_API) $(call objects,sourceCode/tools/diagnostic_cli.cpp) | binder-runtime
+$(BIN)/diagnostic-cli: $(ADA_API) $(call objects,sourceCode/tools/diagnostic_cli.cpp) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
@@ -71,11 +72,11 @@ test-diagnostic: build-diagnostic
 UNIT_DIR := $(BUILD)/tests
 DIAG_STATE := $(call objects,sourceCode/services/diagnostic/service/src/DiagnosticState.cpp)
 CAN_TRANSPORT := $(call objects,sourceCode/services/mcu/service/src/CanTransport.cpp sourceCode/services/mcu/service/src/KernelCanTransport.cpp)
-$(UNIT_DIR)/diagnostic-state: $(SUPPORT_OBJECTS) $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_state_test.cpp) | binder-runtime
+$(UNIT_DIR)/diagnostic-state: $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_state_test.cpp) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) $(LDLIBS) -o $@
 
-$(UNIT_DIR)/diagnostic-sync-fault: $(SUPPORT_OBJECTS) $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_sync_fault_test.cpp) | binder-runtime
+$(UNIT_DIR)/diagnostic-sync-fault: $(DIAG_API) $(DIAG_STATE) $(call objects,sourceCode/services/diagnostic/tests/diagnostic_sync_fault_test.cpp) | binder-runtime
 	@mkdir -p $(dir $@)
 	$(CXX) $^ $(NATIVE_OBJECTS) $(LDFLAGS) -Wl,--wrap=fsync $(LDLIBS) -o $@
 

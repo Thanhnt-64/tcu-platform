@@ -1,72 +1,69 @@
 #include "IMCUMgr.h"
-#include "BinaryCodec.h"
-#include "CallerContext.h"
-#include "Utilities.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
 #include <stdexcept>
 #include <type_traits>
 
 namespace tcu::mcu {
 namespace {
-using support::Reader;
-using support::Writer;
 template <class T> struct Codec;
 template <class T> struct IsOptional : std::false_type {};
 template <class T> struct IsOptional<std::optional<T>> : std::true_type {
     using Type = T;
 };
-template <class T> void Put(Writer& w, const T& value) {
+template <class T> void Put(ipc::Bytes& w, const T& value) {
     if constexpr (std::is_same_v<T, std::string>)
-        w.Text(value, 64);
+        fields::Text(w, value, 64);
     else if constexpr (std::is_same_v<T, ipc::Bytes>)
-        w.Blob(value, 4095);
+        fields::Blob(w, value, 4095);
     else if constexpr (std::is_same_v<T, bool>)
-        w.Bool(value);
+        fields::Bool(w, value);
     else if constexpr (std::is_same_v<T, std::uint8_t>)
-        w.U8(value);
+        fields::U8(w, value);
     else if constexpr (std::is_same_v<T, std::uint16_t>)
-        w.U16(value);
+        fields::U16(w, value);
     else if constexpr (std::is_same_v<T, std::uint32_t>)
-        w.U32(value);
+        fields::U32(w, value);
     else if constexpr (std::is_same_v<T, std::uint64_t>)
-        w.U64(value);
+        fields::U64(w, value);
     else if constexpr (IsOptional<T>::value) {
-        w.Bool(value.has_value());
+        fields::Bool(w, value.has_value());
         if (value)
             Put(w, *value);
     } else
         Codec<T>::Write(w, value);
 }
-template <class T> T Get(Reader& r) {
+template <class T> T Get(fields::View& r) {
     if constexpr (std::is_same_v<T, std::string>)
-        return r.Text(64);
+        return fields::Text(r, 64);
     else if constexpr (std::is_same_v<T, ipc::Bytes>)
-        return r.Blob(4095);
+        return fields::Blob(r, 4095);
     else if constexpr (std::is_same_v<T, bool>)
-        return r.Bool();
+        return fields::Bool(r);
     else if constexpr (std::is_same_v<T, std::uint8_t>)
-        return r.U8();
+        return fields::U8(r);
     else if constexpr (std::is_same_v<T, std::uint16_t>)
-        return r.U16();
+        return fields::U16(r);
     else if constexpr (std::is_same_v<T, std::uint32_t>)
-        return r.U32();
+        return fields::U32(r);
     else if constexpr (std::is_same_v<T, std::uint64_t>)
-        return r.U64();
+        return fields::U64(r);
     else if constexpr (IsOptional<T>::value) {
-        if (r.Bool())
+        if (fields::Bool(r))
             return Get<typename IsOptional<T>::Type>(r);
         return std::nullopt;
     } else
         return Codec<T>::Read(r);
 }
 template <> struct Codec<McuCall> {
-    static void Write(Writer& w, const McuCall& v) {
+    static void Write(ipc::Bytes& w, const McuCall& v) {
         Put(w, v.api_major);
         Put(w, v.rpc_id);
         Put(w, v.caller_instance_id);
         Put(w, v.expected_mcu_boot_id);
         Put(w, v.call_deadline_mono_ns);
     }
-    static McuCall Read(Reader& r) {
+    static McuCall Read(fields::View& r) {
         McuCall v;
         v.api_major = Get<std::uint32_t>(r);
         v.rpc_id = Get<std::string>(r);
@@ -77,23 +74,23 @@ template <> struct Codec<McuCall> {
     }
 };
 template <> struct Codec<EmptyArgs> {
-    static void Write(Writer& w, const EmptyArgs& v) {
+    static void Write(ipc::Bytes& w, const EmptyArgs& v) {
         (void)w;
         (void)v;
     }
-    static EmptyArgs Read(Reader& r) {
+    static EmptyArgs Read(fields::View& r) {
         EmptyArgs v;
         (void)r;
         return v;
     }
 };
 template <> struct Codec<Generation> {
-    static void Write(Writer& w, const Generation& v) {
+    static void Write(ipc::Bytes& w, const Generation& v) {
         Put(w, v.server_generation);
         Put(w, v.profile_generation);
         Put(w, v.network_epoch);
     }
-    static Generation Read(Reader& r) {
+    static Generation Read(fields::View& r) {
         Generation v;
         v.server_generation = Get<std::optional<std::string>>(r);
         v.profile_generation = Get<std::optional<std::uint32_t>>(r);
@@ -102,12 +99,12 @@ template <> struct Codec<Generation> {
     }
 };
 template <> struct Codec<NetworkMapping> {
-    static void Write(Writer& w, const NetworkMapping& v) {
+    static void Write(ipc::Bytes& w, const NetworkMapping& v) {
         Put(w, v.network_id);
         Put(w, v.bus_id);
         Put(w, v.interface);
     }
-    static NetworkMapping Read(Reader& r) {
+    static NetworkMapping Read(fields::View& r) {
         NetworkMapping v;
         v.network_id = Get<std::string>(r);
         v.bus_id = Get<std::uint32_t>(r);
@@ -116,14 +113,14 @@ template <> struct Codec<NetworkMapping> {
     }
 };
 template <> struct Codec<ResponderMapping> {
-    static void Write(Writer& w, const ResponderMapping& v) {
+    static void Write(ipc::Bytes& w, const ResponderMapping& v) {
         Put(w, v.responder_id);
         Put(w, v.name);
         Put(w, v.bus_id);
         Put(w, v.request_can_id);
         Put(w, v.response_can_id);
     }
-    static ResponderMapping Read(Reader& r) {
+    static ResponderMapping Read(fields::View& r) {
         ResponderMapping v;
         v.responder_id = Get<std::uint32_t>(r);
         v.name = Get<std::string>(r);
@@ -134,43 +131,43 @@ template <> struct Codec<ResponderMapping> {
     }
 };
 template <> struct Codec<FunctionalGroup> {
-    static void Write(Writer& w, const FunctionalGroup& v) {
+    static void Write(ipc::Bytes& w, const FunctionalGroup& v) {
         Put(w, v.bus_id);
         Put(w, v.group_id);
         Put(w, v.request_can_id);
-        w.Count(v.responders.size(), 8);
+        fields::Count(w, v.responders.size(), 8);
         for (const auto& item : v.responders)
             Put(w, item);
     }
-    static FunctionalGroup Read(Reader& r) {
+    static FunctionalGroup Read(fields::View& r) {
         FunctionalGroup v;
         v.bus_id = Get<std::uint32_t>(r);
         v.group_id = Get<std::uint32_t>(r);
         v.request_can_id = Get<std::uint32_t>(r);
-        const auto respondersCount = r.Count(8);
+        const auto respondersCount = fields::Count(r, 8);
         for (std::size_t i = 0; i < respondersCount; ++i)
             v.responders.push_back(Get<std::uint32_t>(r));
         return v;
     }
 };
 template <> struct Codec<TransportCapabilities> {
-    static void Write(Writer& w, const TransportCapabilities& v) {
+    static void Write(ipc::Bytes& w, const TransportCapabilities& v) {
         Put(w, v.backend);
         Put(w, v.kernel_isotp);
         Put(w, v.tx_confirmation);
-        w.Text(v.capability_detail, 1024);
+        fields::Text(w, v.capability_detail, 1024);
     }
-    static TransportCapabilities Read(Reader& r) {
+    static TransportCapabilities Read(fields::View& r) {
         TransportCapabilities v;
         v.backend = Get<std::string>(r);
         v.kernel_isotp = Get<bool>(r);
         v.tx_confirmation = Get<std::string>(r);
-        v.capability_detail = r.Text(1024);
+        v.capability_detail = fields::Text(r, 1024);
         return v;
     }
 };
 template <> struct Codec<Limits> {
-    static void Write(Writer& w, const Limits& v) {
+    static void Write(ipc::Bytes& w, const Limits& v) {
         Put(w, v.pdu_bytes);
         Put(w, v.chunk_bytes);
         Put(w, v.main_transfers);
@@ -180,7 +177,7 @@ template <> struct Codec<Limits> {
         Put(w, v.max_read_wait_ms);
         Put(w, v.max_lifetime_ms);
     }
-    static Limits Read(Reader& r) {
+    static Limits Read(fields::View& r) {
         Limits v;
         v.pdu_bytes = Get<std::uint32_t>(r);
         v.chunk_bytes = Get<std::uint32_t>(r);
@@ -194,11 +191,11 @@ template <> struct Codec<Limits> {
     }
 };
 template <> struct Codec<ErrorDefinition> {
-    static void Write(Writer& w, const ErrorDefinition& v) {
+    static void Write(ipc::Bytes& w, const ErrorDefinition& v) {
         Put(w, v.name);
         Put(w, v.code);
     }
-    static ErrorDefinition Read(Reader& r) {
+    static ErrorDefinition Read(fields::View& r) {
         ErrorDefinition v;
         v.name = Get<std::string>(r);
         v.code = Get<std::uint32_t>(r);
@@ -206,52 +203,52 @@ template <> struct Codec<ErrorDefinition> {
     }
 };
 template <> struct Codec<CapabilitiesResult> {
-    static void Write(Writer& w, const CapabilitiesResult& v) {
+    static void Write(ipc::Bytes& w, const CapabilitiesResult& v) {
         Put(w, v.profile_id);
         Put(w, v.profile_revision);
         Put(w, v.ready);
         Put(w, v.kernel_isotp);
         Put(w, v.transport);
-        w.Count(v.networks.size(), 2);
+        fields::Count(w, v.networks.size(), 2);
         for (const auto& item : v.networks)
             Put(w, item);
-        w.Count(v.responders.size(), 8);
+        fields::Count(w, v.responders.size(), 8);
         for (const auto& item : v.responders)
             Put(w, item);
-        w.Count(v.functional_groups.size(), 2);
+        fields::Count(w, v.functional_groups.size(), 2);
         for (const auto& item : v.functional_groups)
             Put(w, item);
         Put(w, v.limits);
-        w.Count(v.errors.size(), 36);
+        fields::Count(w, v.errors.size(), 36);
         for (const auto& item : v.errors)
             Put(w, item);
     }
-    static CapabilitiesResult Read(Reader& r) {
+    static CapabilitiesResult Read(fields::View& r) {
         CapabilitiesResult v;
         v.profile_id = Get<std::string>(r);
         v.profile_revision = Get<std::uint32_t>(r);
         v.ready = Get<bool>(r);
         v.kernel_isotp = Get<bool>(r);
         v.transport = Get<TransportCapabilities>(r);
-        const auto networksCount = r.Count(2);
+        const auto networksCount = fields::Count(r, 2);
         for (std::size_t i = 0; i < networksCount; ++i)
             v.networks.push_back(Get<NetworkMapping>(r));
-        const auto respondersCount = r.Count(8);
+        const auto respondersCount = fields::Count(r, 8);
         for (std::size_t i = 0; i < respondersCount; ++i)
             v.responders.push_back(Get<ResponderMapping>(r));
-        const auto functional_groupsCount = r.Count(2);
+        const auto functional_groupsCount = fields::Count(r, 2);
         for (std::size_t i = 0; i < functional_groupsCount; ++i)
             v.functional_groups.push_back(Get<FunctionalGroup>(r));
         v.limits = Get<Limits>(r);
-        const auto errorsCount = r.Count(36);
+        const auto errorsCount = fields::Count(r, 36);
         for (std::size_t i = 0; i < errorsCount; ++i)
             v.errors.push_back(Get<ErrorDefinition>(r));
         return v;
     }
 };
 template <> struct Codec<LeaseResult> {
-    static void Write(Writer& w, const LeaseResult& v) {
-        w.Text(v.lease_token, 128);
+    static void Write(ipc::Bytes& w, const LeaseResult& v) {
+        fields::Text(w, v.lease_token, 128);
         Put(w, v.network_id);
         Put(w, v.bus_id);
         Put(w, v.state);
@@ -265,9 +262,9 @@ template <> struct Codec<LeaseResult> {
         Put(w, v.retryable);
         Put(w, v.activation_committed);
     }
-    static LeaseResult Read(Reader& r) {
+    static LeaseResult Read(fields::View& r) {
         LeaseResult v;
-        v.lease_token = r.Text(128);
+        v.lease_token = fields::Text(r, 128);
         v.network_id = Get<std::string>(r);
         v.bus_id = Get<std::uint32_t>(r);
         v.state = Get<std::string>(r);
@@ -284,14 +281,14 @@ template <> struct Codec<LeaseResult> {
     }
 };
 template <> struct Codec<AcquisitionState> {
-    static void Write(Writer& w, const AcquisitionState& v) {
+    static void Write(ipc::Bytes& w, const AcquisitionState& v) {
         Put(w, v.state);
         Put(w, v.code);
         Put(w, v.retryable);
         Put(w, v.activation_committed);
         Put(w, v.lease);
     }
-    static AcquisitionState Read(Reader& r) {
+    static AcquisitionState Read(fields::View& r) {
         AcquisitionState v;
         v.state = Get<std::string>(r);
         v.code = Get<std::uint32_t>(r);
@@ -302,11 +299,11 @@ template <> struct Codec<AcquisitionState> {
     }
 };
 template <> struct Codec<GetNetworkStateArgs> {
-    static void Write(Writer& w, const GetNetworkStateArgs& v) {
+    static void Write(ipc::Bytes& w, const GetNetworkStateArgs& v) {
         Put(w, v.network_id);
         Put(w, v.acquire_id);
     }
-    static GetNetworkStateArgs Read(Reader& r) {
+    static GetNetworkStateArgs Read(fields::View& r) {
         GetNetworkStateArgs v;
         v.network_id = Get<std::string>(r);
         v.acquire_id = Get<std::optional<std::string>>(r);
@@ -314,7 +311,7 @@ template <> struct Codec<GetNetworkStateArgs> {
     }
 };
 template <> struct Codec<NetworkStateResult> {
-    static void Write(Writer& w, const NetworkStateResult& v) {
+    static void Write(ipc::Bytes& w, const NetworkStateResult& v) {
         Put(w, v.network_id);
         Put(w, v.state);
         Put(w, v.server_generation);
@@ -324,7 +321,7 @@ template <> struct Codec<NetworkStateResult> {
         Put(w, v.reason);
         Put(w, v.acquisition);
     }
-    static NetworkStateResult Read(Reader& r) {
+    static NetworkStateResult Read(fields::View& r) {
         NetworkStateResult v;
         v.network_id = Get<std::string>(r);
         v.state = Get<std::string>(r);
@@ -338,14 +335,14 @@ template <> struct Codec<NetworkStateResult> {
     }
 };
 template <> struct Codec<AcquireNetworkArgs> {
-    static void Write(Writer& w, const AcquireNetworkArgs& v) {
+    static void Write(ipc::Bytes& w, const AcquireNetworkArgs& v) {
         Put(w, v.network_id);
         Put(w, v.expected_profile_revision);
         Put(w, v.requested_lease_ms);
         Put(w, v.acquire_id);
         Put(w, v.attempt_no);
     }
-    static AcquireNetworkArgs Read(Reader& r) {
+    static AcquireNetworkArgs Read(fields::View& r) {
         AcquireNetworkArgs v;
         v.network_id = Get<std::string>(r);
         v.expected_profile_revision = Get<std::uint32_t>(r);
@@ -356,43 +353,43 @@ template <> struct Codec<AcquireNetworkArgs> {
     }
 };
 template <> struct Codec<RenewNetworkArgs> {
-    static void Write(Writer& w, const RenewNetworkArgs& v) {
-        w.Text(v.lease_token, 128);
+    static void Write(ipc::Bytes& w, const RenewNetworkArgs& v) {
+        fields::Text(w, v.lease_token, 128);
         Put(w, v.renew_id);
         Put(w, v.generation);
     }
-    static RenewNetworkArgs Read(Reader& r) {
+    static RenewNetworkArgs Read(fields::View& r) {
         RenewNetworkArgs v;
-        v.lease_token = r.Text(128);
+        v.lease_token = fields::Text(r, 128);
         v.renew_id = Get<std::string>(r);
         v.generation = Get<Generation>(r);
         return v;
     }
 };
 template <> struct Codec<ReleaseNetworkArgs> {
-    static void Write(Writer& w, const ReleaseNetworkArgs& v) {
-        w.Bool(v.lease_token.has_value());
+    static void Write(ipc::Bytes& w, const ReleaseNetworkArgs& v) {
+        fields::Bool(w, v.lease_token.has_value());
         if (v.lease_token)
-            w.Text(*v.lease_token, 128);
+            fields::Text(w, *v.lease_token, 128);
         Put(w, v.acquire_id);
         Put(w, v.generation);
     }
-    static ReleaseNetworkArgs Read(Reader& r) {
+    static ReleaseNetworkArgs Read(fields::View& r) {
         ReleaseNetworkArgs v;
-        if (r.Bool())
-            v.lease_token = r.Text(128);
+        if (fields::Bool(r))
+            v.lease_token = fields::Text(r, 128);
         v.acquire_id = Get<std::optional<std::string>>(r);
         v.generation = Get<Generation>(r);
         return v;
     }
 };
 template <> struct Codec<ReleaseNetworkResult> {
-    static void Write(Writer& w, const ReleaseNetworkResult& v) {
+    static void Write(ipc::Bytes& w, const ReleaseNetworkResult& v) {
         Put(w, v.released);
         Put(w, v.state);
         Put(w, v.transfer_holds_remaining);
     }
-    static ReleaseNetworkResult Read(Reader& r) {
+    static ReleaseNetworkResult Read(fields::View& r) {
         ReleaseNetworkResult v;
         v.released = Get<bool>(r);
         v.state = Get<std::string>(r);
@@ -401,11 +398,11 @@ template <> struct Codec<ReleaseNetworkResult> {
     }
 };
 template <> struct Codec<TransferHandle> {
-    static void Write(Writer& w, const TransferHandle& v) {
+    static void Write(ipc::Bytes& w, const TransferHandle& v) {
         Put(w, v.mcu_boot_id);
         Put(w, v.transfer_id);
     }
-    static TransferHandle Read(Reader& r) {
+    static TransferHandle Read(fields::View& r) {
         TransferHandle v;
         v.mcu_boot_id = Get<std::string>(r);
         v.transfer_id = Get<std::uint64_t>(r);
@@ -413,11 +410,11 @@ template <> struct Codec<TransferHandle> {
     }
 };
 template <> struct Codec<TransferSelector> {
-    static void Write(Writer& w, const TransferSelector& v) {
+    static void Write(ipc::Bytes& w, const TransferSelector& v) {
         Put(w, v.transfer_handle);
         Put(w, v.operation_id);
     }
-    static TransferSelector Read(Reader& r) {
+    static TransferSelector Read(fields::View& r) {
         TransferSelector v;
         v.transfer_handle = Get<std::optional<TransferHandle>>(r);
         v.operation_id = Get<std::optional<std::string>>(r);
@@ -425,19 +422,19 @@ template <> struct Codec<TransferSelector> {
     }
 };
 template <> struct Codec<TransferBranch> {
-    static void Write(Writer& w, const TransferBranch& v) {
+    static void Write(ipc::Bytes& w, const TransferBranch& v) {
         Put(w, v.bus_id);
         Put(w, v.network_id);
-        w.Text(v.lease_token, 128);
+        fields::Text(w, v.lease_token, 128);
         Put(w, v.generation);
         Put(w, v.target_id);
         Put(w, v.group_id);
     }
-    static TransferBranch Read(Reader& r) {
+    static TransferBranch Read(fields::View& r) {
         TransferBranch v;
         v.bus_id = Get<std::uint32_t>(r);
         v.network_id = Get<std::string>(r);
-        v.lease_token = r.Text(128);
+        v.lease_token = fields::Text(r, 128);
         v.generation = Get<Generation>(r);
         v.target_id = Get<std::optional<std::uint32_t>>(r);
         v.group_id = Get<std::optional<std::uint32_t>>(r);
@@ -445,23 +442,23 @@ template <> struct Codec<TransferBranch> {
     }
 };
 template <> struct Codec<BeginTransferArgs> {
-    static void Write(Writer& w, const BeginTransferArgs& v) {
+    static void Write(ipc::Bytes& w, const BeginTransferArgs& v) {
         Put(w, v.operation_id);
         Put(w, v.expected_profile_revision);
         Put(w, v.addressing);
-        w.Count(v.branches.size(), 2);
+        fields::Count(w, v.branches.size(), 2);
         for (const auto& item : v.branches)
             Put(w, item);
         Put(w, v.uds);
         Put(w, v.tx_budget_ms);
         Put(w, v.lifetime_ms);
     }
-    static BeginTransferArgs Read(Reader& r) {
+    static BeginTransferArgs Read(fields::View& r) {
         BeginTransferArgs v;
         v.operation_id = Get<std::string>(r);
         v.expected_profile_revision = Get<std::uint32_t>(r);
         v.addressing = Get<std::string>(r);
-        const auto branchesCount = r.Count(2);
+        const auto branchesCount = fields::Count(r, 2);
         for (std::size_t i = 0; i < branchesCount; ++i)
             v.branches.push_back(Get<TransferBranch>(r));
         v.uds = Get<ipc::Bytes>(r);
@@ -471,32 +468,32 @@ template <> struct Codec<BeginTransferArgs> {
     }
 };
 template <> struct Codec<TxOutcome> {
-    static void Write(Writer& w, const TxOutcome& v) {
+    static void Write(ipc::Bytes& w, const TxOutcome& v) {
         Put(w, v.bus_id);
         Put(w, v.code);
         Put(w, v.error);
-        w.Text(v.detail, 256);
+        fields::Text(w, v.detail, 256);
         Put(w, v.status);
         Put(w, v.tx_monotonic_ns);
     }
-    static TxOutcome Read(Reader& r) {
+    static TxOutcome Read(fields::View& r) {
         TxOutcome v;
         v.bus_id = Get<std::uint32_t>(r);
         v.code = Get<std::uint32_t>(r);
         v.error = Get<std::string>(r);
-        v.detail = r.Text(256);
+        v.detail = fields::Text(r, 256);
         v.status = Get<std::string>(r);
         v.tx_monotonic_ns = Get<std::uint64_t>(r);
         return v;
     }
 };
 template <> struct Codec<TransferResult> {
-    static void Write(Writer& w, const TransferResult& v) {
+    static void Write(ipc::Bytes& w, const TransferResult& v) {
         Put(w, v.transfer_handle);
         Put(w, v.operation_id);
         Put(w, v.state);
         Put(w, v.profile_revision);
-        w.Count(v.tx_outcomes.size(), 2);
+        fields::Count(w, v.tx_outcomes.size(), 2);
         for (const auto& item : v.tx_outcomes)
             Put(w, item);
         Put(w, v.terminal_reason);
@@ -516,13 +513,13 @@ template <> struct Codec<TransferResult> {
         Put(w, v.partial_dispatch);
         Put(w, v.control_accepted);
     }
-    static TransferResult Read(Reader& r) {
+    static TransferResult Read(fields::View& r) {
         TransferResult v;
         v.transfer_handle = Get<TransferHandle>(r);
         v.operation_id = Get<std::string>(r);
         v.state = Get<std::string>(r);
         v.profile_revision = Get<std::uint32_t>(r);
-        const auto tx_outcomesCount = r.Count(2);
+        const auto tx_outcomesCount = fields::Count(r, 2);
         for (std::size_t i = 0; i < tx_outcomesCount; ++i)
             v.tx_outcomes.push_back(Get<TxOutcome>(r));
         v.terminal_reason = Get<std::string>(r);
@@ -545,12 +542,12 @@ template <> struct Codec<TransferResult> {
     }
 };
 template <> struct Codec<ReadChunkArgs> {
-    static void Write(Writer& w, const ReadChunkArgs& v) {
+    static void Write(ipc::Bytes& w, const ReadChunkArgs& v) {
         Put(w, v.transfer);
         Put(w, v.cursor);
         Put(w, v.max_wait_ms);
     }
-    static ReadChunkArgs Read(Reader& r) {
+    static ReadChunkArgs Read(fields::View& r) {
         ReadChunkArgs v;
         v.transfer = Get<TransferSelector>(r);
         v.cursor = Get<std::uint64_t>(r);
@@ -559,23 +556,23 @@ template <> struct Codec<ReadChunkArgs> {
     }
 };
 template <> struct Codec<ReadChunkResult> {
-    static void Write(Writer& w, const ReadChunkResult& v) {
-        w.Blob(v.record, 320);
+    static void Write(ipc::Bytes& w, const ReadChunkResult& v) {
+        fields::Blob(w, v.record, 320);
         Put(w, v.state);
     }
-    static ReadChunkResult Read(Reader& r) {
+    static ReadChunkResult Read(fields::View& r) {
         ReadChunkResult v;
-        v.record = r.Blob(320);
+        v.record = fields::Blob(r, 320);
         v.state = Get<std::string>(r);
         return v;
     }
 };
 template <> struct Codec<AckRecordsArgs> {
-    static void Write(Writer& w, const AckRecordsArgs& v) {
+    static void Write(ipc::Bytes& w, const AckRecordsArgs& v) {
         Put(w, v.transfer);
         Put(w, v.through_sequence);
     }
-    static AckRecordsArgs Read(Reader& r) {
+    static AckRecordsArgs Read(fields::View& r) {
         AckRecordsArgs v;
         v.transfer = Get<TransferSelector>(r);
         v.through_sequence = Get<std::uint64_t>(r);
@@ -583,12 +580,12 @@ template <> struct Codec<AckRecordsArgs> {
     }
 };
 template <> struct Codec<AckRecordsResult> {
-    static void Write(Writer& w, const AckRecordsResult& v) {
+    static void Write(ipc::Bytes& w, const AckRecordsResult& v) {
         Put(w, v.acked_through);
         Put(w, v.buffered_bytes);
         Put(w, v.pdu_count);
     }
-    static AckRecordsResult Read(Reader& r) {
+    static AckRecordsResult Read(fields::View& r) {
         AckRecordsResult v;
         v.acked_through = Get<std::uint64_t>(r);
         v.buffered_bytes = Get<std::uint64_t>(r);
@@ -597,33 +594,33 @@ template <> struct Codec<AckRecordsResult> {
     }
 };
 template <> struct Codec<SendMaintenanceArgs> {
-    static void Write(Writer& w, const SendMaintenanceArgs& v) {
+    static void Write(ipc::Bytes& w, const SendMaintenanceArgs& v) {
         Put(w, v.bus_id);
         Put(w, v.group_id);
-        w.Text(v.lease_token, 128);
+        fields::Text(w, v.lease_token, 128);
         Put(w, v.uds);
     }
-    static SendMaintenanceArgs Read(Reader& r) {
+    static SendMaintenanceArgs Read(fields::View& r) {
         SendMaintenanceArgs v;
         v.bus_id = Get<std::uint32_t>(r);
         v.group_id = Get<std::uint32_t>(r);
-        v.lease_token = r.Text(128);
+        v.lease_token = fields::Text(r, 128);
         v.uds = Get<ipc::Bytes>(r);
         return v;
     }
 };
 template <> struct Codec<MaintenanceResult> {
-    static void Write(Writer& w, const MaintenanceResult& v) {
+    static void Write(ipc::Bytes& w, const MaintenanceResult& v) {
         Put(w, v.tx_monotonic_ns);
     }
-    static MaintenanceResult Read(Reader& r) {
+    static MaintenanceResult Read(fields::View& r) {
         MaintenanceResult v;
         v.tx_monotonic_ns = Get<std::uint64_t>(r);
         return v;
     }
 };
 template <> struct Codec<StatsResult> {
-    static void Write(Writer& w, const StatsResult& v) {
+    static void Write(ipc::Bytes& w, const StatsResult& v) {
         Put(w, v.tx_main_count);
         Put(w, v.tx_maintenance_count);
         Put(w, v.tx_frames);
@@ -637,7 +634,7 @@ template <> struct Codec<StatsResult> {
         Put(w, v.idempotency_entries);
         Put(w, v.transfer_idempotency_entries);
     }
-    static StatsResult Read(Reader& r) {
+    static StatsResult Read(fields::View& r) {
         StatsResult v;
         v.tx_main_count = Get<std::uint64_t>(r);
         v.tx_maintenance_count = Get<std::uint64_t>(r);
@@ -655,14 +652,14 @@ template <> struct Codec<StatsResult> {
     }
 };
 template <> struct Codec<FaultSettings> {
-    static void Write(Writer& w, const FaultSettings& v) {
+    static void Write(ipc::Bytes& w, const FaultSettings& v) {
         Put(w, v.network_ready_failures);
         Put(w, v.network_ready_delay_ms);
         Put(w, v.read_delay_after_chunks);
         Put(w, v.read_delay_ms);
         Put(w, v.corrupt_record);
     }
-    static FaultSettings Read(Reader& r) {
+    static FaultSettings Read(fields::View& r) {
         FaultSettings v;
         v.network_ready_failures = Get<std::uint32_t>(r);
         v.network_ready_delay_ms = Get<std::uint32_t>(r);
@@ -673,266 +670,245 @@ template <> struct Codec<FaultSettings> {
     }
 };
 template <> struct Codec<ConfigureFaultsResult> {
-    static void Write(Writer& w, const ConfigureFaultsResult& v) {
+    static void Write(ipc::Bytes& w, const ConfigureFaultsResult& v) {
         Put(w, v.configured);
     }
-    static ConfigureFaultsResult Read(Reader& r) {
+    static ConfigureFaultsResult Read(fields::View& r) {
         ConfigureFaultsResult v;
         v.configured = Get<bool>(r);
         return v;
     }
 };
-template <class T> void WriteReply(Writer& w, const Reply<T>& reply) {
+template <class T> void WriteReply(ipc::Bytes& w, const Reply<T>& reply) {
     Put(w, reply.rpc_id);
     Put(w, reply.mcu_boot_id);
     Put(w, reply.code);
     Put(w, reply.error);
-    w.Text(reply.detail, 256);
+    fields::Text(w, reply.detail, 256);
     Put(w, reply.result);
 }
 template <class T> Reply<T> ReadReply(const ipc::Bytes& body) {
-    Reader r(body);
+    auto r = fields::Read(body);
     Reply<T> reply;
     reply.rpc_id = Get<std::string>(r);
     reply.mcu_boot_id = Get<std::string>(r);
     reply.code = Get<std::uint32_t>(r);
     reply.error = Get<std::string>(r);
-    reply.detail = r.Text(256);
+    reply.detail = fields::Text(r, 256);
     reply.result = Get<std::optional<T>>(r);
-    r.Finish();
+    fields::Finish(r);
     return reply;
 }
 } // namespace
 Reply<CapabilitiesResult> MCUProxy::GetCapabilities(const McuCall& call, const EmptyArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetCapabilities;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<CapabilitiesResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<CapabilitiesResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<NetworkStateResult> MCUProxy::GetNetworkState(const McuCall& call,
                                                     const GetNetworkStateArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetNetworkState;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<NetworkStateResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<NetworkStateResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<LeaseResult> MCUProxy::AcquireNetwork(const McuCall& call, const AcquireNetworkArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::AcquireNetwork;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<LeaseResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<LeaseResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<LeaseResult> MCUProxy::RenewNetwork(const McuCall& call, const RenewNetworkArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::RenewNetwork;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<LeaseResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<LeaseResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<ReleaseNetworkResult> MCUProxy::ReleaseNetwork(const McuCall& call,
                                                      const ReleaseNetworkArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ReleaseNetwork;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<ReleaseNetworkResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<ReleaseNetworkResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<TransferResult> MCUProxy::BeginTransfer(const McuCall& call, const BeginTransferArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::BeginTransfer;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<TransferResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<TransferResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<ReadChunkResult> MCUProxy::ReadChunk(const McuCall& call, const ReadChunkArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ReadChunk;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<ReadChunkResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<ReadChunkResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<AckRecordsResult> MCUProxy::AckRecords(const McuCall& call, const AckRecordsArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::AckRecords;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<AckRecordsResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<AckRecordsResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<TransferResult> MCUProxy::GetTransfer(const McuCall& call, const TransferSelector& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetTransfer;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<TransferResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<TransferResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<TransferResult> MCUProxy::CloseTransfer(const McuCall& call, const TransferSelector& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::CloseTransfer;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<TransferResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<TransferResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<TransferResult> MCUProxy::CancelTransfer(const McuCall& call, const TransferSelector& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::CancelTransfer;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<TransferResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<TransferResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<MaintenanceResult> MCUProxy::SendMaintenance(const McuCall& call,
                                                    const SendMaintenanceArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::SendMaintenance;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<MaintenanceResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<MaintenanceResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<StatsResult> MCUProxy::GetStats(const McuCall& call, const EmptyArgs& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::GetStats;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<StatsResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<StatsResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 Reply<ConfigureFaultsResult> MCUProxy::ConfigureFaults(const McuCall& call,
                                                        const FaultSettings& args) {
-    Writer body;
+    ipc::Bytes body;
     Put(body, call);
     Put(body, args);
     const auto op = Operation::ConfigureFaults;
-    auto outbound = ipccontext::PrepareCall(call.call_deadline_mono_ns, body.bytes);
-    return ReadReply<ConfigureFaultsResult>(ipccontext::ReadReply(
-        transact(op, std::move(outbound.wire), support::Remaining(call.call_deadline_mono_ns))));
+    return ReadReply<ConfigureFaultsResult>(
+        transact(op, std::move(body), timing::Remaining(call.call_deadline_mono_ns)));
 }
 ipc::rpc::Reply MCUStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
-    try {
-        auto verified = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(verified.caller);
-        Reader reader(verified.payload);
-        auto call = Get<McuCall>(reader);
-        Writer body;
-        switch (static_cast<Operation>(operation)) {
-        case Operation::GetCapabilities: {
-            auto args = Get<EmptyArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->GetCapabilities(call, args));
-            break;
-        }
-        case Operation::GetNetworkState: {
-            auto args = Get<GetNetworkStateArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->GetNetworkState(call, args));
-            break;
-        }
-        case Operation::AcquireNetwork: {
-            auto args = Get<AcquireNetworkArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->AcquireNetwork(call, args));
-            break;
-        }
-        case Operation::RenewNetwork: {
-            auto args = Get<RenewNetworkArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->RenewNetwork(call, args));
-            break;
-        }
-        case Operation::ReleaseNetwork: {
-            auto args = Get<ReleaseNetworkArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->ReleaseNetwork(call, args));
-            break;
-        }
-        case Operation::BeginTransfer: {
-            auto args = Get<BeginTransferArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->BeginTransfer(call, args));
-            break;
-        }
-        case Operation::ReadChunk: {
-            auto args = Get<ReadChunkArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->ReadChunk(call, args));
-            break;
-        }
-        case Operation::AckRecords: {
-            auto args = Get<AckRecordsArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->AckRecords(call, args));
-            break;
-        }
-        case Operation::GetTransfer: {
-            auto args = Get<TransferSelector>(reader);
-            reader.Finish();
-            WriteReply(body, service_->GetTransfer(call, args));
-            break;
-        }
-        case Operation::CloseTransfer: {
-            auto args = Get<TransferSelector>(reader);
-            reader.Finish();
-            WriteReply(body, service_->CloseTransfer(call, args));
-            break;
-        }
-        case Operation::CancelTransfer: {
-            auto args = Get<TransferSelector>(reader);
-            reader.Finish();
-            WriteReply(body, service_->CancelTransfer(call, args));
-            break;
-        }
-        case Operation::SendMaintenance: {
-            auto args = Get<SendMaintenanceArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->SendMaintenance(call, args));
-            break;
-        }
-        case Operation::GetStats: {
-            auto args = Get<EmptyArgs>(reader);
-            reader.Finish();
-            WriteReply(body, service_->GetStats(call, args));
-            break;
-        }
-        case Operation::ConfigureFaults: {
-            auto args = Get<FaultSettings>(reader);
-            reader.Finish();
-            WriteReply(body, service_->ConfigureFaults(call, args));
-            break;
-        }
-        default:
-            return {ipc::Status::NotFound, {}};
-        }
-        return {ipc::Status::Ok, ipccontext::WriteReply(body.bytes)};
-
-    } catch (const ipccontext::PayloadError&) {
-        return {ipc::Status::InvalidRequest, {}};
+    auto reader = fields::Read(wire);
+    auto call = Get<McuCall>(reader);
+    ipc::Bytes body;
+    switch (static_cast<Operation>(operation)) {
+    case Operation::GetCapabilities: {
+        auto args = Get<EmptyArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->GetCapabilities(call, args));
+        break;
     }
+    case Operation::GetNetworkState: {
+        auto args = Get<GetNetworkStateArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->GetNetworkState(call, args));
+        break;
+    }
+    case Operation::AcquireNetwork: {
+        auto args = Get<AcquireNetworkArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->AcquireNetwork(call, args));
+        break;
+    }
+    case Operation::RenewNetwork: {
+        auto args = Get<RenewNetworkArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->RenewNetwork(call, args));
+        break;
+    }
+    case Operation::ReleaseNetwork: {
+        auto args = Get<ReleaseNetworkArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->ReleaseNetwork(call, args));
+        break;
+    }
+    case Operation::BeginTransfer: {
+        auto args = Get<BeginTransferArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->BeginTransfer(call, args));
+        break;
+    }
+    case Operation::ReadChunk: {
+        auto args = Get<ReadChunkArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->ReadChunk(call, args));
+        break;
+    }
+    case Operation::AckRecords: {
+        auto args = Get<AckRecordsArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->AckRecords(call, args));
+        break;
+    }
+    case Operation::GetTransfer: {
+        auto args = Get<TransferSelector>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->GetTransfer(call, args));
+        break;
+    }
+    case Operation::CloseTransfer: {
+        auto args = Get<TransferSelector>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->CloseTransfer(call, args));
+        break;
+    }
+    case Operation::CancelTransfer: {
+        auto args = Get<TransferSelector>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->CancelTransfer(call, args));
+        break;
+    }
+    case Operation::SendMaintenance: {
+        auto args = Get<SendMaintenanceArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->SendMaintenance(call, args));
+        break;
+    }
+    case Operation::GetStats: {
+        auto args = Get<EmptyArgs>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->GetStats(call, args));
+        break;
+    }
+    case Operation::ConfigureFaults: {
+        auto args = Get<FaultSettings>(reader);
+        fields::Finish(reader);
+        WriteReply(body, service_->ConfigureFaults(call, args));
+        break;
+    }
+    default:
+        return {ipc::Status::NotFound, {}};
+    }
+    return {ipc::Status::Ok, std::move(body)};
 }
 const char* ErrorName(std::uint32_t code) {
     static const char* names[] = {"OK",
@@ -1005,22 +981,22 @@ DataRecord DecodeRecord(const ipc::Bytes& bytes) {
 ipc::Bytes EncodeRecord(const DataRecord& r) {
     if (r.mcu_boot_id.size() != 16 || r.payload.size() > 256)
         throw std::invalid_argument("invalid MCU record bounds");
-    Writer w;
-    w.U16(r.record_version);
-    w.U8(r.type);
-    w.U8(r.flags);
-    w.bytes.insert(w.bytes.end(), r.mcu_boot_id.begin(), r.mcu_boot_id.end());
-    w.U64(r.transfer_id);
-    w.U64(r.sequence);
-    w.U32(r.response_id);
-    w.U16(r.bus_id);
-    w.U16(r.responder_id);
-    w.U32(r.offset);
-    w.U32(r.total_length);
-    w.U16(r.payload_length);
-    w.U16(r.code);
-    w.U64(r.received_mono_ns);
-    w.bytes.insert(w.bytes.end(), r.payload.begin(), r.payload.end());
-    return w.bytes;
+    ipc::Bytes w;
+    fields::U16(w, r.record_version);
+    fields::U8(w, r.type);
+    fields::U8(w, r.flags);
+    w.insert(w.end(), r.mcu_boot_id.begin(), r.mcu_boot_id.end());
+    fields::U64(w, r.transfer_id);
+    fields::U64(w, r.sequence);
+    fields::U32(w, r.response_id);
+    fields::U16(w, r.bus_id);
+    fields::U16(w, r.responder_id);
+    fields::U32(w, r.offset);
+    fields::U32(w, r.total_length);
+    fields::U16(w, r.payload_length);
+    fields::U16(w, r.code);
+    fields::U64(w, r.received_mono_ns);
+    w.insert(w.end(), r.payload.begin(), r.payload.end());
+    return w;
 }
 } // namespace tcu::mcu

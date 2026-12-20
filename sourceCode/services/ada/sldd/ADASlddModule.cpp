@@ -1,4 +1,6 @@
 #include "ADASlddModule.h"
+#include "services/Deadline.h"
+#include "services/Hex.h"
 #include "services/ada/interface/IADAMgr.h"
 #include <algorithm>
 namespace tcu::sldd {
@@ -19,12 +21,12 @@ Result ADASlddModule::Execute(const Request& r) {
     std::transform(hex.begin(), hex.end(), hex.begin(), [](unsigned char c) {
         return c >= 'a' && c <= 'f' ? c - 'a' + 'A' : c;
     });
-    const auto bytes = support::ParseHex(hex);
+    const auto bytes = hex::ParseHex(hex);
     const auto addressing = r.arguments.size() == 3 ? r.arguments[2] : "PHYSICAL";
     if (addressing != "PHYSICAL" && addressing != "FUNCTIONAL")
         throw std::invalid_argument("Invalid addressing mode");
     const auto end = DownstreamDeadline(r, false);
-    auto proxy = context_.binder.getService<a::ADAApi>(a::ADAApi::name, support::Remaining(end));
+    auto proxy = context_.binder.getService<a::ADAApi>(a::ADAApi::name, timing::Remaining(end));
     a::Request request{r.request_id,
                        addressing == "PHYSICAL" ? a::Addressing::Physical
                                                 : a::Addressing::Functional,
@@ -38,15 +40,14 @@ Result ADASlddModule::Execute(const Request& r) {
     if (!reply.detail.empty())
         output.Add("detail=" + reply.detail + "\n");
     for (const auto& response : reply.responses) {
-        output.Add("response=" + response.source_ecu + ":" + support::UpperHex(response.uds) +
-                   "\n");
+        output.Add("response=" + response.source_ecu + ":" + hex::UpperHex(response.uds) + "\n");
         if (!response.validation_error.empty())
             output.Add("validation_error=" + response.validation_error + "\n");
     }
     for (const auto& partial : reply.partial_data)
         output.Add("partial=" + std::to_string(partial.received_length) + "/" +
-                   std::to_string(partial.expected_length) + ":" +
-                   support::UpperHex(partial.prefix) + " cause=" + partial.cause + "\n");
+                   std::to_string(partial.expected_length) + ":" + hex::UpperHex(partial.prefix) +
+                   " cause=" + partial.cause + "\n");
     if (!reply.cleanup_error.empty())
         output.Add("cleanup_error=" + reply.cleanup_error + "\n");
     return output.Finish(r, a::ToString(reply.error));
@@ -55,7 +56,7 @@ Result ADASlddModule::GetStats(const Request& r) {
     if (!r.arguments.empty())
         throw std::invalid_argument("ada get-stats takes no arguments");
     const auto end = DownstreamDeadline(r, false);
-    auto proxy = context_.binder.getService<a::ADAApi>(a::ADAApi::name, support::Remaining(end));
+    auto proxy = context_.binder.getService<a::ADAApi>(a::ADAApi::name, timing::Remaining(end));
     const auto reply = proxy.GetStats({end});
     Output output;
     output.Add(std::string("active=") + (reply.active ? "true\n" : "false\n"));

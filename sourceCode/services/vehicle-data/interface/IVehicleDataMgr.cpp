@@ -1,405 +1,403 @@
 #include "IVehicleDataMgr.h"
-#include "BinaryCodec.h"
-#include "CallerContext.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
 #include <stdexcept>
 namespace tcu::vehicle {
 namespace {
-using support::Reader;
-using support::Writer;
-void Write(Writer&, const CallContext&);
-CallContext ReadCallContext(Reader&);
-void Write(Writer&, const Status&);
-Status ReadStatus(Reader&);
-void Write(Writer&, const ReadRequest&);
-ReadRequest ReadReadRequest(Reader&);
-void Write(Writer&, const Ack&);
-Ack ReadAck(Reader&);
-void Write(Writer&, const ObserveRequest&);
-ObserveRequest ReadObserveRequest(Reader&);
-void Write(Writer&, const ObservationControl&);
-ObservationControl ReadObservationControl(Reader&);
-void Write(Writer&, const ObservationHealth&);
-ObservationHealth ReadObservationHealth(Reader&);
-void Write(Writer&, const SignalView&);
-SignalView ReadSignalView(Reader&);
-void Write(Writer&, const PowerProjection&);
-PowerProjection ReadPowerProjection(Reader&);
-void Write(Writer&, const VehicleSnapshot&);
-VehicleSnapshot ReadVehicleSnapshot(Reader&);
-void Write(Writer&, const SnapshotResult&);
-SnapshotResult ReadSnapshotResult(Reader&);
-void Write(Writer&, const SignalRequest&);
-SignalRequest ReadSignalRequest(Reader&);
-void Write(Writer&, const SignalResult&);
-SignalResult ReadSignalResult(Reader&);
-void Write(Writer&, const SourceUpdate&);
-SourceUpdate ReadSourceUpdate(Reader&);
-void Write(Writer&, const FrameRequest&);
-FrameRequest ReadFrameRequest(Reader&);
-void Write(Writer&, const Observation&);
-Observation ReadObservation(Reader&);
-void Write(Writer&, const Change&);
-Change ReadChange(Reader&);
-void Write(Writer& out, const CallContext& value) {
-    out.Text(value.request_id, 64);
-    out.I64(value.call_deadline);
-    out.U16(value.schema);
+void Write(ipc::Bytes&, const CallContext&);
+CallContext ReadCallContext(fields::View&);
+void Write(ipc::Bytes&, const Status&);
+Status ReadStatus(fields::View&);
+void Write(ipc::Bytes&, const ReadRequest&);
+ReadRequest ReadReadRequest(fields::View&);
+void Write(ipc::Bytes&, const Ack&);
+Ack ReadAck(fields::View&);
+void Write(ipc::Bytes&, const ObserveRequest&);
+ObserveRequest ReadObserveRequest(fields::View&);
+void Write(ipc::Bytes&, const ObservationControl&);
+ObservationControl ReadObservationControl(fields::View&);
+void Write(ipc::Bytes&, const ObservationHealth&);
+ObservationHealth ReadObservationHealth(fields::View&);
+void Write(ipc::Bytes&, const SignalView&);
+SignalView ReadSignalView(fields::View&);
+void Write(ipc::Bytes&, const PowerProjection&);
+PowerProjection ReadPowerProjection(fields::View&);
+void Write(ipc::Bytes&, const VehicleSnapshot&);
+VehicleSnapshot ReadVehicleSnapshot(fields::View&);
+void Write(ipc::Bytes&, const SnapshotResult&);
+SnapshotResult ReadSnapshotResult(fields::View&);
+void Write(ipc::Bytes&, const SignalRequest&);
+SignalRequest ReadSignalRequest(fields::View&);
+void Write(ipc::Bytes&, const SignalResult&);
+SignalResult ReadSignalResult(fields::View&);
+void Write(ipc::Bytes&, const SourceUpdate&);
+SourceUpdate ReadSourceUpdate(fields::View&);
+void Write(ipc::Bytes&, const FrameRequest&);
+FrameRequest ReadFrameRequest(fields::View&);
+void Write(ipc::Bytes&, const Observation&);
+Observation ReadObservation(fields::View&);
+void Write(ipc::Bytes&, const Change&);
+Change ReadChange(fields::View&);
+void Write(ipc::Bytes& out, const CallContext& value) {
+    fields::Text(out, value.request_id, 64);
+    fields::I64(out, value.call_deadline);
+    fields::U16(out, value.schema);
 }
-CallContext ReadCallContext(Reader& in) {
+CallContext ReadCallContext(fields::View& in) {
     CallContext value;
-    value.request_id = in.Text(64);
-    value.call_deadline = in.I64();
-    value.schema = in.U16();
+    value.request_id = fields::Text(in, 64);
+    value.call_deadline = fields::I64(in);
+    value.schema = fields::U16(in);
     return value;
 }
-void Write(Writer& out, const Status& value) {
+void Write(ipc::Bytes& out, const Status& value) {
     if (static_cast<unsigned>(value.error) >= 27)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.error));
-    out.Text(value.detail, 256);
-    out.Text(value.request_id, 64);
+    fields::U8(out, static_cast<std::uint8_t>(value.error));
+    fields::Text(out, value.detail, 256);
+    fields::Text(out, value.request_id, 64);
 }
-Status ReadStatus(Reader& in) {
+Status ReadStatus(fields::View& in) {
     Status value;
-    const auto enum1 = in.U8();
+    const auto enum1 = fields::U8(in);
     if (enum1 >= 27)
         throw std::invalid_argument("Unknown enum");
     value.error = static_cast<Error>(enum1);
-    value.detail = in.Text(256);
-    value.request_id = in.Text(64);
+    value.detail = fields::Text(in, 256);
+    value.request_id = fields::Text(in, 64);
     return value;
 }
-void Write(Writer& out, const ReadRequest& value) {
+void Write(ipc::Bytes& out, const ReadRequest& value) {
     Write(out, value.ctx);
 }
-ReadRequest ReadReadRequest(Reader& in) {
+ReadRequest ReadReadRequest(fields::View& in) {
     ReadRequest value;
     value.ctx = ReadCallContext(in);
     return value;
 }
-void Write(Writer& out, const Ack& value) {
+void Write(ipc::Bytes& out, const Ack& value) {
     Write(out, value.status);
 }
-Ack ReadAck(Reader& in) {
+Ack ReadAck(fields::View& in) {
     Ack value;
     value.status = ReadStatus(in);
     return value;
 }
-void Write(Writer& out, const ObserveRequest& value) {
+void Write(ipc::Bytes& out, const ObserveRequest& value) {
     Write(out, value.ctx);
-    out.Text(value.listener_name, 64);
+    fields::Text(out, value.listener_name, 64);
 }
-ObserveRequest ReadObserveRequest(Reader& in) {
+ObserveRequest ReadObserveRequest(fields::View& in) {
     ObserveRequest value;
     value.ctx = ReadCallContext(in);
-    value.listener_name = in.Text(64);
+    value.listener_name = fields::Text(in, 64);
     return value;
 }
-void Write(Writer& out, const ObservationControl& value) {
+void Write(ipc::Bytes& out, const ObservationControl& value) {
     Write(out, value.ctx);
-    out.Text(value.subscription_id, 64);
-    out.U64(value.initial_revision);
+    fields::Text(out, value.subscription_id, 64);
+    fields::U64(out, value.initial_revision);
 }
-ObservationControl ReadObservationControl(Reader& in) {
+ObservationControl ReadObservationControl(fields::View& in) {
     ObservationControl value;
     value.ctx = ReadCallContext(in);
-    value.subscription_id = in.Text(64);
-    value.initial_revision = in.U64();
+    value.subscription_id = fields::Text(in, 64);
+    value.initial_revision = fields::U64(in);
     return value;
 }
-void Write(Writer& out, const ObservationHealth& value) {
+void Write(ipc::Bytes& out, const ObservationHealth& value) {
     Write(out, value.status);
-    out.I64(value.valid_until);
-    out.U64(value.latest_revision);
+    fields::I64(out, value.valid_until);
+    fields::U64(out, value.latest_revision);
 }
-ObservationHealth ReadObservationHealth(Reader& in) {
+ObservationHealth ReadObservationHealth(fields::View& in) {
     ObservationHealth value;
     value.status = ReadStatus(in);
-    value.valid_until = in.I64();
-    value.latest_revision = in.U64();
+    value.valid_until = fields::I64(in);
+    value.latest_revision = fields::U64(in);
     return value;
 }
-void Write(Writer& out, const SignalView& value) {
-    out.Bool(value.last_valid_source_generation.has_value());
+void Write(ipc::Bytes& out, const SignalView& value) {
+    fields::Bool(out, value.last_valid_source_generation.has_value());
     if (value.last_valid_source_generation) {
-        out.Text(*value.last_valid_source_generation, 64);
+        fields::Text(out, *value.last_valid_source_generation, 64);
     }
     if (static_cast<unsigned>(value.id) >= 4)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.id));
-    out.Bool(value.value.has_value());
+    fields::U8(out, static_cast<std::uint8_t>(value.id));
+    fields::Bool(out, value.value.has_value());
     if (value.value) {
-        out.F64(*value.value);
+        fields::F64(out, *value.value);
     }
-    out.Text(value.unit, 64);
+    fields::Text(out, value.unit, 64);
     if (static_cast<unsigned>(value.value_status) >= 3)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.value_status));
+    fields::U8(out, static_cast<std::uint8_t>(value.value_status));
     if (static_cast<unsigned>(value.last_input_status) >= 3)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.last_input_status));
-    out.Bool(value.last_valid_received_at.has_value());
+    fields::U8(out, static_cast<std::uint8_t>(value.last_input_status));
+    fields::Bool(out, value.last_valid_received_at.has_value());
     if (value.last_valid_received_at) {
-        out.I64(*value.last_valid_received_at);
+        fields::I64(out, *value.last_valid_received_at);
     }
-    out.Bool(value.receive_age_ms.has_value());
+    fields::Bool(out, value.receive_age_ms.has_value());
     if (value.receive_age_ms) {
-        out.U64(*value.receive_age_ms);
+        fields::U64(out, *value.receive_age_ms);
     }
-    out.Text(value.reason, 64);
+    fields::Text(out, value.reason, 64);
 }
-SignalView ReadSignalView(Reader& in) {
+SignalView ReadSignalView(fields::View& in) {
     SignalView value;
-    if (in.Bool())
-        value.last_valid_source_generation = in.Text(64);
-    const auto enum2 = in.U8();
+    if (fields::Bool(in))
+        value.last_valid_source_generation = fields::Text(in, 64);
+    const auto enum2 = fields::U8(in);
     if (enum2 >= 4)
         throw std::invalid_argument("Unknown enum");
     value.id = static_cast<SignalId>(enum2);
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         double optional3{};
-        optional3 = in.F64();
+        optional3 = fields::F64(in);
         value.value = std::move(optional3);
     }
-    value.unit = in.Text(64);
-    const auto enum4 = in.U8();
+    value.unit = fields::Text(in, 64);
+    const auto enum4 = fields::U8(in);
     if (enum4 >= 3)
         throw std::invalid_argument("Unknown enum");
     value.value_status = static_cast<ValueStatus>(enum4);
-    const auto enum5 = in.U8();
+    const auto enum5 = fields::U8(in);
     if (enum5 >= 3)
         throw std::invalid_argument("Unknown enum");
     value.last_input_status = static_cast<InputStatus>(enum5);
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         std::int64_t optional6{};
-        optional6 = in.I64();
+        optional6 = fields::I64(in);
         value.last_valid_received_at = std::move(optional6);
     }
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         std::uint64_t optional7{};
-        optional7 = in.U64();
+        optional7 = fields::U64(in);
         value.receive_age_ms = std::move(optional7);
     }
-    value.reason = in.Text(64);
+    value.reason = fields::Text(in, 64);
     return value;
 }
-void Write(Writer& out, const PowerProjection& value) {
-    out.Bool(value.last_known.has_value());
+void Write(ipc::Bytes& out, const PowerProjection& value) {
+    fields::Bool(out, value.last_known.has_value());
     if (value.last_known) {
-        out.Blob(tcu::power::EncodeSnapshot(*value.last_known), 4096);
+        fields::Blob(out, tcu::power::EncodeSnapshot(*value.last_known), 4096);
     }
-    out.Bool(value.current.has_value());
+    fields::Bool(out, value.current.has_value());
     if (value.current) {
-        out.Blob(tcu::power::EncodeSnapshot(*value.current), 4096);
+        fields::Blob(out, tcu::power::EncodeSnapshot(*value.current), 4096);
     }
     if (static_cast<unsigned>(value.authority) >= 2)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.authority));
-    out.Text(value.reason, 64);
-    out.Bool(value.owner_observed_at.has_value());
+    fields::U8(out, static_cast<std::uint8_t>(value.authority));
+    fields::Text(out, value.reason, 64);
+    fields::Bool(out, value.owner_observed_at.has_value());
     if (value.owner_observed_at) {
-        out.I64(*value.owner_observed_at);
+        fields::I64(out, *value.owner_observed_at);
     }
-    out.Bool(value.source_observation_age_ms.has_value());
+    fields::Bool(out, value.source_observation_age_ms.has_value());
     if (value.source_observation_age_ms) {
-        out.U64(*value.source_observation_age_ms);
+        fields::U64(out, *value.source_observation_age_ms);
     }
-    out.Bool(value.cache_valid_until.has_value());
+    fields::Bool(out, value.cache_valid_until.has_value());
     if (value.cache_valid_until) {
-        out.I64(*value.cache_valid_until);
+        fields::I64(out, *value.cache_valid_until);
     }
-    out.Bool(value.current_receive_age_ms.has_value());
+    fields::Bool(out, value.current_receive_age_ms.has_value());
     if (value.current_receive_age_ms) {
-        out.U64(*value.current_receive_age_ms);
+        fields::U64(out, *value.current_receive_age_ms);
     }
 }
-PowerProjection ReadPowerProjection(Reader& in) {
+PowerProjection ReadPowerProjection(fields::View& in) {
     PowerProjection value;
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         tcu::power::PowerSnapshot optional8{};
-        optional8 = tcu::power::DecodeSnapshot(in.Blob(4096));
+        optional8 = tcu::power::DecodeSnapshot(fields::Blob(in, 4096));
         value.last_known = std::move(optional8);
     }
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         tcu::power::PowerSnapshot optional9{};
-        optional9 = tcu::power::DecodeSnapshot(in.Blob(4096));
+        optional9 = tcu::power::DecodeSnapshot(fields::Blob(in, 4096));
         value.current = std::move(optional9);
     }
-    const auto enum10 = in.U8();
+    const auto enum10 = fields::U8(in);
     if (enum10 >= 2)
         throw std::invalid_argument("Unknown enum");
     value.authority = static_cast<Authority>(enum10);
-    value.reason = in.Text(64);
-    if (in.Bool()) {
+    value.reason = fields::Text(in, 64);
+    if (fields::Bool(in)) {
         std::int64_t optional11{};
-        optional11 = in.I64();
+        optional11 = fields::I64(in);
         value.owner_observed_at = std::move(optional11);
     }
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         std::uint64_t optional12{};
-        optional12 = in.U64();
+        optional12 = fields::U64(in);
         value.source_observation_age_ms = std::move(optional12);
     }
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         std::int64_t optional13{};
-        optional13 = in.I64();
+        optional13 = fields::I64(in);
         value.cache_valid_until = std::move(optional13);
     }
-    if (in.Bool()) {
+    if (fields::Bool(in)) {
         std::uint64_t optional14{};
-        optional14 = in.U64();
+        optional14 = fields::U64(in);
         value.current_receive_age_ms = std::move(optional14);
     }
     return value;
 }
-void Write(Writer& out, const VehicleSnapshot& value) {
-    out.Text(value.boot_id, 64);
-    out.Text(value.clock_id, 64);
-    out.Text(value.generation, 64);
-    out.U64(value.revision);
-    out.I64(value.evaluated_at);
-    out.Text(value.profile_ref, 64);
+void Write(ipc::Bytes& out, const VehicleSnapshot& value) {
+    fields::Text(out, value.boot_id, 64);
+    fields::Text(out, value.clock_id, 64);
+    fields::Text(out, value.generation, 64);
+    fields::U64(out, value.revision);
+    fields::I64(out, value.evaluated_at);
+    fields::Text(out, value.profile_ref, 64);
     Write(out, value.speed);
     Write(out, value.fuel);
     Write(out, value.ignition);
-    out.Text(value.source_generation, 64);
+    fields::Text(out, value.source_generation, 64);
     if (static_cast<unsigned>(value.endpoint) >= 3)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.endpoint));
-    out.Bool(value.ready);
-    out.Bool(value.stopping);
-    out.U64(value.accepted_frames);
-    out.U64(value.rejected_frames);
-    out.U64(value.unmapped_frames);
-    out.U64(value.dropped_frames);
-    out.Bool(value.counters_saturated);
-    out.Text(value.last_reject_reason, 64);
+    fields::U8(out, static_cast<std::uint8_t>(value.endpoint));
+    fields::Bool(out, value.ready);
+    fields::Bool(out, value.stopping);
+    fields::U64(out, value.accepted_frames);
+    fields::U64(out, value.rejected_frames);
+    fields::U64(out, value.unmapped_frames);
+    fields::U64(out, value.dropped_frames);
+    fields::Bool(out, value.counters_saturated);
+    fields::Text(out, value.last_reject_reason, 64);
 }
-VehicleSnapshot ReadVehicleSnapshot(Reader& in) {
+VehicleSnapshot ReadVehicleSnapshot(fields::View& in) {
     VehicleSnapshot value;
-    value.boot_id = in.Text(64);
-    value.clock_id = in.Text(64);
-    value.generation = in.Text(64);
-    value.revision = in.U64();
-    value.evaluated_at = in.I64();
-    value.profile_ref = in.Text(64);
+    value.boot_id = fields::Text(in, 64);
+    value.clock_id = fields::Text(in, 64);
+    value.generation = fields::Text(in, 64);
+    value.revision = fields::U64(in);
+    value.evaluated_at = fields::I64(in);
+    value.profile_ref = fields::Text(in, 64);
     value.speed = ReadSignalView(in);
     value.fuel = ReadSignalView(in);
     value.ignition = ReadPowerProjection(in);
-    value.source_generation = in.Text(64);
-    const auto enum15 = in.U8();
+    value.source_generation = fields::Text(in, 64);
+    const auto enum15 = fields::U8(in);
     if (enum15 >= 3)
         throw std::invalid_argument("Unknown enum");
     value.endpoint = static_cast<EndpointState>(enum15);
-    value.ready = in.Bool();
-    value.stopping = in.Bool();
-    value.accepted_frames = in.U64();
-    value.rejected_frames = in.U64();
-    value.unmapped_frames = in.U64();
-    value.dropped_frames = in.U64();
-    value.counters_saturated = in.Bool();
-    value.last_reject_reason = in.Text(64);
+    value.ready = fields::Bool(in);
+    value.stopping = fields::Bool(in);
+    value.accepted_frames = fields::U64(in);
+    value.rejected_frames = fields::U64(in);
+    value.unmapped_frames = fields::U64(in);
+    value.dropped_frames = fields::U64(in);
+    value.counters_saturated = fields::Bool(in);
+    value.last_reject_reason = fields::Text(in, 64);
     return value;
 }
-void Write(Writer& out, const SnapshotResult& value) {
+void Write(ipc::Bytes& out, const SnapshotResult& value) {
     Write(out, value.status);
     Write(out, value.snapshot);
 }
-SnapshotResult ReadSnapshotResult(Reader& in) {
+SnapshotResult ReadSnapshotResult(fields::View& in) {
     SnapshotResult value;
     value.status = ReadStatus(in);
     value.snapshot = ReadVehicleSnapshot(in);
     return value;
 }
-void Write(Writer& out, const SignalRequest& value) {
+void Write(ipc::Bytes& out, const SignalRequest& value) {
     Write(out, value.ctx);
     if (static_cast<unsigned>(value.signal) >= 4)
         throw std::invalid_argument("Unknown enum");
-    out.U8(static_cast<std::uint8_t>(value.signal));
+    fields::U8(out, static_cast<std::uint8_t>(value.signal));
 }
-SignalRequest ReadSignalRequest(Reader& in) {
+SignalRequest ReadSignalRequest(fields::View& in) {
     SignalRequest value;
     value.ctx = ReadCallContext(in);
-    const auto enum16 = in.U8();
+    const auto enum16 = fields::U8(in);
     if (enum16 >= 4)
         throw std::invalid_argument("Unknown enum");
     value.signal = static_cast<SignalId>(enum16);
     return value;
 }
-void Write(Writer& out, const SignalResult& value) {
+void Write(ipc::Bytes& out, const SignalResult& value) {
     Write(out, value.status);
     Write(out, value.snapshot);
 }
-SignalResult ReadSignalResult(Reader& in) {
+SignalResult ReadSignalResult(fields::View& in) {
     SignalResult value;
     value.status = ReadStatus(in);
     value.snapshot = ReadVehicleSnapshot(in);
     return value;
 }
-void Write(Writer& out, const SourceUpdate& value) {
+void Write(ipc::Bytes& out, const SourceUpdate& value) {
     Write(out, value.ctx);
-    out.Text(value.expected_generation, 64);
-    out.Text(value.generation, 64);
-    out.Bool(value.connected);
+    fields::Text(out, value.expected_generation, 64);
+    fields::Text(out, value.generation, 64);
+    fields::Bool(out, value.connected);
 }
-SourceUpdate ReadSourceUpdate(Reader& in) {
+SourceUpdate ReadSourceUpdate(fields::View& in) {
     SourceUpdate value;
     value.ctx = ReadCallContext(in);
-    value.expected_generation = in.Text(64);
-    value.generation = in.Text(64);
-    value.connected = in.Bool();
+    value.expected_generation = fields::Text(in, 64);
+    value.generation = fields::Text(in, 64);
+    value.connected = fields::Bool(in);
     return value;
 }
-void Write(Writer& out, const FrameRequest& value) {
+void Write(ipc::Bytes& out, const FrameRequest& value) {
     Write(out, value.ctx);
-    out.Text(value.generation, 64);
-    out.U64(value.sequence);
-    out.U32(value.can_id);
-    out.U8(value.flags);
-    out.U8(value.dlc);
-    out.Blob(value.data, 64);
+    fields::Text(out, value.generation, 64);
+    fields::U64(out, value.sequence);
+    fields::U32(out, value.can_id);
+    fields::U8(out, value.flags);
+    fields::U8(out, value.dlc);
+    fields::Blob(out, value.data, 64);
 }
-FrameRequest ReadFrameRequest(Reader& in) {
+FrameRequest ReadFrameRequest(fields::View& in) {
     FrameRequest value;
     value.ctx = ReadCallContext(in);
-    value.generation = in.Text(64);
-    value.sequence = in.U64();
-    value.can_id = in.U32();
-    value.flags = in.U8();
-    value.dlc = in.U8();
-    value.data = in.Blob(64);
+    value.generation = fields::Text(in, 64);
+    value.sequence = fields::U64(in);
+    value.can_id = fields::U32(in);
+    value.flags = fields::U8(in);
+    value.dlc = fields::U8(in);
+    value.data = fields::Blob(in, 64);
     return value;
 }
-void Write(Writer& out, const Observation& value) {
+void Write(ipc::Bytes& out, const Observation& value) {
     Write(out, value.status);
-    out.Text(value.subscription_id, 64);
-    out.I64(value.valid_until);
+    fields::Text(out, value.subscription_id, 64);
+    fields::I64(out, value.valid_until);
     Write(out, value.snapshot);
 }
-Observation ReadObservation(Reader& in) {
+Observation ReadObservation(fields::View& in) {
     Observation value;
     value.status = ReadStatus(in);
-    value.subscription_id = in.Text(64);
-    value.valid_until = in.I64();
+    value.subscription_id = fields::Text(in, 64);
+    value.valid_until = fields::I64(in);
     value.snapshot = ReadVehicleSnapshot(in);
     return value;
 }
-void Write(Writer& out, const Change& value) {
+void Write(ipc::Bytes& out, const Change& value) {
     Write(out, value.ctx);
-    out.Text(value.subscription_id, 64);
-    out.I64(value.valid_until);
+    fields::Text(out, value.subscription_id, 64);
+    fields::I64(out, value.valid_until);
     Write(out, value.snapshot);
-    out.Bool(value.gap);
-    out.Text(value.reason, 256);
+    fields::Bool(out, value.gap);
+    fields::Text(out, value.reason, 256);
 }
-Change ReadChange(Reader& in) {
+Change ReadChange(fields::View& in) {
     Change value;
     value.ctx = ReadCallContext(in);
-    value.subscription_id = in.Text(64);
-    value.valid_until = in.I64();
+    value.subscription_id = fields::Text(in, 64);
+    value.valid_until = fields::I64(in);
     value.snapshot = ReadVehicleSnapshot(in);
-    value.gap = in.Bool();
-    value.reason = in.Text(256);
+    value.gap = fields::Bool(in);
+    value.reason = fields::Text(in, 256);
     return value;
 }
 } // namespace
@@ -435,299 +433,261 @@ const char* ToString(Error error) {
     return index < sizeof(names) / sizeof(names[0]) ? names[index] : "UNKNOWN_ERROR";
 }
 ipc::Bytes EncodeSnapshot(const VehicleSnapshot& value) {
-    Writer out;
+    ipc::Bytes out;
     Write(out, value);
-    return std::move(out.bytes);
+    return out;
 }
 VehicleSnapshot DecodeSnapshot(const ipc::Bytes& bytes) {
-    Reader in(bytes);
+    auto in = fields::Read(bytes);
     auto value = ReadVehicleSnapshot(in);
-    in.Finish();
+    fields::Finish(in);
     return value;
 }
 IVehicleDataMgr::~IVehicleDataMgr() = default;
 SnapshotResult VehicleDataMgrProxy::ReadSnapshot(const ReadRequest& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(1, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSnapshotResult(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 SignalResult VehicleDataMgrProxy::ReadSignal(const SignalRequest& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(2, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSignalResult(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 SnapshotResult VehicleDataMgrProxy::GetStatus(const ReadRequest& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(3, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(3, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadSnapshotResult(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 Observation VehicleDataMgrProxy::ObserveState(const ObserveRequest& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(4, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(4, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservation(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 Ack VehicleDataMgrProxy::ActivateObservation(const ObservationControl& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(5, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(5, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 Ack VehicleDataMgrProxy::Unobserve(const ObservationControl& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(6, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(6, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 ObservationHealth VehicleDataMgrProxy::CheckObservation(const ObservationControl& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(7, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(7, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadObservationHealth(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 ipc::rpc::Reply VehicleDataMgrStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
-    try {
-        if (wire.size() > 4096)
-            return {ipc::Status::InvalidRequest, {}};
-        const auto call = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(call.caller);
-        Reader in(call.payload);
-        if (in.U16() != 2)
-            throw std::invalid_argument("Unsupported payload schema");
-        Writer out;
-        out.U16(2);
-        switch (operation) {
-        case 1: {
-            const auto request = ReadReadRequest(in);
-            in.Finish();
-            Write(out, service_->ReadSnapshot(request));
-            break;
-        }
-        case 2: {
-            const auto request = ReadSignalRequest(in);
-            in.Finish();
-            Write(out, service_->ReadSignal(request));
-            break;
-        }
-        case 3: {
-            const auto request = ReadReadRequest(in);
-            in.Finish();
-            Write(out, service_->GetStatus(request));
-            break;
-        }
-        case 4: {
-            const auto request = ReadObserveRequest(in);
-            in.Finish();
-            Write(out, service_->ObserveState(request));
-            break;
-        }
-        case 5: {
-            const auto request = ReadObservationControl(in);
-            in.Finish();
-            Write(out, service_->ActivateObservation(request));
-            break;
-        }
-        case 6: {
-            const auto request = ReadObservationControl(in);
-            in.Finish();
-            Write(out, service_->Unobserve(request));
-            break;
-        }
-        case 7: {
-            const auto request = ReadObservationControl(in);
-            in.Finish();
-            Write(out, service_->CheckObservation(request));
-            break;
-        }
-        default:
-            return {ipc::Status::NotFound, {}};
-        }
-        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
-    } catch (const ipccontext::PayloadError&) {
+    if (wire.size() > 4096)
         return {ipc::Status::InvalidRequest, {}};
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
+        throw std::invalid_argument("Unsupported payload schema");
+    ipc::Bytes out;
+    fields::U16(out, 2);
+    switch (operation) {
+    case 1: {
+        const auto request = ReadReadRequest(in);
+        fields::Finish(in);
+        Write(out, service_->ReadSnapshot(request));
+        break;
     }
+    case 2: {
+        const auto request = ReadSignalRequest(in);
+        fields::Finish(in);
+        Write(out, service_->ReadSignal(request));
+        break;
+    }
+    case 3: {
+        const auto request = ReadReadRequest(in);
+        fields::Finish(in);
+        Write(out, service_->GetStatus(request));
+        break;
+    }
+    case 4: {
+        const auto request = ReadObserveRequest(in);
+        fields::Finish(in);
+        Write(out, service_->ObserveState(request));
+        break;
+    }
+    case 5: {
+        const auto request = ReadObservationControl(in);
+        fields::Finish(in);
+        Write(out, service_->ActivateObservation(request));
+        break;
+    }
+    case 6: {
+        const auto request = ReadObservationControl(in);
+        fields::Finish(in);
+        Write(out, service_->Unobserve(request));
+        break;
+    }
+    case 7: {
+        const auto request = ReadObservationControl(in);
+        fields::Finish(in);
+        Write(out, service_->CheckObservation(request));
+        break;
+    }
+    default:
+        return {ipc::Status::NotFound, {}};
+    }
+    return {ipc::Status::Ok, std::move(out)};
 }
 IVehicleDataFixture::~IVehicleDataFixture() = default;
 Ack VehicleDataFixtureProxy::SetSource(const SourceUpdate& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(1, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 Ack VehicleDataFixtureProxy::InjectFrame(const FrameRequest& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(2, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(2, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 ipc::rpc::Reply VehicleDataFixtureStub::onTransact(ipc::OperationId operation,
                                                    const ipc::Bytes& wire) {
-    try {
-        if (wire.size() > 4096)
-            return {ipc::Status::InvalidRequest, {}};
-        const auto call = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(call.caller);
-        Reader in(call.payload);
-        if (in.U16() != 2)
-            throw std::invalid_argument("Unsupported payload schema");
-        Writer out;
-        out.U16(2);
-        switch (operation) {
-        case 1: {
-            const auto request = ReadSourceUpdate(in);
-            in.Finish();
-            Write(out, service_->SetSource(request));
-            break;
-        }
-        case 2: {
-            const auto request = ReadFrameRequest(in);
-            in.Finish();
-            Write(out, service_->InjectFrame(request));
-            break;
-        }
-        default:
-            return {ipc::Status::NotFound, {}};
-        }
-        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
-    } catch (const ipccontext::PayloadError&) {
+    if (wire.size() > 4096)
         return {ipc::Status::InvalidRequest, {}};
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
+        throw std::invalid_argument("Unsupported payload schema");
+    ipc::Bytes out;
+    fields::U16(out, 2);
+    switch (operation) {
+    case 1: {
+        const auto request = ReadSourceUpdate(in);
+        fields::Finish(in);
+        Write(out, service_->SetSource(request));
+        break;
     }
+    case 2: {
+        const auto request = ReadFrameRequest(in);
+        fields::Finish(in);
+        Write(out, service_->InjectFrame(request));
+        break;
+    }
+    default:
+        return {ipc::Status::NotFound, {}};
+    }
+    return {ipc::Status::Ok, std::move(out)};
 }
 IVehicleDataListener::~IVehicleDataListener() = default;
 Ack VehicleDataListenerProxy::OnChanged(const Change& request) {
-    Writer body;
-    body.U16(2);
+    ipc::Bytes body;
+    fields::U16(body, 2);
     Write(body, request);
-    const auto call = ipccontext::PrepareCall(request.ctx.call_deadline, body.bytes);
-    const auto wire = transact(1, call.wire, support::Remaining(request.ctx.call_deadline));
-    const auto payload = ipccontext::ReadReply(wire);
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto wire = transact(1, std::move(body), timing::Remaining(request.ctx.call_deadline));
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("Unsupported payload schema");
     auto reply = ReadAck(in);
-    in.Finish();
+    fields::Finish(in);
     if (reply.status.request_id != request.ctx.request_id)
         throw std::invalid_argument("Reply identity mismatch");
     return reply;
 }
 ipc::rpc::Reply VehicleDataListenerStub::onTransact(ipc::OperationId operation,
                                                     const ipc::Bytes& wire) {
-    try {
-        if (wire.size() > 16384)
-            return {ipc::Status::InvalidRequest, {}};
-        const auto call = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(call.caller);
-        Reader in(call.payload);
-        if (in.U16() != 2)
-            throw std::invalid_argument("Unsupported payload schema");
-        Writer out;
-        out.U16(2);
-        switch (operation) {
-        case 1: {
-            const auto request = ReadChange(in);
-            in.Finish();
-            Write(out, service_->OnChanged(request));
-            break;
-        }
-        default:
-            return {ipc::Status::NotFound, {}};
-        }
-        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
-    } catch (const ipccontext::PayloadError&) {
+    if (wire.size() > 16384)
         return {ipc::Status::InvalidRequest, {}};
+    auto in = fields::Read(wire);
+    if (fields::U16(in) != 2)
+        throw std::invalid_argument("Unsupported payload schema");
+    ipc::Bytes out;
+    fields::U16(out, 2);
+    switch (operation) {
+    case 1: {
+        const auto request = ReadChange(in);
+        fields::Finish(in);
+        Write(out, service_->OnChanged(request));
+        break;
     }
+    default:
+        return {ipc::Status::NotFound, {}};
+    }
+    return {ipc::Status::Ok, std::move(out)};
 }
 } // namespace tcu::vehicle

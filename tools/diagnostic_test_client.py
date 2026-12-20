@@ -132,9 +132,8 @@ class RawClient:
     def prepare_payload(self, name, api, operation, body, timeout_ms=5000, operation_name='Execute'):
         endpoint = self.resolve(name, api)
         require(0 < timeout_ms <= 60000, 'invalid test timeout')
-        payload = b'\x00\x02' + body
-        self.calls[payload] = (name, operation_name, operation)
-        return endpoint, payload
+        self.calls[body] = (name, operation_name, operation)
+        return endpoint, body
 
     def send_envelope(self, endpoint, api, payload, operation=None):
         if operation is None:
@@ -147,8 +146,7 @@ class RawClient:
             raise NativeStatusError(answer['type'], answer['status'])
         require(answer['type'] == 2, 'raw Binder unexpected response type')
         payload = answer['payload']
-        require(payload[:2] == b'\x00\x02', 'native payload schema mismatch')
-        return decode_reply(name, operation, payload[2:])
+        return decode_reply(name, operation, payload)
 
     def call(self, name, api, args, timeout_ms=5000):
         endpoint, payload = self.envelope(name, api, args, timeout_ms)

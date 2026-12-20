@@ -1,4 +1,4 @@
-# Internal IPC profile — user change2026-12-19
+# Internal IPC profile
 
 User explicitly requested removal of added BinderAuth/HMAC/credential authentication during SLDD work. This supersedes earlier agent-selected internal authenticated-channel/role assumptions. Scope: current simulated/internal services and debug tooling. External MQTT/TLS/SSH requirements are separate deferred integration work; no security/conformance claim is made by this internal profile.
 
@@ -6,15 +6,17 @@ User explicitly requested removal of added BinderAuth/HMAC/credential authentica
 
 - Native binderSocket still owns connection/session IDs, framing/routing/correlation and executors. Concrete typed Proxy/Stub remain for every business API. No generic replacement transport/runtime or JSON wire protocol.
 - BinderAuth.h/.cpp, HMAC/proofs/nonces, credential registry, role policy and TCU_ID/TCU_AUTH_CONFIG startup requirement are removed. Every internal caller can invoke supported read/mutation/fixture methods, including SLDD ADA Execute and GetStats in the same daemon. Domain/version/deadline/CAS/ownership/isolated Linux scope checks remain.
-- CallerContext is only a bounded plain-payload adapter plus thread-local native invocation context. Peer has native endpoint and derived `endpoint-N` instance. The caller cannot choose that session identity through the DTO. No actor role/credential is accepted as authority. This session association is not cryptographic identity or security enforcement.
+- Native ServiceStub scopes the active caller to the invocation. Read ipc::rpc::Binder::callingPeer() on the RPC thread and pass the endpoint value to any deferred owner checks. The endpoint-N label is derived only where required by listener names, the MCU contract or display.
 - Holds, PN leases, transfer contexts and subscriptions remain associated with their owner session. A separate connection has a different owner; reconnect cannot claim the previous connection's token. CLI through SLDD uses the SLDD daemon session as downstream owner; no forged user principal forwarding. Host boot/process/input generations and immutable operation IDs/deadlines remain independent business metadata.
 - Driver endpoint IDs are scoped to its runtime. Full Driver-restart/resync remains an integration gate, not a claim globally unique endpoint IDs survive restarts. Provider restart/generation, token expiry/epoch and finite histories retain their contracts.
 
 ## Wire and compatibility
 
-Every native request/reply now has common `U16=2` prefix followed directly by bounded service payload. No HMAC envelope, key, nonce or proof. Existing concrete codecs continue enum/count/length/trailing-byte validation. ADA/Remote/core/SLDD service payload schema marker is2; MCU/local Diagnostic typed DTO major/layout remain their own declared version. Domain CallContext.schema remains1 where defined; do not confuse it with outer native payload marker.
+The [native protocol](../../sourceCode/binderSocket/framework/protocol/src) encodes the frame and Driver operations. IntegerCodec encodes one signed 32-bit value. The [service_b example](../../sourceCode/binderSocket/services/service_b/api/ServiceBApi.cpp) assembles composite fields in its interface. The TCU bindings follow that pattern. [Fields.h](../../sourceCode/services/Fields.h) uses IntegerCodec for 32-bit words and lengths, combines words for wider fields and bounds variable-length data. The interface owns field order, enum checks and trailing-byte rejection. [Native Stub](../../sourceCode/binderSocket/framework/rpc/src/Stub.cpp) maps std::invalid_argument to InvalidRequest. The TCU bindings let that mapping run on every malformed field.
 
-Old authenticated binaries/clients are incompatible and must be rebuilt together. Legacy outer prefix1 is rejected. Persisted Diagnostic binary format/checksum is unchanged; this is a wire/authority-profile change, not a data-store migration.
+The Proxy passes the service DTO directly to transact as ipc::Bytes. The Stub decodes that payload and returns the response bytes. No common TCU prefix is present. ADA, RemoteDiag, Power, Vehicle Data, Connectivity and SLDD use a single service marker U16=2. MCU and local Diagnostic retain their own schemas. The domain CallContext.schema remains 1 where defined.
+
+Rebuild clients and services together. Older clients that prepend a separate U16=2 are incompatible. The stored Diagnostic snapshot and its checksum are unchanged.
 
 OpenSSL/libcrypto still provides existing SHA256 checksums/fingerprints for stored-data integrity and immutable-content comparison. No HMAC/authentication calls remain. Removing this remaining dependency would require its own compatible checksum/format decision; no replacement library or custom cryptographic implementation is introduced here.
 

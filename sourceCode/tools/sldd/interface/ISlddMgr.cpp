@@ -1,77 +1,75 @@
 #include "ISlddMgr.h"
-#include "BinaryCodec.h"
-#include "CallerContext.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
 namespace tcu::sldd {
 namespace {
-using support::Reader;
-using support::Writer;
-void WriteRequest(Writer& out, const Request& r) {
-    out.U16(2);
-    out.Text(r.request_id);
-    out.I64(r.deadline);
-    out.Text(r.command);
-    out.Count(r.arguments.size(), 8);
+void WriteRequest(ipc::Bytes& out, const Request& r) {
+    fields::U16(out, 2);
+    fields::Text(out, r.request_id);
+    fields::I64(out, r.deadline);
+    fields::Text(out, r.command);
+    fields::Count(out, r.arguments.size(), 8);
     std::size_t size = 0;
     for (const auto& arg : r.arguments) {
         size += arg.size();
         if (size > 12000)
             throw std::invalid_argument("SLDD arguments exceed aggregate bound");
-        out.Text(arg, 8190);
+        fields::Text(out, arg, 8190);
     }
 }
 Request ReadRequest(const ipc::Bytes& bytes) {
-    Reader in(bytes);
-    if (in.U16() != 2)
+    auto in = fields::Read(bytes);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("SLDD schema mismatch");
     Request r;
-    r.request_id = in.Text();
-    r.deadline = in.I64();
-    r.command = in.Text();
-    const auto count = in.Count(8);
+    r.request_id = fields::Text(in);
+    r.deadline = fields::I64(in);
+    r.command = fields::Text(in);
+    const auto count = fields::Count(in, 8);
     std::size_t total = 0;
     for (std::size_t i = 0; i < count; ++i) {
-        auto arg = in.Text(8190);
+        auto arg = fields::Text(in, 8190);
         total += arg.size();
         if (total > 12000)
             throw std::invalid_argument("SLDD arguments exceed aggregate bound");
         r.arguments.push_back(std::move(arg));
     }
-    in.Finish();
+    fields::Finish(in);
     return r;
 }
-void WriteError(Writer& out, Error error) {
+void WriteError(ipc::Bytes& out, Error error) {
     if (static_cast<unsigned>(error) >= 12)
         throw std::invalid_argument("Unknown SLDD error");
-    out.U8(static_cast<std::uint8_t>(error));
+    fields::U8(out, static_cast<std::uint8_t>(error));
 }
-Error ReadError(Reader& in) {
-    const auto value = in.U8();
+Error ReadError(fields::View& in) {
+    const auto value = fields::U8(in);
     if (value >= 12)
         throw std::invalid_argument("Unknown SLDD error");
     return static_cast<Error>(value);
 }
-void Write(Writer& out, const Result& r) {
-    out.U16(2);
-    out.Text(r.request_id);
+void Write(ipc::Bytes& out, const Result& r) {
+    fields::U16(out, 2);
+    fields::Text(out, r.request_id);
     WriteError(out, r.error);
-    out.Text(r.service_error);
-    out.Text(r.output, maxOutput);
-    out.Bool(r.output_truncated);
+    fields::Text(out, r.service_error);
+    fields::Text(out, r.output, maxOutput);
+    fields::Bool(out, r.output_truncated);
 }
-void Write(Writer& out, const CommandList& list) {
-    out.U16(2);
-    out.Text(list.request_id);
+void Write(ipc::Bytes& out, const CommandList& list) {
+    fields::U16(out, 2);
+    fields::Text(out, list.request_id);
     WriteError(out, list.error);
-    out.Count(list.commands.size(), 16);
+    fields::Count(out, list.commands.size(), 16);
     for (const auto& entry : list.commands) {
-        out.Text(entry.name);
-        out.Text(entry.help, 256);
+        fields::Text(out, entry.name);
+        fields::Text(out, entry.help, 256);
     }
 }
 ipc::Bytes Body(const Request& r) {
-    Writer out;
+    ipc::Bytes out;
     WriteRequest(out, r);
-    return std::move(out.bytes);
+    return out;
 }
 } // namespace
 const char* ToString(Error error) {
@@ -92,60 +90,48 @@ const char* ToString(Error error) {
 }
 ISlddMgr::~ISlddMgr() = default;
 CommandList SlddProxy::ListCommands(const Request& r) {
-    const auto call = ipccontext::PrepareCall(r.deadline, Body(r));
-    const auto payload =
-        ipccontext::ReadReply(transact(1, call.wire, support::Remaining(r.deadline)));
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto payload = transact(1, Body(r), timing::Remaining(r.deadline));
+    auto in = fields::Read(payload);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("SLDD schema mismatch");
     CommandList result;
-    result.request_id = in.Text();
+    result.request_id = fields::Text(in);
     result.error = ReadError(in);
-    const auto count = in.Count(16);
+    const auto count = fields::Count(in, 16);
     for (std::size_t i = 0; i < count; ++i)
-        result.commands.push_back({in.Text(), in.Text(256)});
-    in.Finish();
+        result.commands.push_back({fields::Text(in), fields::Text(in, 256)});
+    fields::Finish(in);
     if (result.request_id != r.request_id)
         throw std::invalid_argument("SLDD reply identity mismatch");
     return result;
 }
 Result SlddProxy::ExecuteCommand(const Request& r) {
-    const auto call = ipccontext::PrepareCall(r.deadline, Body(r));
-    const auto payload =
-        ipccontext::ReadReply(transact(2, call.wire, support::Remaining(r.deadline)));
-    Reader in(payload);
-    if (in.U16() != 2)
+    const auto payload = transact(2, Body(r), timing::Remaining(r.deadline));
+    auto in = fields::Read(payload);
+    if (fields::U16(in) != 2)
         throw std::invalid_argument("SLDD schema mismatch");
     Result result;
-    result.request_id = in.Text();
+    result.request_id = fields::Text(in);
     result.error = ReadError(in);
-    result.service_error = in.Text();
-    result.output = in.Text(maxOutput);
-    result.output_truncated = in.Bool();
-    in.Finish();
+    result.service_error = fields::Text(in);
+    result.output = fields::Text(in, maxOutput);
+    result.output_truncated = fields::Bool(in);
+    fields::Finish(in);
     if (result.request_id != r.request_id)
         throw std::invalid_argument("SLDD reply identity mismatch");
     return result;
 }
 ipc::rpc::Reply SlddStub::onTransact(ipc::OperationId op, const ipc::Bytes& wire) {
-    try {
-        if (wire.size() > 16384)
-            return {ipc::Status::InvalidRequest, {}};
-        const auto call = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(call.caller);
-        const auto request = ReadRequest(call.payload);
-        Writer out;
-        if (op == 1)
-            Write(out, service_->ListCommands(request));
-        else if (op == 2)
-            Write(out, service_->ExecuteCommand(request));
-        else
-            return {ipc::Status::NotFound, {}};
-        return {ipc::Status::Ok, ipccontext::WriteReply(out.bytes)};
-    } catch (const ipccontext::PayloadError&) {
+    if (wire.size() > 16384)
         return {ipc::Status::InvalidRequest, {}};
-    } catch (const std::invalid_argument&) {
-        return {ipc::Status::InvalidRequest, {}};
-    }
+    const auto request = ReadRequest(wire);
+    ipc::Bytes out;
+    if (op == 1)
+        Write(out, service_->ListCommands(request));
+    else if (op == 2)
+        Write(out, service_->ExecuteCommand(request));
+    else
+        return {ipc::Status::NotFound, {}};
+    return {ipc::Status::Ok, std::move(out)};
 }
 } // namespace tcu::sldd

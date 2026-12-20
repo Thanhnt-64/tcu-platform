@@ -1,4 +1,5 @@
 #include "Process.h"
+#include "services/Deadline.h"
 #include "services/ada/sldd/ADASlddModule.h"
 #include "services/power/sldd/PowerSlddModule.h"
 #include "tools/sldd/core/CommandRegistry.h"
@@ -9,7 +10,7 @@ void Check(bool condition, const char* message) {
         throw std::runtime_error(message);
 }
 s::Request Request(const std::string& command) {
-    return {"unit-request", tcu::support::NowNs() + 1000000000LL, command, {}};
+    return {"unit-request", tcu::timing::NowNs() + 1000000000LL, command, {}};
 }
 int main() {
     try {

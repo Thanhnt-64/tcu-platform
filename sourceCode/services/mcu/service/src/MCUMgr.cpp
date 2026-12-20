@@ -1,10 +1,13 @@
 #include "MCUMgr.h"
-#include "BinaryCodec.h"
-#include "CallerContext.h"
+#include "Binder.h"
 #include "CanTransport.h"
 #include "KernelCanTransport.h"
 #include "Log.h"
-#include "Utilities.h"
+#include "ProtocolMessage.h"
+#include "services/Fields.h"
+#include "services/Fingerprint.h"
+#include "services/Hex.h"
+#include "services/LinuxIds.h"
 #include <algorithm>
 #include <atomic>
 #include <condition_variable>
@@ -40,42 +43,42 @@ const std::string& Identifier(const std::string& text, std::size_t limit = 64) {
     return text;
 }
 std::string Fingerprint(const std::string& network, std::uint32_t revision, std::uint32_t lease) {
-    support::Writer w;
-    w.Text(network);
-    w.U32(revision);
-    w.U32(lease);
-    return support::Digest(w.bytes);
+    ipc::Bytes w;
+    fields::Text(w, network);
+    fields::U32(w, revision);
+    fields::U32(w, lease);
+    return fingerprint::Digest(w);
 }
 std::string Fingerprint(const BeginTransferArgs& args) {
-    support::Writer w;
-    w.Text(args.operation_id);
-    w.U32(args.expected_profile_revision);
-    w.Text(args.addressing);
-    w.Count(args.branches.size(), 2);
+    ipc::Bytes w;
+    fields::Text(w, args.operation_id);
+    fields::U32(w, args.expected_profile_revision);
+    fields::Text(w, args.addressing);
+    fields::Count(w, args.branches.size(), 2);
     for (const auto& b : args.branches) {
-        w.U32(b.bus_id);
-        w.Text(b.network_id);
-        w.Text(b.lease_token, 128);
-        w.Bool(b.generation.server_generation.has_value());
+        fields::U32(w, b.bus_id);
+        fields::Text(w, b.network_id);
+        fields::Text(w, b.lease_token, 128);
+        fields::Bool(w, b.generation.server_generation.has_value());
         if (b.generation.server_generation)
-            w.Text(*b.generation.server_generation);
-        w.Bool(b.generation.profile_generation.has_value());
+            fields::Text(w, *b.generation.server_generation);
+        fields::Bool(w, b.generation.profile_generation.has_value());
         if (b.generation.profile_generation)
-            w.U32(*b.generation.profile_generation);
-        w.Bool(b.generation.network_epoch.has_value());
+            fields::U32(w, *b.generation.profile_generation);
+        fields::Bool(w, b.generation.network_epoch.has_value());
         if (b.generation.network_epoch)
-            w.U32(*b.generation.network_epoch);
-        w.Bool(b.target_id.has_value());
+            fields::U32(w, *b.generation.network_epoch);
+        fields::Bool(w, b.target_id.has_value());
         if (b.target_id)
-            w.U32(*b.target_id);
-        w.Bool(b.group_id.has_value());
+            fields::U32(w, *b.target_id);
+        fields::Bool(w, b.group_id.has_value());
         if (b.group_id)
-            w.U32(*b.group_id);
+            fields::U32(w, *b.group_id);
     }
-    w.Blob(args.uds, 4095);
-    w.U32(args.tx_budget_ms);
-    w.U32(args.lifetime_ms);
-    return support::Digest(w.bytes);
+    fields::Blob(w, args.uds, 4095);
+    fields::U32(w, args.tx_budget_ms);
+    fields::U32(w, args.lifetime_ms);
+    return fingerprint::Digest(w);
 }
 void Put(ipc::Bytes& out, std::size_t offset, std::uint64_t value, unsigned count) {
     while (count) {
@@ -137,7 +140,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         std::size_t dataBytes = 0, dataRecords = 0, uniqueReadData = 0;
     };
     ipc::rpc::Binder binder;
-    const std::string boot = support::Uuid();
+    const std::string boot = ids::Uuid();
     ipc::Bytes bootBytes;
     std::mutex mutex;
     std::condition_variable changed;
@@ -163,7 +166,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) {
             return static_cast<char>(std::toupper(c));
         });
-        bootBytes = support::ParseHex(text);
+        bootBytes = hex::ParseHex(text);
         const char* mode = std::getenv("TCU_MCU_TRANSPORT");
         transportMode = mode ? mode : "socketcan";
         if (transportMode == "simcan") {
@@ -531,7 +534,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         result.activation_committed = true;
         return result;
     }
-    std::shared_ptr<Transfer> Find(const TransferSelector& args, const ipccontext::Peer& peer) {
+    std::shared_ptr<Transfer> Find(const TransferSelector& args, const std::string& peer) {
         std::shared_ptr<Transfer> t;
         if (args.transfer_handle) {
             const auto& h = *args.transfer_handle;
@@ -544,12 +547,12 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         } else {
             Need(args.operation_id.has_value(), 1, "transfer selector required");
             const auto operation = Identifier(*args.operation_id);
-            auto found = transfers.find(Key(peer.instance, operation));
+            auto found = transfers.find(Key(peer, operation));
             if (found != transfers.end())
                 t = found->second;
         }
         Need(bool(t), 19, "unknown operation or transfer handle");
-        Need(t->owner == peer.instance, 2, "transfer belongs to another caller");
+        Need(t->owner == peer, 2, "transfer belongs to another caller");
         return t;
     }
     void CheckGenerations(const Generation& args, const Net& net) {
@@ -568,8 +571,9 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
         try {
             Need(call.api_major == 1, 3, "unsupported API major");
             Identifier(call.rpc_id);
-            const auto peer = ipccontext::CurrentCaller();
-            Need(Identifier(call.caller_instance_id) == peer.instance,
+            const auto endpoint = ipc::rpc::Binder::callingPeer();
+            const auto peer = "endpoint-" + std::to_string(endpoint);
+            Need(Identifier(call.caller_instance_id) == peer,
                  2,
                  "caller instance does not match native caller session");
             Need(call.call_deadline_mono_ns > MonoNs() + 20 * ms,
@@ -586,7 +590,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             Need(!stopping, 4, "service stopping");
             if (transportMode == "socketcan")
                 ready = transport && transport->Ready();
-            peers[peer.instance] = {peer.endpoint, 0};
+            peers[peer] = {endpoint, 0};
             Tick();
             action(reply, lock, peer);
         } catch (const Failure& error) {
@@ -679,7 +683,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             r.network_epoch = net.epoch;
             r.reason = net.guardFault ? "CHANNEL_QUARANTINED" : "";
             if (args.acquire_id) {
-                auto found = acquisitions.find(Key(peer.instance, Identifier(*args.acquire_id)));
+                auto found = acquisitions.find(Key(peer, Identifier(*args.acquire_id)));
                 if (found != acquisitions.end()) {
                     const auto& a = *found->second;
                     AcquisitionState state{a.state, a.code, a.retryable, a.state == "GRANTED", {}};
@@ -703,7 +707,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             Need(attempt >= 1 && attempt <= 3, 1, "attempt outside1..3");
             auto& net = nets.at(name);
             Need(!net.guardFault, 33, "channel quarantined until restart");
-            const auto key = Key(peer.instance, acquire);
+            const auto key = Key(peer, acquire);
             const auto fp = Fingerprint(name, 1, 120000);
             std::shared_ptr<Acquisition> a;
             auto found = acquisitions.find(key);
@@ -749,7 +753,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                         ++pending;
                 Need(LiveLeaseCount() + pending < 64, 6, "lease capacity exhausted");
                 a = std::make_shared<Acquisition>();
-                a->owner = peer.instance;
+                a->owner = peer;
                 a->id = acquire;
                 a->network = name;
                 a->fingerprint = fp;
@@ -780,14 +784,9 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                         break;
                     }
                     if (net.state == "READY") {
-                        auto token = support::Uuid();
-                        Lease l{peer.instance,
-                                name,
-                                acquire,
-                                token,
-                                "ACTIVE",
-                                net.epoch,
-                                MonoNs() + leaseTime};
+                        auto token = ids::Uuid();
+                        Lease l{
+                            peer, name, acquire, token, "ACTIVE", net.epoch, MonoNs() + leaseTime};
                         leases.emplace(token, l);
                         a->token = token;
                         a->state = "GRANTED";
@@ -820,13 +819,13 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
             auto found = leases.find(token);
             Need(found != leases.end(), 14, "unknown or revoked token");
             auto& l = found->second;
-            Need(l.owner == peer.instance, 2, "token belongs to another owner");
+            Need(l.owner == peer, 2, "token belongs to another owner");
             CheckGenerations(args.generation, nets.at(l.network));
             Need(l.state == "ACTIVE", l.state == "EXPIRED" ? 13 : 14, "token not active");
             auto renew = Identifier(args.renew_id);
-            support::Writer fingerprint;
-            fingerprint.Text(token, 128);
-            const auto key = Key(peer.instance, renew), fp = support::Digest(fingerprint.bytes);
+            ipc::Bytes fingerprint;
+            fields::Text(fingerprint, token, 128);
+            const auto key = Key(peer, renew), fp = fingerprint::Digest(fingerprint);
             auto existing = renewals.find(key);
             if (existing != renewals.end()) {
                 Need(existing->second.fingerprint == fp, 11, "renew ID content conflict");
@@ -854,21 +853,21 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                 if (args.lease_token) {
                     auto found = leases.find(Identifier(*args.lease_token, 128));
                     Need(found != leases.end(), 14, "unknown or revoked token");
-                    Need(found->second.owner == peer.instance, 2, "token belongs to another owner");
+                    Need(found->second.owner == peer, 2, "token belongs to another owner");
                     l = &found->second;
                     CheckGenerations(args.generation, nets.at(l->network));
-                    a = acquisitions.at(Key(peer.instance, l->acquire));
+                    a = acquisitions.at(Key(peer, l->acquire));
                 } else {
                     Need(args.acquire_id.has_value(), 1, "acquire ID required");
                     auto id = Identifier(*args.acquire_id);
-                    auto key = Key(peer.instance, id);
+                    auto key = Key(peer, id);
                     auto found = acquisitions.find(key);
                     if (found == acquisitions.end()) {
                         Need(acquisitions.size() + renewals.size() < 1024,
                              6,
                              "network idempotency capacity exhausted");
                         a = std::make_shared<Acquisition>();
-                        a->owner = peer.instance;
+                        a->owner = peer;
                         a->id = id;
                         a->state = "CANCELLED";
                         a->terminalAt = MonoNs();
@@ -925,7 +924,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                       [](const TransferBranch& a, const TransferBranch& b) {
                           return a.bus_id < b.bus_id;
                       });
-            const auto fp = Fingerprint(args), key = Key(peer.instance, operation);
+            const auto fp = Fingerprint(args), key = Key(peer, operation);
             if (transfers.count(key)) {
                 auto t = transfers.at(key);
                 Need(t->fingerprint == fp, 18, "operation ID content conflict");
@@ -935,7 +934,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                 Need(transfers.size() < 1024, 6, "Begin idempotency capacity exhausted");
                 Need(!active, 5, "main transfer slot busy");
                 auto t = std::make_shared<Transfer>();
-                t->owner = peer.instance;
+                t->owner = peer;
                 t->operation = operation;
                 t->fingerprint = fp;
                 t->id = nextTransfer++;
@@ -1162,7 +1161,7 @@ struct MCUMgr::Impl : std::enable_shared_from_this<Impl> {
                 Need((bus == 1 || bus == 2) && group == 1, 1, "unknown maintenance group");
                 auto token = Identifier(args.lease_token, 128);
                 auto found = leases.find(token);
-                Need(found != leases.end() && found->second.owner == peer.instance,
+                Need(found != leases.end() && found->second.owner == peer,
                      2,
                      "maintenance token not owned");
                 Need(found->second.network == Network(bus) && found->second.state == "ACTIVE",

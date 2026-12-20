@@ -1,6 +1,6 @@
-#include "CallerContext.h"
-#include "HostIdentity.h"
 #include "Log.h"
+#include "services/Deadline.h"
+#include "services/LinuxIds.h"
 #include "services/connectivity/interface/IConnectivityMgr.h"
 #include "services/power/interface/IPowerMgr.h"
 #include "services/vehicle-data/interface/IVehicleDataMgr.h"
@@ -19,21 +19,21 @@ namespace {
 namespace p = tcu::power;
 namespace n = tcu::connectivity;
 namespace v = tcu::vehicle;
-using tcu::support::NowNs;
-constexpr tcu::support::Deadline ms = 1000000;
+using tcu::timing::NowNs;
+constexpr tcu::timing::Deadline ms = 1000000;
 void Check(bool value, const char* message) {
     if (!value)
         throw std::runtime_error(message);
 }
 template <class Ctx> Ctx Context() {
-    return {tcu::support::Uuid(), NowNs() + 1000 * ms, 1};
+    return {tcu::ids::Uuid(), NowNs() + 1000 * ms, 1};
 }
 class Client {
   public:
     ipc::rpc::Process process{16, false};
     ipc::rpc::Binder binder{process};
     explicit Client(unsigned short port) {
-        process.start(port, 0x1f11, "tcu.core.cli." + tcu::support::Uuid());
+        process.start(port, 0x1f11, "tcu.core.cli." + tcu::ids::Uuid());
     }
     ~Client() {
         process.stop();
@@ -76,8 +76,8 @@ class LiveFixture {
     Client& client_;
     std::atomic<bool> stopping_{false};
     std::thread thread_;
-    std::string inputGeneration_ = tcu::support::Uuid(), gateGeneration_ = tcu::support::Uuid(),
-                sourceGeneration_ = tcu::support::Uuid();
+    std::string inputGeneration_ = tcu::ids::Uuid(), gateGeneration_ = tcu::ids::Uuid(),
+                sourceGeneration_ = tcu::ids::Uuid();
     std::uint64_t inputRevision_ = 0, sequence_ = 0, round_ = 0;
     std::mutex ingress_;
     std::atomic<unsigned> speed_{6000};
@@ -122,7 +122,7 @@ class LiveFixture {
                   "Vehicle fixture frame rejected");
         }
     }
-    void Rounds(tcu::support::Deadline scheduled) {
+    void Rounds(tcu::timing::Deadline scheduled) {
         auto current = client_.NetworkSnapshot();
         round_ = std::max({round_, current.wifi.round_id, current.cellular.round_id});
         for (auto path : {n::Path::Wifi, n::Path::Cellular}) {
@@ -365,7 +365,7 @@ void NetworkGate(Client& client) {
     gate.ctx = Context<n::CallContext>();
     gate.owner_generation = net.generation;
     gate.expected_gate_generation = net.gate_generation;
-    gate.generation = tcu::support::Uuid();
+    gate.generation = tcu::ids::Uuid();
     gate.revision = 1;
     gate.boot_id = net.boot_id;
     gate.clock_id = net.clock_id;
@@ -411,7 +411,7 @@ void TestOwner(Client& client, bool leave) {
           "Live parked fixture required");
     p::HoldRequest request;
     request.ctx = Context<p::CallContext>();
-    request.operation_id = tcu::support::Uuid();
+    request.operation_id = tcu::ids::Uuid();
     request.power_generation = snapshot.generation;
     request.boot_id = snapshot.boot_id;
     request.clock_id = snapshot.clock_id;
@@ -439,7 +439,7 @@ void TestOwner(Client& client, bool leave) {
           "Native historical grant resurrected");
     auto valid = request;
     valid.ctx = Context<p::CallContext>();
-    valid.operation_id = tcu::support::Uuid();
+    valid.operation_id = tcu::ids::Uuid();
     valid.work_key = "concurrent";
     valid.not_after = NowNs() + 1000 * ms;
     auto other = valid;
@@ -452,7 +452,7 @@ void TestOwner(Client& client, bool leave) {
           "Concurrent same-ID requests not linearized");
     auto release = valid;
     release.ctx = Context<p::CallContext>();
-    release.operation_id = tcu::support::Uuid();
+    release.operation_id = tcu::ids::Uuid();
     release.token = one.token;
     release.work_key.clear();
     release.ttl_ms = 0;
@@ -465,7 +465,7 @@ void TestOwner(Client& client, bool leave) {
 void TestObservers(Client& client, unsigned short port) {
     auto records = std::make_shared<Records>();
     auto vehicleListener = std::make_shared<VehicleListener>(records);
-    const auto instance = tcu::ipccontext::InstanceId(client.binder.identity());
+    const auto instance = "endpoint-" + std::to_string(client.binder.identity());
     const auto pn = std::string(p::PowerListenerApi::name) + "." + instance;
     const auto vn = std::string(v::VehicleDataListenerApi::name) + "." + instance;
     const auto nn = std::string(n::ConnectivityListenerApi::name) + "." + instance;

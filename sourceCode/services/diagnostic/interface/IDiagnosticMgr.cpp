@@ -1,170 +1,168 @@
 #include "IDiagnosticMgr.h"
-#include "support/BinaryCodec.h"
-#include "support/CallerContext.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
 #include <stdexcept>
 #include <utility>
 
 namespace tcu::diagnostic {
 namespace {
-using support::Reader;
-using support::Writer;
-void Put(Writer& out, const RequestContext& value) {
-    out.U16(value.api_major);
-    out.Text(value.request_id);
-    out.I64(value.call_deadline_mono_ns);
+void Put(ipc::Bytes& out, const RequestContext& value) {
+    fields::U16(out, value.api_major);
+    fields::Text(out, value.request_id);
+    fields::I64(out, value.call_deadline_mono_ns);
 }
-void Get(Reader& in, RequestContext& value) {
-    value.api_major = in.U16();
-    value.request_id = in.Text();
-    value.call_deadline_mono_ns = in.I64();
+void Get(fields::View& in, RequestContext& value) {
+    value.api_major = fields::U16(in);
+    value.request_id = fields::Text(in);
+    value.call_deadline_mono_ns = fields::I64(in);
 }
-void Put(Writer& out, const Dataset& value) {
-    out.U16(value.schema_version);
-    out.U16(value.catalog_version);
-    out.U64(value.revision);
-    out.Count(value.dtcs.size(), 3);
+void Put(ipc::Bytes& out, const Dataset& value) {
+    fields::U16(out, value.schema_version);
+    fields::U16(out, value.catalog_version);
+    fields::U64(out, value.revision);
+    fields::Count(out, value.dtcs.size(), 3);
     for (const auto& dtc : value.dtcs) {
-        out.U32(dtc.code);
-        out.U8(dtc.status);
-        out.Count(dtc.captures.size(), 4);
+        fields::U32(out, dtc.code);
+        fields::U8(out, dtc.status);
+        fields::Count(out, dtc.captures.size(), 4);
         for (const auto& capture : dtc.captures) {
-            out.U8(capture.number);
-            out.U16(capture.catalog_version);
-            out.U64(capture.fixture_revision);
+            fields::U8(out, capture.number);
+            fields::U16(out, capture.catalog_version);
+            fields::U64(out, capture.fixture_revision);
             for (auto byte : capture.supply_voltage)
-                out.U8(byte);
+                fields::U8(out, byte);
             for (auto byte : capture.boot_counter)
-                out.U8(byte);
+                fields::U8(out, byte);
         }
     }
 }
-void Get(Reader& in, Dataset& value) {
-    value.schema_version = in.U16();
-    value.catalog_version = in.U16();
-    value.revision = in.U64();
-    const auto count = in.Count(3);
+void Get(fields::View& in, Dataset& value) {
+    value.schema_version = fields::U16(in);
+    value.catalog_version = fields::U16(in);
+    value.revision = fields::U64(in);
+    const auto count = fields::Count(in, 3);
     for (std::size_t i = 0; i < count; ++i) {
         Dtc dtc;
-        dtc.code = in.U32();
-        dtc.status = in.U8();
-        const auto captures = in.Count(4);
+        dtc.code = fields::U32(in);
+        dtc.status = fields::U8(in);
+        const auto captures = fields::Count(in, 4);
         for (std::size_t j = 0; j < captures; ++j) {
             Capture capture;
-            capture.number = in.U8();
-            capture.catalog_version = in.U16();
-            capture.fixture_revision = in.U64();
+            capture.number = fields::U8(in);
+            capture.catalog_version = fields::U16(in);
+            capture.fixture_revision = fields::U64(in);
             for (auto& byte : capture.supply_voltage)
-                byte = in.U8();
+                byte = fields::U8(in);
             for (auto& byte : capture.boot_counter)
-                byte = in.U8();
+                byte = fields::U8(in);
             dtc.captures.push_back(capture);
         }
         value.dtcs.push_back(std::move(dtc));
     }
 }
-void Put(Writer& out, const ExecutionRequest& value) {
+void Put(ipc::Bytes& out, const ExecutionRequest& value) {
     Put(out, static_cast<const RequestContext&>(value));
-    out.Text(value.target);
-    out.U8(static_cast<std::uint8_t>(value.addressing));
-    out.Blob(value.uds_request, 64);
+    fields::Text(out, value.target);
+    fields::U8(out, static_cast<std::uint8_t>(value.addressing));
+    fields::Blob(out, value.uds_request, 64);
 }
-void Get(Reader& in, ExecutionRequest& value) {
+void Get(fields::View& in, ExecutionRequest& value) {
     Get(in, static_cast<RequestContext&>(value));
-    value.target = in.Text();
-    value.addressing = static_cast<Addressing>(in.U8());
-    value.uds_request = in.Blob(64);
+    value.target = fields::Text(in);
+    value.addressing = static_cast<Addressing>(fields::U8(in));
+    value.uds_request = fields::Blob(in, 64);
 }
-void Put(Writer& out, const SetLiveFixtureRequest& value) {
+void Put(ipc::Bytes& out, const SetLiveFixtureRequest& value) {
     Put(out, static_cast<const RequestContext&>(value));
-    out.U64(value.expected_live_revision);
-    out.U16(value.supply_voltage_mv);
-    out.U32(value.boot_counter);
-    out.U8(static_cast<std::uint8_t>(value.quality));
+    fields::U64(out, value.expected_live_revision);
+    fields::U16(out, value.supply_voltage_mv);
+    fields::U32(out, value.boot_counter);
+    fields::U8(out, static_cast<std::uint8_t>(value.quality));
 }
-void Get(Reader& in, SetLiveFixtureRequest& value) {
+void Get(fields::View& in, SetLiveFixtureRequest& value) {
     Get(in, static_cast<RequestContext&>(value));
-    value.expected_live_revision = in.U64();
-    value.supply_voltage_mv = in.U16();
-    value.boot_counter = in.U32();
-    value.quality = static_cast<Quality>(in.U8());
+    value.expected_live_revision = fields::U64(in);
+    value.supply_voltage_mv = fields::U16(in);
+    value.boot_counter = fields::U32(in);
+    value.quality = static_cast<Quality>(fields::U8(in));
 }
-void Put(Writer& out, const ReplaceDtcDatasetRequest& value) {
+void Put(ipc::Bytes& out, const ReplaceDtcDatasetRequest& value) {
     Put(out, static_cast<const RequestContext&>(value));
-    out.U64(value.expected_revision);
+    fields::U64(out, value.expected_revision);
     Put(out, value.dataset);
 }
-void Get(Reader& in, ReplaceDtcDatasetRequest& value) {
+void Get(fields::View& in, ReplaceDtcDatasetRequest& value) {
     Get(in, static_cast<RequestContext&>(value));
-    value.expected_revision = in.U64();
+    value.expected_revision = fields::U64(in);
     Get(in, value.dataset);
 }
-void Put(Writer& out, const ResetFixtureRequest& value) {
+void Put(ipc::Bytes& out, const ResetFixtureRequest& value) {
     Put(out, static_cast<const ReplaceDtcDatasetRequest&>(value));
-    out.Bool(value.confirm_reinitialize);
+    fields::Bool(out, value.confirm_reinitialize);
 }
-void Get(Reader& in, ResetFixtureRequest& value) {
+void Get(fields::View& in, ResetFixtureRequest& value) {
     Get(in, static_cast<ReplaceDtcDatasetRequest&>(value));
-    value.confirm_reinitialize = in.Bool();
+    value.confirm_reinitialize = fields::Bool(in);
 }
-void Put(Writer& out, const ConfigureFaultsRequest& value) {
+void Put(ipc::Bytes& out, const ConfigureFaultsRequest& value) {
     Put(out, static_cast<const RequestContext&>(value));
-    out.Bool(value.fail_next_commit);
+    fields::Bool(out, value.fail_next_commit);
 }
-void Get(Reader& in, ConfigureFaultsRequest& value) {
+void Get(fields::View& in, ConfigureFaultsRequest& value) {
     Get(in, static_cast<RequestContext&>(value));
-    value.fail_next_commit = in.Bool();
+    value.fail_next_commit = fields::Bool(in);
 }
-void Put(Writer& out, const Result& value) {
-    out.U16(value.api_major);
-    out.Text(value.request_id);
-    out.U8(static_cast<std::uint8_t>(value.error));
-    out.Text(value.detail, 256);
-    out.Text(value.source);
-    out.U64(value.fixture_revision);
-    out.U64(value.live_revision);
-    out.Count(value.did_lengths.size(), 8);
+void Put(ipc::Bytes& out, const Result& value) {
+    fields::U16(out, value.api_major);
+    fields::Text(out, value.request_id);
+    fields::U8(out, static_cast<std::uint8_t>(value.error));
+    fields::Text(out, value.detail, 256);
+    fields::Text(out, value.source);
+    fields::U64(out, value.fixture_revision);
+    fields::U64(out, value.live_revision);
+    fields::Count(out, value.did_lengths.size(), 8);
     for (auto length : value.did_lengths) {
-        out.U16(length.did);
-        out.U16(length.length);
+        fields::U16(out, length.did);
+        fields::U16(out, length.length);
     }
 }
-void Get(Reader& in, Result& value) {
-    value.api_major = in.U16();
-    value.request_id = in.Text();
-    const auto error = in.U8();
+void Get(fields::View& in, Result& value) {
+    value.api_major = fields::U16(in);
+    value.request_id = fields::Text(in);
+    const auto error = fields::U8(in);
     if (error > static_cast<std::uint8_t>(Error::OutcomeUncertain))
         throw std::invalid_argument("Diagnostic unknown error");
     value.error = static_cast<Error>(error);
-    value.detail = in.Text(256);
-    value.source = in.Text();
-    value.fixture_revision = in.U64();
-    value.live_revision = in.U64();
-    const auto count = in.Count(8);
+    value.detail = fields::Text(in, 256);
+    value.source = fields::Text(in);
+    value.fixture_revision = fields::U64(in);
+    value.live_revision = fields::U64(in);
+    const auto count = fields::Count(in, 8);
     for (std::size_t i = 0; i < count; ++i) {
         DidLength length;
-        length.did = in.U16();
-        length.length = in.U16();
+        length.did = fields::U16(in);
+        length.length = fields::U16(in);
         value.did_lengths.push_back(length);
     }
 }
-void Put(Writer& out, const ExecutionResult& value) {
+void Put(ipc::Bytes& out, const ExecutionResult& value) {
     Put(out, static_cast<const Result&>(value));
-    out.Blob(value.uds_response, 128);
-    out.Bool(value.suppressed);
+    fields::Blob(out, value.uds_response, 128);
+    fields::Bool(out, value.suppressed);
 }
-void Get(Reader& in, ExecutionResult& value) {
+void Get(fields::View& in, ExecutionResult& value) {
     Get(in, static_cast<Result&>(value));
-    value.uds_response = in.Blob(128);
-    value.suppressed = in.Bool();
+    value.uds_response = fields::Blob(in, 128);
+    value.suppressed = fields::Bool(in);
     if (value.suppressed && !value.uds_response.empty())
         throw std::invalid_argument("Diagnostic suppressed payload");
 }
-void Put(Writer& out, const CapabilitiesResult& value) {
+void Put(ipc::Bytes& out, const CapabilitiesResult& value) {
     Put(out, static_cast<const Result&>(value));
-    out.Bool(value.ready);
-    out.Text(value.reason, 256);
-    out.Text(value.recovery_backup, 128);
-    out.Text(value.profile_id);
+    fields::Bool(out, value.ready);
+    fields::Text(out, value.reason, 256);
+    fields::Text(out, value.recovery_backup, 128);
+    fields::Text(out, value.profile_id);
     const auto& limit = value.limits;
     for (auto field : {limit.request_bytes,
                        limit.response_bytes,
@@ -176,18 +174,18 @@ void Put(Writer& out, const CapabilitiesResult& value) {
                        limit.store_payload_bytes,
                        limit.store_file_bytes,
                        limit.recovery_files})
-        out.U32(field);
-    out.U64(value.live.revision);
-    out.U16(value.live.supply_voltage_mv);
-    out.U32(value.live.boot_counter);
-    out.U8(static_cast<std::uint8_t>(value.live.quality));
+        fields::U32(out, field);
+    fields::U64(out, value.live.revision);
+    fields::U16(out, value.live.supply_voltage_mv);
+    fields::U32(out, value.live.boot_counter);
+    fields::U8(out, static_cast<std::uint8_t>(value.live.quality));
 }
-void Get(Reader& in, CapabilitiesResult& value) {
+void Get(fields::View& in, CapabilitiesResult& value) {
     Get(in, static_cast<Result&>(value));
-    value.ready = in.Bool();
-    value.reason = in.Text(256);
-    value.recovery_backup = in.Text(128);
-    value.profile_id = in.Text();
+    value.ready = fields::Bool(in);
+    value.reason = fields::Text(in, 256);
+    value.recovery_backup = fields::Text(in, 128);
+    value.profile_id = fields::Text(in);
     auto& limit = value.limits;
     for (auto* field : {&limit.request_bytes,
                         &limit.response_bytes,
@@ -199,38 +197,38 @@ void Get(Reader& in, CapabilitiesResult& value) {
                         &limit.store_payload_bytes,
                         &limit.store_file_bytes,
                         &limit.recovery_files})
-        *field = in.U32();
-    value.live.revision = in.U64();
-    value.live.supply_voltage_mv = in.U16();
-    value.live.boot_counter = in.U32();
-    const auto quality = in.U8();
+        *field = fields::U32(in);
+    value.live.revision = fields::U64(in);
+    value.live.supply_voltage_mv = fields::U16(in);
+    value.live.boot_counter = fields::U32(in);
+    const auto quality = fields::U8(in);
     if (quality != 1 && quality != 2)
         throw std::invalid_argument("Diagnostic unknown quality");
     value.live.quality = static_cast<Quality>(quality);
 }
-void Put(Writer& out, const StateResult& value) {
+void Put(ipc::Bytes& out, const StateResult& value) {
     Put(out, static_cast<const CapabilitiesResult&>(value));
     Put(out, value.dataset);
 }
-void Get(Reader& in, StateResult& value) {
+void Get(fields::View& in, StateResult& value) {
     Get(in, static_cast<CapabilitiesResult&>(value));
     Get(in, value.dataset);
 }
 template <class T> ipc::Bytes Encode(const T& value) {
-    Writer out;
-    out.U8(1);
+    ipc::Bytes out;
+    fields::U8(out, 1);
     Put(out, value);
-    return std::move(out.bytes);
+    return out;
 }
 template <class T> T Decode(const ipc::Bytes& payload) {
     if (payload.size() > 16384)
         throw std::invalid_argument("Diagnostic payload exceeds bound");
-    Reader in(payload);
-    if (in.U8() != 1)
+    auto in = fields::Read(payload);
+    if (fields::U8(in) != 1)
         throw std::invalid_argument("Diagnostic payload schema mismatch");
     T value;
     Get(in, value);
-    in.Finish();
+    fields::Finish(in);
     return value;
 }
 } // namespace
@@ -245,9 +243,8 @@ Dataset DecodeDataset(const ipc::Bytes& bytes) {
 
 ExecutionResult DiagnosticProxy::Execute(const ExecutionRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::Execute);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<ExecutionResult>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<ExecutionResult>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -255,9 +252,8 @@ ExecutionResult DiagnosticProxy::Execute(const ExecutionRequest& request) {
 }
 CapabilitiesResult DiagnosticProxy::GetCapabilities(const RequestContext& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::GetCapabilities);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<CapabilitiesResult>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<CapabilitiesResult>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -265,9 +261,8 @@ CapabilitiesResult DiagnosticProxy::GetCapabilities(const RequestContext& reques
 }
 StateResult DiagnosticProxy::GetState(const RequestContext& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::GetState);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<StateResult>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<StateResult>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -275,9 +270,8 @@ StateResult DiagnosticProxy::GetState(const RequestContext& request) {
 }
 Result DiagnosticProxy::SetLiveFixture(const SetLiveFixtureRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::SetLiveFixture);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<Result>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<Result>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -285,9 +279,8 @@ Result DiagnosticProxy::SetLiveFixture(const SetLiveFixtureRequest& request) {
 }
 Result DiagnosticProxy::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ReplaceDtcDataset);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<Result>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<Result>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -295,9 +288,8 @@ Result DiagnosticProxy::ReplaceDtcDataset(const ReplaceDtcDatasetRequest& reques
 }
 Result DiagnosticProxy::ResetFixture(const ResetFixtureRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ResetFixture);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<Result>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<Result>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -305,9 +297,8 @@ Result DiagnosticProxy::ResetFixture(const ResetFixtureRequest& request) {
 }
 Result DiagnosticProxy::ConfigureFaults(const ConfigureFaultsRequest& request) {
     const auto operation = static_cast<ipc::OperationId>(Operation::ConfigureFaults);
-    const auto call = ipccontext::PrepareCall(request.call_deadline_mono_ns, Encode(request));
-    auto result = Decode<Result>(ipccontext::ReadReply(
-        transact(operation, call.wire, support::Remaining(request.call_deadline_mono_ns))));
+    auto result = Decode<Result>(
+        transact(operation, Encode(request), timing::Remaining(request.call_deadline_mono_ns)));
     if (result.request_id != request.request_id || result.api_major != 1 ||
         result.source != "CURRENT_TCU")
         throw std::invalid_argument("Diagnostic reply context mismatch");
@@ -315,41 +306,32 @@ Result DiagnosticProxy::ConfigureFaults(const ConfigureFaultsRequest& request) {
 }
 
 ipc::rpc::Reply DiagnosticStub::onTransact(ipc::OperationId operation, const ipc::Bytes& wire) {
-    try {
-        const auto call = ipccontext::ReadCall(context(), wire);
-        ipccontext::CallingPeerScope scope(call.caller);
-        ipc::Bytes result;
-        switch (static_cast<Operation>(operation)) {
-        case Operation::Execute:
-            result = Encode(service_->Execute(Decode<ExecutionRequest>(call.payload)));
-            break;
-        case Operation::GetCapabilities:
-            result = Encode(service_->GetCapabilities(Decode<RequestContext>(call.payload)));
-            break;
-        case Operation::GetState:
-            result = Encode(service_->GetState(Decode<RequestContext>(call.payload)));
-            break;
-        case Operation::SetLiveFixture:
-            result = Encode(service_->SetLiveFixture(Decode<SetLiveFixtureRequest>(call.payload)));
-            break;
-        case Operation::ReplaceDtcDataset:
-            result =
-                Encode(service_->ReplaceDtcDataset(Decode<ReplaceDtcDatasetRequest>(call.payload)));
-            break;
-        case Operation::ResetFixture:
-            result = Encode(service_->ResetFixture(Decode<ResetFixtureRequest>(call.payload)));
-            break;
-        case Operation::ConfigureFaults:
-            result =
-                Encode(service_->ConfigureFaults(Decode<ConfigureFaultsRequest>(call.payload)));
-            break;
-        default:
-            return {ipc::Status::NotFound, {}};
-        }
-        return {ipc::Status::Ok, ipccontext::WriteReply(result)};
-
-    } catch (const ipccontext::PayloadError&) {
-        return {ipc::Status::InvalidRequest, {}};
+    ipc::Bytes result;
+    switch (static_cast<Operation>(operation)) {
+    case Operation::Execute:
+        result = Encode(service_->Execute(Decode<ExecutionRequest>(wire)));
+        break;
+    case Operation::GetCapabilities:
+        result = Encode(service_->GetCapabilities(Decode<RequestContext>(wire)));
+        break;
+    case Operation::GetState:
+        result = Encode(service_->GetState(Decode<RequestContext>(wire)));
+        break;
+    case Operation::SetLiveFixture:
+        result = Encode(service_->SetLiveFixture(Decode<SetLiveFixtureRequest>(wire)));
+        break;
+    case Operation::ReplaceDtcDataset:
+        result = Encode(service_->ReplaceDtcDataset(Decode<ReplaceDtcDatasetRequest>(wire)));
+        break;
+    case Operation::ResetFixture:
+        result = Encode(service_->ResetFixture(Decode<ResetFixtureRequest>(wire)));
+        break;
+    case Operation::ConfigureFaults:
+        result = Encode(service_->ConfigureFaults(Decode<ConfigureFaultsRequest>(wire)));
+        break;
+    default:
+        return {ipc::Status::NotFound, {}};
     }
+    return {ipc::Status::Ok, std::move(result)};
 }
 } // namespace tcu::diagnostic

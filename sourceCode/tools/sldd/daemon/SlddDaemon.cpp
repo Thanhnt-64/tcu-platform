@@ -1,5 +1,4 @@
 #include "SlddDaemon.h"
-#include "CallerContext.h"
 #include "services/ada/sldd/ADASlddModule.h"
 #include "services/power/sldd/PowerSlddModule.h"
 namespace tcu::sldd {

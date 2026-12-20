@@ -2,9 +2,9 @@
 
 | Dependency | Reason / handling |
 |---|---|
-| binderSocket / SocketDesignService | User-selected IPC core, pinned Git submodule. Native Process, Binder, ServiceProxy, ServiceStub, Driver, framing, routing and correlation are reused. tools/prepare_binder.py applies the documented additive deadline/context/dispatch/lifecycle changes to an ignored build copy; no second RPC core is created. |
+| binderSocket / SocketDesignService | User-selected IPC core, pinned Git submodule. Native Process, Binder, ServiceProxy, ServiceStub, Driver, framing, routing and correlation are reused. tools/prepare_binder.py applies the documented additive deadline/address/dispatch/lifecycle changes to an ignored build copy; no second RPC core is created. |
 | Standalone Asio | Existing dependency of binderSocket. Supplied by host or existing build cache; not a new application transport. |
-| OpenSSL/libcrypto | Existing host dependency only for SHA256 stored-data checksums and immutable-content fingerprints. User removed HMAC/authentication; no TLS/HMAC code or credential setup is required by current internal IPC. Checksum format remains unchanged. |
+| OpenSSL/libcrypto | Only MCU, Diagnostic, Power and Connectivity link this host library for SHA256 stored-data checksums and immutable-content fingerprints. User removed HMAC/authentication; no TLS/HMAC code or credential setup is required by current internal IPC. Checksum format remains unchanged. |
 | C++17/POSIX/Linux headers | DTOs, bounded binary persistence, timers, sockets and kernel CAN APIs. |
 | clang-format18.1.8 | Development formatting tool requested by user, not linked into applications. |
 | Python3 standard library | Test/launcher tooling. JSON input/output exists only in test tools, not in the C++ service protocol. |

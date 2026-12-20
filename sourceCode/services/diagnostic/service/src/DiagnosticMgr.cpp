@@ -1,5 +1,4 @@
 #include "DiagnosticMgr.h"
-#include "support/CallerContext.h"
 #include <cstdlib>
 
 namespace tcu::diagnostic::service {

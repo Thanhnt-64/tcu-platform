@@ -1,5 +1,6 @@
 #include "CommandRegistry.h"
 #include "Error.h"
+#include "services/Deadline.h"
 #include <algorithm>
 #include <stdexcept>
 namespace tcu::sldd {
@@ -10,7 +11,7 @@ bool Identity(const std::string& text) {
 }
 } // namespace
 Error Validate(const Request& request) {
-    const auto now = support::NowNs();
+    const auto now = timing::NowNs();
     if (!Identity(request.request_id) || request.arguments.size() > 8 || request.deadline <= now ||
         request.deadline - now > 15000000000LL)
         return Error::InvalidRequest;
@@ -85,12 +86,12 @@ Result Output::Finish(const Request& r, const std::string& serviceError) {
             std::move(text_),
             truncated_};
 }
-support::Deadline DownstreamDeadline(const Request& r, bool power) {
-    const auto now = support::NowNs();
+timing::Deadline DownstreamDeadline(const Request& r, bool power) {
+    const auto now = timing::NowNs();
     const auto end = r.deadline - 50000000LL;
     if (end <= now)
         throw ipc::rpc::Error(ipc::rpc::ErrorCode::Timeout, "No downstream budget");
-    return power ? std::min<support::Deadline>(end, now + 1000000000LL) : end;
+    return power ? std::min<timing::Deadline>(end, now + 1000000000LL) : end;
 }
 unsigned short Port(const std::string& text) {
     if (text.empty() ||

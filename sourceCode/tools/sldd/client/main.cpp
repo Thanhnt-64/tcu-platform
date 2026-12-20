@@ -1,6 +1,7 @@
-#include "CallerContext.h"
 #include "Log.h"
 #include "Process.h"
+#include "services/Deadline.h"
+#include "services/LinuxIds.h"
 #include "tools/sldd/core/CommandRegistry.h"
 #include "tools/sldd/interface/ISlddMgr.h"
 #include <algorithm>
@@ -9,7 +10,7 @@ int main(int argc, char** argv) {
     try {
         unsigned short port = 9000;
         long budget = 5000;
-        std::string requestId = tcu::support::Uuid();
+        std::string requestId = tcu::ids::Uuid();
         int index = 1;
         while (index < argc && std::string(argv[index]).rfind("--", 0) == 0) {
             const std::string flag = argv[index++];
@@ -51,7 +52,7 @@ int main(int argc, char** argv) {
             while (index < argc)
                 request.arguments.push_back(argv[index++]);
         }
-        request.deadline = tcu::support::NowNs() + budget * 1000000LL;
+        request.deadline = tcu::timing::NowNs() + budget * 1000000LL;
         if (tcu::sldd::Validate(request) != tcu::sldd::Error::Ok)
             throw std::invalid_argument("Request outside SLDD bounds");
         ipc::log::Config logging;
@@ -59,9 +60,9 @@ int main(int argc, char** argv) {
         ipc::log::Logger::instance().configure(logging);
         ipc::rpc::Process process(2, false);
         ipc::rpc::Binder binder(process);
-        process.start(port, 0x1f21, "tcu.sldd.cli." + tcu::support::Uuid());
+        process.start(port, 0x1f21, "tcu.sldd.cli." + tcu::ids::Uuid());
         auto proxy = binder.getService<tcu::sldd::SlddApi>(
-            tcu::sldd::SlddApi::name, tcu::support::Remaining(request.deadline));
+            tcu::sldd::SlddApi::name, tcu::timing::Remaining(request.deadline));
         tcu::sldd::Error error;
         if (list) {
             const auto result = proxy.ListCommands(request);

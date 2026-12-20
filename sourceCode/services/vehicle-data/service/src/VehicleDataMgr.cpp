@@ -1,8 +1,10 @@
 #include "VehicleDataMgr.h"
-#include "CallerContext.h"
-#include "HostIdentity.h"
+#include "Binder.h"
+#include "ProtocolMessage.h"
 #include "VehicleDataInputMgr.h"
 #include "VehicleDataState.h"
+#include "services/Deadline.h"
+#include "services/LinuxIds.h"
 #include "services/power/interface/IPowerMgr.h"
 #include <atomic>
 #include <condition_variable>
@@ -11,7 +13,7 @@
 #include <optional>
 namespace tcu::vehicle::service {
 namespace {
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 Status Reply(const CallContext& ctx, Error error = Error::Ok, const std::string& detail = {}) {
     return {error, detail, ctx.request_id};
 }
@@ -37,10 +39,10 @@ class VehicleDataFixtureBridge final : public IVehicleDataFixture {
 };
 struct VehicleDataMgr::Impl {
     struct Observer {
-        std::string id, name, instance;
+        std::string id, name;
         ipc::EndpointId peer = 0;
         std::uint64_t initial = 0, delivered = 0;
-        support::Deadline created = 0, pendingAt = 0, leaseUntil = 0;
+        timing::Deadline created = 0, pendingAt = 0, leaseUntil = 0;
         bool active = false;
         std::optional<VehicleSnapshot> latest;
     };
@@ -53,10 +55,9 @@ struct VehicleDataMgr::Impl {
     std::thread notifier;
     std::thread io_thread;
     bool refreshInFlight = false;
-    support::Deadline nextPowerRefresh = 0, lastBoundaryAttempt = 0;
+    timing::Deadline nextPowerRefresh = 0, lastBoundaryAttempt = 0;
     ipc::EndpointId powerPeer = 0;
-    explicit Impl(ipc::rpc::Binder value)
-        : binder(value), state(support::HostBootId(), support::Uuid()) {
+    explicit Impl(ipc::rpc::Binder value) : binder(value), state(ids::HostBootId(), ids::Uuid()) {
     }
     void Start() {
         notifier = std::thread([this] { Notify(); });
@@ -67,7 +68,7 @@ struct VehicleDataMgr::Impl {
             return;
         {
             std::lock_guard<std::mutex> lock(mutex);
-            state.Stop(support::NowNs());
+            state.Stop(timing::NowNs());
             observers.clear();
         }
         changed.notify_all();
@@ -88,7 +89,7 @@ struct VehicleDataMgr::Impl {
             changed.wait_for(lock, std::chrono::milliseconds(10));
             if (stopping)
                 break;
-            const auto now = support::NowNs();
+            const auto now = timing::NowNs();
             auto current = state.Snapshot(now);
             const auto event = state.EventRevision();
             if (event != published) {
@@ -122,12 +123,12 @@ struct VehicleDataMgr::Impl {
                 bool delivered = false;
                 try {
                     Change event;
-                    event.ctx = {support::Uuid(), support::NowNs() + 50 * ms, 1};
+                    event.ctx = {ids::Uuid(), timing::NowNs() + 50 * ms, 1};
                     event.subscription_id = observer.id;
-                    event.valid_until = support::NowNs() + 1000 * ms;
+                    event.valid_until = timing::NowNs() + 1000 * ms;
                     event.snapshot = *observer.latest;
                     auto listener = binder.getService<VehicleDataListenerApi>(
-                        observer.name, support::Remaining(event.ctx.call_deadline));
+                        observer.name, timing::Remaining(event.ctx.call_deadline));
                     if (listener.Endpoint() == observer.peer) {
                         const auto reply = listener.OnChanged(event);
                         delivered = reply.status.error == Error::Ok;
@@ -140,19 +141,19 @@ struct VehicleDataMgr::Impl {
                     continue;
                 if (delivered) {
                     found->second.delivered = observer.latest->revision;
-                    found->second.leaseUntil = support::NowNs() + 1000 * ms;
+                    found->second.leaseUntil = timing::NowNs() + 1000 * ms;
                 } else
                     observers.erase(found);
             }
         }
     }
-    Observation Observe(const ObserveRequest& request, const ipccontext::Peer& peer) {
+    Observation Observe(const ObserveRequest& request, ipc::EndpointId peer) {
         Observation result;
-        result.status = CheckCall(request.ctx, peer, support::NowNs());
+        result.status = CheckCall(request.ctx, peer, timing::NowNs());
         if (result.status.error != Error::Ok)
             return result;
         if (request.listener_name !=
-            std::string(VehicleDataListenerApi::name) + "." + peer.instance) {
+            std::string(VehicleDataListenerApi::name) + ".endpoint-" + std::to_string(peer)) {
             result.status = Reply(request.ctx,
                                   Error::InvalidRequest,
                                   "Listener name must be bound to caller instance");
@@ -160,8 +161,8 @@ struct VehicleDataMgr::Impl {
         }
         try {
             const auto listener = binder.getService<VehicleDataListenerApi>(
-                request.listener_name, support::Remaining(request.ctx.call_deadline));
-            if (listener.Endpoint() != peer.endpoint) {
+                request.listener_name, timing::Remaining(request.ctx.call_deadline));
+            if (listener.Endpoint() != peer) {
                 result.status = Reply(request.ctx,
                                       Error::AuthDenied,
                                       "Listener must belong to the calling native endpoint");
@@ -182,30 +183,28 @@ struct VehicleDataMgr::Impl {
                 request.ctx, Error::ResourceExhausted, "Eight observer slots already allocated");
             return result;
         }
-        if (support::NowNs() >= request.ctx.call_deadline) {
+        if (timing::NowNs() >= request.ctx.call_deadline) {
             result.status =
                 Reply(request.ctx, Error::AdmissionExpired, "Initial handshake deadline elapsed");
             return result;
         }
-        result.snapshot = state.Snapshot(support::NowNs());
-        result.subscription_id = support::Uuid();
+        result.snapshot = state.Snapshot(timing::NowNs());
+        result.subscription_id = ids::Uuid();
         Observer slot;
         slot.id = result.subscription_id;
         slot.name = request.listener_name;
-        slot.instance = peer.instance;
-        slot.peer = peer.endpoint;
+        slot.peer = peer;
         slot.initial = slot.delivered = result.snapshot.revision;
-        slot.created = support::NowNs();
+        slot.created = timing::NowNs();
         slot.leaseUntil = slot.created + 1000 * ms;
         result.valid_until = slot.leaseUntil;
         // The initial snapshot and successor slot share this publication lock.
         observers.emplace(slot.id, std::move(slot));
         return result;
     }
-    Ack ObservationControlCall(const ObservationControl& request,
-                               const ipccontext::Peer& peer,
-                               bool activate) {
-        auto status = CheckCall(request.ctx, peer, support::NowNs());
+    Ack
+    ObservationControlCall(const ObservationControl& request, ipc::EndpointId peer, bool activate) {
+        auto status = CheckCall(request.ctx, peer, timing::NowNs());
         if (status.error != Error::Ok)
             return {status};
         std::lock_guard<std::mutex> lock(mutex);
@@ -213,20 +212,20 @@ struct VehicleDataMgr::Impl {
         if (found == observers.end())
             return {Reply(request.ctx, Error::ResyncRequired, "Subscription closed; resync")};
         auto& observer = found->second;
-        if (observer.peer != peer.endpoint || observer.instance != peer.instance)
+        if (observer.peer != peer)
             return {Reply(request.ctx, Error::AuthDenied, "Foreign subscription")};
         if (!activate) {
             observers.erase(found);
             return {status};
         }
         if (request.initial_revision != observer.initial ||
-            (!observer.active && support::NowNs() - observer.created >= 1000 * ms)) {
+            (!observer.active && timing::NowNs() - observer.created >= 1000 * ms)) {
             observers.erase(found);
             return {Reply(request.ctx, Error::ResyncRequired, "Initial fence expired/mismatched")};
         }
         // Activate is sent only after the caller received the initial RPC reply.
         observer.active = true;
-        observer.leaseUntil = support::NowNs() + 1000 * ms;
+        observer.leaseUntil = timing::NowNs() + 1000 * ms;
         changed.notify_all();
         return {status};
     }
@@ -262,51 +261,51 @@ void VehicleDataMgr::PublishFixture(unsigned short port) {
 SnapshotResult VehicleDataMgr::ReadSnapshot(const ReadRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 SignalResult VehicleDataMgr::ReadSignal(const SignalRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Signal(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Signal(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 SnapshotResult VehicleDataMgr::GetStatus(const ReadRequest& request) {
     impl_->RefreshPower(false);
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Read(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Read(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack VehicleDataMgr::FixtureSetSource(const SourceUpdate& request) {
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Source(request, ipccontext::CurrentCaller(), support::NowNs());
+    auto result = impl_->state.Source(request, ipc::rpc::Binder::callingPeer(), timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Ack VehicleDataMgr::FixtureInjectFrame(const FrameRequest& request) {
-    const auto ingress = support::NowNs();
-    const auto peer = ipccontext::CurrentCaller();
+    const auto ingress = timing::NowNs();
+    const auto peer = ipc::rpc::Binder::callingPeer();
     std::lock_guard<std::mutex> lock(impl_->mutex);
-    auto result = impl_->state.Frame(request, peer, ingress, support::NowNs());
+    auto result = impl_->state.Frame(request, peer, ingress, timing::NowNs());
     impl_->changed.notify_all();
     return result;
 }
 Observation VehicleDataMgr::ObserveState(const ObserveRequest& request) {
     impl_->RefreshPower(false);
-    return impl_->Observe(request, ipccontext::CurrentCaller());
+    return impl_->Observe(request, ipc::rpc::Binder::callingPeer());
 }
 Ack VehicleDataMgr::ActivateObservation(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), true);
+    return impl_->ObservationControlCall(request, ipc::rpc::Binder::callingPeer(), true);
 }
 Ack VehicleDataMgr::Unobserve(const ObservationControl& request) {
-    return impl_->ObservationControlCall(request, ipccontext::CurrentCaller(), false);
+    return impl_->ObservationControlCall(request, ipc::rpc::Binder::callingPeer(), false);
 }
 ObservationHealth VehicleDataMgr::CheckObservation(const ObservationControl& request) {
-    const auto peer = ipccontext::CurrentCaller();
-    auto status = CheckCall(request.ctx, peer, support::NowNs());
+    const auto peer = ipc::rpc::Binder::callingPeer();
+    auto status = CheckCall(request.ctx, peer, timing::NowNs());
     if (status.error != Error::Ok)
         return {status, 0, 0};
     std::lock_guard<std::mutex> lock(impl_->mutex);
@@ -314,9 +313,9 @@ ObservationHealth VehicleDataMgr::CheckObservation(const ObservationControl& req
     if (found == impl_->observers.end())
         return {Reply(request.ctx, Error::ResyncRequired, "Subscription closed; resync"), 0, 0};
     auto& observer = found->second;
-    if (observer.peer != peer.endpoint || observer.instance != peer.instance)
+    if (observer.peer != peer)
         return {Reply(request.ctx, Error::AuthDenied, "Foreign subscription"), 0, 0};
-    const auto now = support::NowNs();
+    const auto now = timing::NowNs();
     if (!observer.active || now >= observer.leaseUntil ||
         (observer.latest && now - observer.pendingAt >= 1000 * ms)) {
         impl_->observers.erase(found);
@@ -332,16 +331,16 @@ void VehicleDataMgr::HandlePeerDisconnected(ipc::EndpointId peer) {
             it = impl_->observers.erase(it);
         else
             ++it;
-    impl_->state.PeerDisconnected(peer, support::NowNs());
+    impl_->state.PeerDisconnected(peer, timing::NowNs());
     if (!peer || peer == impl_->powerPeer)
-        impl_->state.PowerUnavailable("DEPENDENCY_DISCONNECTED", support::NowNs());
+        impl_->state.PowerUnavailable("DEPENDENCY_DISCONNECTED", timing::NowNs());
     impl_->changed.notify_all();
 }
 void VehicleDataMgr::Impl::RefreshPower(bool background) {
-    support::Deadline deadline;
+    timing::Deadline deadline;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        const auto now = support::NowNs();
+        const auto now = timing::NowNs();
         if (stopping || refreshInFlight)
             return;
         const auto snapshot = state.Snapshot(now);
@@ -362,10 +361,10 @@ void VehicleDataMgr::Impl::RefreshPower(bool background) {
     ipc::EndpointId endpoint = 0;
     try {
         auto power = binder.getService<tcu::power::PowerMgrApi>(tcu::power::PowerMgrApi::name,
-                                                                support::Remaining(deadline));
+                                                                timing::Remaining(deadline));
         endpoint = power.Endpoint();
         tcu::power::ReadRequest request;
-        request.ctx = {support::Uuid(), deadline, 1};
+        request.ctx = {ids::Uuid(), deadline, 1};
         const auto reply = power.GetPowerContext(request);
         if (reply.status.error == tcu::power::Error::Ok)
             current = reply.snapshot;
@@ -378,9 +377,9 @@ void VehicleDataMgr::Impl::RefreshPower(bool background) {
             return;
         if (current) {
             powerPeer = endpoint;
-            state.AcceptPower(*current, support::NowNs());
+            state.AcceptPower(*current, timing::NowNs());
         } else
-            state.PowerUnavailable("DEPENDENCY_UNAVAILABLE", support::NowNs());
+            state.PowerUnavailable("DEPENDENCY_UNAVAILABLE", timing::NowNs());
     }
     changed.notify_all();
 }

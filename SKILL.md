@@ -9,7 +9,7 @@
 - Khai báo và binding thực sự nằm trong services/<name>/interface. Interface class có thể pure virtual, nhưng Proxy/Stub và payload codecs phải có implementation .cpp. Không dùng alias generic Invoke để giả một business interface.
 - Service gọi service qua native Binder::getService<Api>() và method của typed Proxy; không gọi generic Call(serviceName,operationString,Json).
 - DTO C++ và bounded binary payload codec thuộc contract của service. Framing, routing, correlation, executor và connection lifecycle thuộc binderSocket.
-- Helpers chia sẻ chỉ làm một việc rõ: clock/identity/encoding/security. Không được biến helpers thành một RPC framework ẩn hoặc giấu các API service.
+- Theo mẫu binderSocket services/service_b, Proxy truyền ipc::Bytes trực tiếp cho transact. Dùng IntegerCodec cho field 32 bit, Binder::callingPeer() trên thread của Stub khi cần kiểm tra owner. Không thêm prefix chung, caller context thứ hai hoặc thư viện support quanh Binder. Phân biệt deadline nghiệp vụ với timeout của middleware.
 - Tách event callback và sync RPC theo execution model đã chọn; không giữ business mutex qua external blocking call. Giữ absolute deadline, resource ownership và stop/drain invariants.
 
 ## Source và version

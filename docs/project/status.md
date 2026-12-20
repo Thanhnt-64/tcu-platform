@@ -1,8 +1,10 @@
 # Project status
 
-Cập nhật: 2026-12-19, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `project-setup`; chưa merge master hoặc tạo baseline release.
+Cập nhật: 2026-12-20, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `project-setup`; chưa merge master hoặc tạo baseline release.
 
 ## Current working state
+
+- **TASK-046 — Tích hợp binderSocket trực tiếp**. Đã bỏ thư viện support, prefix chung và context bổ sung theo [IPC profile](../architecture/internal-ipc-profile.md). Các service, CLI và SLDD cần rebuild đồng bộ. Kết quả test ở TASK-045 thuộc bản trước thay đổi. Build sạch đạt. [Hồi quy](activity-log.md) có 80 nhóm PASS, 5 PARTIAL và không có FAIL. DV2-LONG chưa chạy, KERNEL-CAN bị chặn.
 
 - **TASK-045 — SLDD +user change bỏ internal Auth:** implementation/review evidence hoàn tất để user review. Một daemon link ADA/Power modules, hai API/module; [guide](../../sourceCode/tools/sldd/README.md), [design](../swe2/sldd-architecture.md), [current IPC profile](../architecture/internal-ipc-profile.md), [fresh evidence](../verification/sldd-verification.md), [checkpoint](sldd-progress.md). Bỏ BinderAuth/HMAC/key registry/role gates/credential startup; native-session ownership và business validation/deadline/generation/CAS/Linux scope giữ nguyên. Existing libcrypto chỉ checksum/fingerprint. Unit29groups, local17/native core9/SLDD7 PASS; external18PASS+5PARTIAL, actual kernel/Linux/UbuntuBBB acceptance vẫn mở. Main author/direct self-review, chưa user/independent acceptance. User yêu cầu push cùng hai log mẫu trong ADA. Case ReadVIN đã xác nhận cả hai dòng INFO.
 

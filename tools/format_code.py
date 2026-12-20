@@ -21,7 +21,7 @@ def main():
     version = subprocess.check_output([candidate, '--version'], text=True)
     if '18.1.8' not in version:
         parser.error('use clang-format18.1.8 so local and hook results agree')
-    files = sorted(p for name in ['sourceCode/services', 'sourceCode/support', 'sourceCode/tools', 'tests']
+    files = sorted(p for name in ['sourceCode/services', 'sourceCode/tools', 'tests']
                    for p in (ROOT/name).rglob('*') if p.suffix in ('.h','.hpp','.cpp','.cc') and p.is_file())
     options = ['--dry-run','--Werror'] if args.check else ['-i']
     for start in range(0,len(files),32):

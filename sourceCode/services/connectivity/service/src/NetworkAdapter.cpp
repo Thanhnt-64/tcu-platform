@@ -1,5 +1,9 @@
 #include "NetworkAdapter.h"
-#include "BinaryCodec.h"
+#include "services/Deadline.h"
+#include "services/Fields.h"
+#include "services/Fingerprint.h"
+#include "services/Hex.h"
+#include "services/LinuxIds.h"
 #include <algorithm>
 #include <arpa/inet.h>
 #include <array>
@@ -25,7 +29,7 @@
 
 namespace tcu::connectivity::service {
 namespace {
-constexpr support::Deadline ms = 1000000;
+constexpr timing::Deadline ms = 1000000;
 constexpr std::uint8_t ownedProtocol = 186;
 constexpr std::uint32_t ownedMetric = 4242;
 constexpr const char* scopePath = "/run/netns/tcu-core";
@@ -76,19 +80,19 @@ const PathManifest& Manifest(Path path) {
         return paths[1];
     throw std::invalid_argument("Invalid path");
 }
-void CheckDeadline(support::Deadline deadline, const std::atomic<bool>& stop) {
-    if (stop || support::NowNs() >= deadline)
+void CheckDeadline(timing::Deadline deadline, const std::atomic<bool>& stop) {
+    if (stop || timing::NowNs() >= deadline)
         throw std::runtime_error("Operation cancelled/deadline reached");
 }
-void Ready(int fd, short events, support::Deadline deadline, const std::atomic<bool>& stop) {
+void Ready(int fd, short events, timing::Deadline deadline, const std::atomic<bool>& stop) {
     for (;;) {
         CheckDeadline(deadline, stop);
         pollfd item{fd, events, 0};
-        const auto remaining = (deadline - support::NowNs()) / ms;
+        const auto remaining = (deadline - timing::NowNs()) / ms;
         const auto result = ::poll(&item,
                                    1,
-                                   static_cast<int>(std::max<support::Deadline>(
-                                       1, std::min<support::Deadline>(20, remaining))));
+                                   static_cast<int>(std::max<timing::Deadline>(
+                                       1, std::min<timing::Deadline>(20, remaining))));
         if (result < 0 && errno == EINTR)
             continue;
         if (result < 0)
@@ -133,24 +137,24 @@ struct Route {
             metric == ownedMetric;
     }
     std::string Canonical() const {
-        support::Writer out;
-        out.U32(table);
-        out.U32(destination);
-        out.U32(gateway);
-        out.U32(source);
-        out.U32(oif);
-        out.U32(metric);
-        out.U8(prefix);
-        out.U8(protocol);
-        out.U8(scope);
-        out.U8(type);
-        out.U8(source_prefix);
-        out.U8(tos);
+        ipc::Bytes out;
+        fields::U32(out, table);
+        fields::U32(out, destination);
+        fields::U32(out, gateway);
+        fields::U32(out, source);
+        fields::U32(out, oif);
+        fields::U32(out, metric);
+        fields::U8(out, prefix);
+        fields::U8(out, protocol);
+        fields::U8(out, scope);
+        fields::U8(out, type);
+        fields::U8(out, source_prefix);
+        fields::U8(out, tos);
         for (const auto& attribute : attributes) {
-            out.U16(attribute.first);
-            out.Blob(attribute.second, 1024);
+            fields::U16(out, attribute.first);
+            fields::Blob(out, attribute.second, 1024);
         }
-        return support::UpperHex(out.bytes);
+        return hex::UpperHex(out);
     }
 };
 struct KernelState {
@@ -165,7 +169,7 @@ class Netlink {
     std::vector<ipc::Bytes> Exchange(std::uint16_t type,
                                      const ipc::Bytes& body,
                                      std::uint16_t flags,
-                                     support::Deadline deadline,
+                                     timing::Deadline deadline,
                                      const std::atomic<bool>& stop) {
         CheckDeadline(deadline, stop);
         File endpoint(::socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC | SOCK_NONBLOCK, NETLINK_ROUTE));
@@ -249,7 +253,7 @@ class Netlink {
             }
         }
     }
-    KernelState Inspect(support::Deadline deadline, const std::atomic<bool>& stop) {
+    KernelState Inspect(timing::Deadline deadline, const std::atomic<bool>& stop) {
         KernelState result;
         rtmsg request{};
         request.rtm_family = AF_INET;
@@ -296,18 +300,18 @@ class Netlink {
                            attributes.push_back({type, {data, data + size}});
                        });
             std::sort(attributes.begin(), attributes.end());
-            support::Writer canonical;
-            canonical.U8(rule.src_len);
-            canonical.U8(rule.dst_len);
-            canonical.U8(rule.action);
-            canonical.U32(rule.flags);
-            canonical.U32(table);
-            canonical.U8(rule.tos);
+            ipc::Bytes canonical;
+            fields::U8(canonical, rule.src_len);
+            fields::U8(canonical, rule.dst_len);
+            fields::U8(canonical, rule.action);
+            fields::U32(canonical, rule.flags);
+            fields::U32(canonical, table);
+            fields::U8(canonical, rule.tos);
             for (const auto& attr : attributes) {
-                canonical.U32(attr.first);
-                canonical.Blob(attr.second, 256);
+                fields::U32(canonical, attr.first);
+                fields::Blob(canonical, attr.second, 256);
             }
-            result.rules.push_back(support::UpperHex(canonical.bytes));
+            result.rules.push_back(hex::UpperHex(canonical));
             for (std::size_t index = 0; index < paths.size(); ++index)
                 if (rule.src_len == 32 && table == paths[index].table &&
                     source == IPv4(paths[index].source))
@@ -375,7 +379,7 @@ class Netlink {
         std::sort(route.attributes.begin(), route.attributes.end());
         return route;
     }
-    Route Lookup(support::Deadline deadline, const std::atomic<bool>& stop) {
+    Route Lookup(timing::Deadline deadline, const std::atomic<bool>& stop) {
         rtmsg request{};
         request.rtm_family = AF_INET;
         request.rtm_dst_len = 32;
@@ -411,7 +415,7 @@ class Netlink {
     }
     void Replace(const PathManifest& path,
                  unsigned index,
-                 support::Deadline deadline,
+                 timing::Deadline deadline,
                  const std::atomic<bool>& stop) {
         rtmsg route{};
         route.rtm_family = AF_INET;
@@ -442,14 +446,14 @@ class PolicyFixture final : public INetworkAdapter {
     bool IsLinux() const override {
         return false;
     }
-    NetworkInspection Inspect(support::Deadline, const std::atomic<bool>&) override {
+    NetworkInspection Inspect(timing::Deadline, const std::atomic<bool>&) override {
         NetworkInspection value;
         value.ready = true;
         value.reason = "POLICY_FIXTURE_NO_KERNEL_ROUTE_PROOF";
         value.fingerprint = "policy-fixture";
         return value;
     }
-    std::vector<FixtureRound> Probe(support::Deadline,
+    std::vector<FixtureRound> Probe(timing::Deadline,
                                     std::uint64_t,
                                     const PathStatus&,
                                     const PathStatus&,
@@ -460,7 +464,7 @@ class PolicyFixture final : public INetworkAdapter {
                        const std::atomic<bool>& stop,
                        const std::function<bool()>& permit) override {
         RouteOutcome value;
-        if (stop || support::NowNs() >= decision.not_after || !permit()) {
+        if (stop || timing::NowNs() >= decision.not_after || !permit()) {
             value.reason = "ADMISSION_EXPIRED";
             return value;
         }
@@ -472,7 +476,7 @@ class PolicyFixture final : public INetworkAdapter {
     bool HasPending() const override {
         return false;
     }
-    RouteOutcome Reconcile(support::Deadline, const std::atomic<bool>&) override {
+    RouteOutcome Reconcile(timing::Deadline, const std::atomic<bool>&) override {
         return {};
     }
 };
@@ -484,7 +488,7 @@ class ScopedLinux final : public INetworkAdapter {
     std::string protected_, expectedOwned_;
     bool baseline_ = false;
     std::optional<RouteDecision> pending_;
-    support::Deadline earliestEffect_ = 0;
+    timing::Deadline earliestEffect_ = 0;
     std::array<unsigned, 2> indices_{};
     std::string Fingerprint(const KernelState& value, bool onlyProtected) const {
         std::vector<std::string> rows = value.rules;
@@ -498,13 +502,13 @@ class ScopedLinux final : public INetworkAdapter {
             rows.push_back(route.Canonical());
         }
         std::sort(rows.begin(), rows.end());
-        support::Writer out;
-        out.Count(rows.size(), 64);
+        ipc::Bytes out;
+        fields::Count(out, rows.size(), 64);
         for (const auto& row : rows)
-            out.Text(row, 2048);
-        if (out.bytes.size() > 16384)
+            fields::Text(out, row, 2048);
+        if (out.size() > 16384)
             throw std::runtime_error("PROFILE_LIMIT: canonical OS state");
-        return support::Digest(out.bytes);
+        return fingerprint::Digest(out);
     }
     std::string Owned(const KernelState& value) const {
         std::string owned;
@@ -544,7 +548,7 @@ class ScopedLinux final : public INetworkAdapter {
             indices_[index] = found;
         }
     }
-    KernelState Checked(support::Deadline deadline, const std::atomic<bool>& stop) {
+    KernelState Checked(timing::Deadline deadline, const std::atomic<bool>& stop) {
         Scope();
         auto snapshot = netlink_.Inspect(deadline, stop);
         const auto protectedState = Fingerprint(snapshot, true);
@@ -587,7 +591,7 @@ class ScopedLinux final : public INetworkAdapter {
         return result;
     }
     bool
-    Canary(const PathManifest& path, support::Deadline deadline, const std::atomic<bool>& stop) {
+    Canary(const PathManifest& path, timing::Deadline deadline, const std::atomic<bool>& stop) {
         CheckDeadline(deadline, stop);
         File endpoint(::socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));
         if (endpoint.fd < 0)
@@ -604,11 +608,11 @@ class ScopedLinux final : public INetworkAdapter {
         if (::getsockname(endpoint.fd, reinterpret_cast<sockaddr*>(&source), &size) ||
             source.sin_addr.s_addr != IPv4(path.source))
             return false;
-        const auto nonce = support::Uuid();
+        const auto nonce = ids::Uuid();
         if (::send(endpoint.fd, nonce.data(), nonce.size(), 0) !=
             static_cast<ssize_t>(nonce.size()))
             return false;
-        while (support::NowNs() < deadline) {
+        while (timing::NowNs() < deadline) {
             try {
                 Ready(endpoint.fd, POLLIN, deadline, stop);
             } catch (const std::exception&) {
@@ -625,7 +629,7 @@ class ScopedLinux final : public INetworkAdapter {
         return false;
     }
     RouteOutcome Verify(const RouteDecision& decision,
-                        support::Deadline deadline,
+                        timing::Deadline deadline,
                         const std::atomic<bool>& stop) {
         RouteOutcome result;
         result.effect_not_before = earliestEffect_;
@@ -637,7 +641,7 @@ class ScopedLinux final : public INetworkAdapter {
                 if (route.Owned() && route.oif == ::if_nametoindex(path.interface_name) &&
                     route.gateway == IPv4(path.gateway))
                     match = true;
-            result.observed_at = support::NowNs();
+            result.observed_at = timing::NowNs();
             result.fingerprint = Fingerprint(kernel, false);
             if (!match) {
                 result.uncertain = true;
@@ -654,13 +658,13 @@ class ScopedLinux final : public INetworkAdapter {
                 result.reason = "FIB_LOOKUP_MISMATCH";
                 return result;
             }
-            if (!Canary(path, std::min(deadline, support::NowNs() + 200 * ms), stop)) {
+            if (!Canary(path, std::min(deadline, timing::NowNs() + 200 * ms), stop)) {
                 result.uncertain = true;
                 result.reason = "ROUTE_VERIFY_FAILED";
                 return result;
             }
             result.verified = true;
-            result.verified_at = support::NowNs();
+            result.verified_at = timing::NowNs();
             result.reason = "OS_ROUTE_FIB_AND_UNBOUND_CANARY_VERIFIED";
             pending_.reset();
             return result;
@@ -685,7 +689,7 @@ class ScopedLinux final : public INetworkAdapter {
     bool IsLinux() const override {
         return true;
     }
-    NetworkInspection Inspect(support::Deadline deadline, const std::atomic<bool>& stop) override {
+    NetworkInspection Inspect(timing::Deadline deadline, const std::atomic<bool>& stop) override {
         NetworkInspection result;
         try {
             const auto kernel = Checked(deadline, stop);
@@ -701,7 +705,7 @@ class ScopedLinux final : public INetworkAdapter {
         }
         return result;
     }
-    std::vector<FixtureRound> Probe(support::Deadline scheduled,
+    std::vector<FixtureRound> Probe(timing::Deadline scheduled,
                                     std::uint64_t round,
                                     const PathStatus& wifi,
                                     const PathStatus& cellular,
@@ -732,13 +736,13 @@ class ScopedLinux final : public INetworkAdapter {
                 item.target.sin_addr.s_addr =
                     IPv4(targetIndex == 0 ? "172.22.99.10" : "172.22.99.11");
                 item.target.sin_port = htons(37001);
-                support::Writer payload;
-                payload.Text("TCU-NET-1");
-                payload.Text(support::Uuid());
-                payload.U64(round);
-                payload.U8(static_cast<std::uint8_t>(index));
-                payload.U8(static_cast<std::uint8_t>(targetIndex));
-                item.nonce = std::move(payload.bytes);
+                ipc::Bytes payload;
+                fields::Text(payload, "TCU-NET-1");
+                fields::Text(payload, ids::Uuid());
+                fields::U64(payload, round);
+                fields::U8(payload, static_cast<std::uint8_t>(index));
+                fields::U8(payload, static_cast<std::uint8_t>(targetIndex));
+                item.nonce = std::move(payload);
                 sockaddr_in source{};
                 source.sin_family = AF_INET;
                 source.sin_addr.s_addr = IPv4(paths[index].source);
@@ -761,7 +765,7 @@ class ScopedLinux final : public INetworkAdapter {
             }
         }
         const auto deadline = scheduled + 500 * ms;
-        while (!stop && support::NowNs() < deadline) {
+        while (!stop && timing::NowNs() < deadline) {
             bool pending = false;
             std::array<pollfd, 4> descriptors{};
             for (std::size_t index = 0; index < work.size(); ++index) {
@@ -770,11 +774,11 @@ class ScopedLinux final : public INetworkAdapter {
             }
             if (!pending)
                 break;
-            const auto waited = ::poll(
-                descriptors.data(),
-                descriptors.size(),
-                static_cast<int>(std::max<support::Deadline>(
-                    1, std::min<support::Deadline>(20, (deadline - support::NowNs()) / ms))));
+            const auto waited =
+                ::poll(descriptors.data(),
+                       descriptors.size(),
+                       static_cast<int>(std::max<timing::Deadline>(
+                           1, std::min<timing::Deadline>(20, (deadline - timing::NowNs()) / ms))));
             if (waited < 0 && errno == EINTR)
                 continue;
             if (waited < 0)
@@ -791,7 +795,7 @@ class ScopedLinux final : public INetworkAdapter {
                                               0,
                                               reinterpret_cast<sockaddr*>(&source),
                                               &size);
-                const auto received = support::NowNs();
+                const auto received = timing::NowNs();
                 auto& item = work[index];
                 if (received > deadline || source.sin_addr.s_addr != item.target.sin_addr.s_addr ||
                     source.sin_port != item.target.sin_port ||
@@ -805,7 +809,7 @@ class ScopedLinux final : public INetworkAdapter {
                     results[item.path].target_b_success = true;
             }
         }
-        const auto finished = std::min(support::NowNs(), deadline);
+        const auto finished = std::min(timing::NowNs(), deadline);
         for (auto& result : results)
             result.completed_at = finished;
         return results;
@@ -821,7 +825,7 @@ class ScopedLinux final : public INetworkAdapter {
         }
         try {
             const auto kernel =
-                Checked(std::min(decision.not_after, support::NowNs() + 100 * ms), stop);
+                Checked(std::min(decision.not_after, timing::NowNs() + 100 * ms), stop);
             if (Fingerprint(kernel, false) != decision.expected_fingerprint) {
                 result.owner_conflict = true;
                 result.reason = "ROUTE_OWNER_CONFLICT";
@@ -847,8 +851,8 @@ class ScopedLinux final : public INetworkAdapter {
                     result.reason = "DECISION_FENCE_CHANGED";
                     return result;
                 }
-                earliestEffect_ = support::NowNs(); // Conservative lower bound before the first
-                                                    // potential kernel effect.
+                earliestEffect_ = timing::NowNs(); // Conservative lower bound before the first
+                                                   // potential kernel effect.
                 try {
                     netlink_.Replace(path,
                                      index,
@@ -872,7 +876,7 @@ class ScopedLinux final : public INetworkAdapter {
             return Verify(
                 decision,
                 std::min(decision.not_after,
-                         (earliestEffect_ ? earliestEffect_ : support::NowNs()) + 500 * ms),
+                         (earliestEffect_ ? earliestEffect_ : timing::NowNs()) + 500 * ms),
                 stop);
         } catch (const std::exception& error) {
             result.effect_not_before = earliestEffect_;
@@ -888,7 +892,7 @@ class ScopedLinux final : public INetworkAdapter {
     bool HasPending() const override {
         return pending_.has_value();
     }
-    RouteOutcome Reconcile(support::Deadline deadline, const std::atomic<bool>& stop) override {
+    RouteOutcome Reconcile(timing::Deadline deadline, const std::atomic<bool>& stop) override {
         if (!pending_)
             return {};
         // Read and verify only: never replay RTM_NEWROUTE after an uncertain ACK.
