@@ -1,0 +1,48 @@
+@startuml diagnostic-functional
+title Proposed functional request - one broadcast, multiple physical responses
+participant "CLI" as CLI
+participant "ADA" as ADA
+participant "RemoteDiag" as R
+participant "Local Diagnostic" as D
+participant "MCU / ISO-TP" as M
+participant "ECU A simulator" as A
+participant "ECU B simulator" as B
+CLI -> ADA : ReadVIN(FUNCTIONAL, group G)
+ADA -> R : ResolvePlan(G)
+R --> ADA : Members LOCAL + A + B, route revision
+ADA -> ADA : Validate functional allowlist / size / caller
+ADA -> R : Dispatch(group plan, transaction deadline)
+R -> R : Reserve local/member channels and bus group
+R -> M : Arm physical response receivers for A and B
+M --> R : Ready before functional transmit
+par Local group member
+ R -> D : LocalRequest(22 F1 90, FUNCTIONAL)
+ D --> R : Local UDS response
+ R --> ADA : Local responder PDU
+else External group members
+ R -> M : Send one functional SF on CAN ID7DF
+ M -> A : Functional 22 F1 90 (one bus frame)
+ M -> B : Same bus frame observed by B
+ M --> R : TX_COMPLETE
+ R --> ADA : External transmit confirmed
+ A -> M : Response on7E8, segmented if needed
+ M -> A : Physical FC on7E0 when needed
+ M --> R : Reassembled source A response
+ R --> ADA : A PDU / original receive context
+ B -> M : Response on7E9 or silence
+ M -> B : Physical FC on7E1 when needed
+ M --> R : Reassembled source B response if present
+ R --> ADA : B PDU / original receive context
+end
+ADA -> ADA : Validate each response; NRC78 is pending per ECU
+ADA -> ADA : Collection window / per-responder deadline
+ADA -> R : Close collection context
+R -> M : Close response context, invalidate generation
+ADA --> CLI : List of actual responders + partial/no-response summary
+note over ADA, B
+Do not stop after first response or require all ECUs to answer.
+Functional TX is Single Frame only in this profile.
+No Flow Control on functional CAN ID7DF.
+Internal transaction ID is not carried on UDS/CAN wire.
+end note
+@enduml

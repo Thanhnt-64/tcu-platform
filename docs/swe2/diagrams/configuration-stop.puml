@@ -1,0 +1,37 @@
+@startuml
+title ConfigMgr graceful stop — draft
+participant "Lifecycle / supervisor" as Life
+participant ConfigInputMgr as Input
+participant ConfigMgr as Config
+participant ConfigStoreMgr as Store
+participant "Storage worker\nStorageLooper" as Worker
+
+Life ->> Input : STOPPING(stop context, existing deadline)
+Input ->> Config : Chuyển event tới handler
+Config -> Store : Đóng new mutation admission
+Store -> Worker : Drain / reconcile admitted work\ntrong remaining budget
+
+par Tiếp tục phục vụ trong service lifetime
+    note over Config,Store
+    Read / validate / query còn được phép.
+    New mutation bị từ chối.
+    end note
+else Xử lý công việc đã admitted
+    Worker -->> Store : Durable receipt hoặc uncertain outcome
+    Store -->> Config : Kết quả / OUTCOME_UNKNOWN
+end
+
+alt Hoàn tất cleanup trong remaining budget
+    Config -> Config : Đóng registration / API admission còn lại\nDrain callbacks và in-flight references
+    Config -> Worker : Đóng storage trên worker
+    Worker --> Config : Storage closed
+    Config -> Config : Đóng IPC và dừng/join runtime threads\nExit theo lifetime policy
+    Life -> Life : Outside observer xác nhận process exit
+else Hết deadline khi còn work chưa xong
+    Life -> Life : Outside enforcer xử lý theo stop contract
+    note over Config,Worker
+    Không bảo đảm flush hoặc rollback.
+    Recovery/query sau restart xác định outcome.
+    end note
+end
+@enduml

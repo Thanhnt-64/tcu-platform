@@ -1,0 +1,45 @@
+@startuml
+title CFG-I1 — Deployment draft
+left to right direction
+skinparam componentStyle rectangle
+
+node "Một Ubuntu host" {
+    rectangle "Driver process" {
+        component "IPC Driver" as Driver
+    }
+
+    rectangle "Config-service process" {
+        component ConfigMgr as Config
+        artifact "Trusted catalog\nread-only" as Catalog
+        database "Private store\nembedded backend" as Store
+        Config --> Catalog : đọc schema/defaults
+        Config --> Store : StorageLooper
+    }
+
+    rectangle "Owner fixture process" {
+        component "Timer + config listener" as Owner
+    }
+
+    rectangle "Lifecycle fixture process" {
+        component "Gate/context publisher" as Life
+    }
+
+    component "CLI process\non demand" as CLI
+    component "Test runner process\nngoài target stop scope" as Runner
+
+    CLI <--> Driver : RPC
+    Owner <--> Driver : Observe / notify / confirm
+    Life <--> Driver : gate events / snapshot / RPC
+    Driver <--> Config : routed RPC / event
+
+    Runner ..> Config : launch / fault / exit observation
+    Runner ..> Driver : launch / inject outage
+    Runner ..> Owner : launch / test control
+    Runner ..> Life : inject scenarios
+}
+
+note bottom of Runner
+Fixture và runner là test tools.
+Chưa là real apps hoặc Lifecycle supervisor product.
+end note
+@enduml

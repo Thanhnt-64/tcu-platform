@@ -1,0 +1,36 @@
+{
+  "profile": "MCU-SIM-1",
+  "backend": "Linux CAN_ISOTP + raw functional SF/local echo",
+  "probes": [
+    {
+      "capability": "AF_CAN protocol1",
+      "supported": false,
+      "errno": 97,
+      "detail": "Address family not supported by protocol"
+    },
+    {
+      "capability": "AF_CAN protocol6",
+      "supported": false,
+      "errno": 97,
+      "detail": "Address family not supported by protocol"
+    },
+    {
+      "capability": "vcan0",
+      "supported": false,
+      "detail": "no interface with this name"
+    },
+    {
+      "capability": "vcan1",
+      "supported": false,
+      "detail": "no interface with this name"
+    },
+    {
+      "capability": "kernel_pdu_allocation",
+      "supported": false,
+      "detail": "[Errno 2] No such file or directory: '/sys/module/can_isotp/parameters/max_pdu_size'"
+    }
+  ],
+  "status": "BLOCKED",
+  "cases": [],
+  "detail": "Required host capability unavailable; no kernel transport acceptance executed"
+}

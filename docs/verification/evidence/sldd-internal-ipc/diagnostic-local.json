@@ -1,0 +1,125 @@
+{
+  "profile": "DIAGNOSTIC-NATIVE-BINARY + SIMCAN-USERSPACE-V1",
+  "started_mono_ns": "47665489660474",
+  "updated_mono_ns": "47722804969717",
+  "long_enabled": false,
+  "external_enabled": false,
+  "case_filter": [],
+  "results": [
+    {
+      "id": "DV2-LOCAL-22",
+      "status": "PASS",
+      "detail": "static/mixed/duplicate/unknown/undefined-DID golden bytes; real ADA->Remote->Diagnostic path and zero CAN/PN",
+      "elapsed_ms": 16.023
+    },
+    {
+      "id": "DV2-DYNAMIC",
+      "status": "PASS",
+      "detail": "define/append/rollback/namespace/clear, 8ranges/32bytes and128response bound; ADA validates dynamic bytes",
+      "elapsed_ms": 22.765
+    },
+    {
+      "id": "DV2-SUPPRESS",
+      "status": "PASS",
+      "detail": "SPRMIB operation+no positive PDU, functional NRC suppression, NRC13 retained, internal caller access",
+      "elapsed_ms": 13.684
+    },
+    {
+      "id": "DV2-QUALITY",
+      "status": "PASS",
+      "detail": "live CAS/quality, immutable captures, format/undefined-DID precedence before provider readiness",
+      "elapsed_ms": 11.615
+    },
+    {
+      "id": "DV2-DTC",
+      "status": "PASS",
+      "detail": "DTC golden masks/snapshot IDs; CAS/immutable capture/commit rollback; restart persists dataset, clears dynamic RAM",
+      "elapsed_ms": 33.313
+    },
+    {
+      "id": "DV2-CORRUPT",
+      "status": "PASS",
+      "detail": "corrupt existing bytes preserved/typed unavailable, malformed NRC precedence, explicit confirmed recovery",
+      "elapsed_ms": 23.19
+    },
+    {
+      "id": "DV2-INTERNAL-WIRE",
+      "status": "PASS",
+      "detail": "plain native profile read with no credentials; legacy payload version rejected",
+      "elapsed_ms": 1.951
+    },
+    {
+      "id": "DV2-RETENTION",
+      "status": "PASS",
+      "detail": "pending read/control query1.35ms cancel0.91ms; immutable terminal; actual5s retention",
+      "elapsed_ms": 5302.776
+    },
+    {
+      "id": "DV2-QUOTA-COUNT",
+      "status": "PASS",
+      "detail": "actual CAN frames: 32PDUs/64bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 254.525
+    },
+    {
+      "id": "DV2-QUOTA-BYTES",
+      "status": "PASS",
+      "detail": "actual CAN frames: 17PDUs/65536bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 18730.353
+    },
+    {
+      "id": "DV2-QUOTA-DESCRIPTORS",
+      "status": "PASS",
+      "detail": "actual CAN frames: 32PDUs/65536bytes retained; next whole PDU rejected, terminal reserved, no overwrite",
+      "elapsed_ms": 17207.848
+    },
+    {
+      "id": "DV2-NET-CAPACITY",
+      "status": "PASS",
+      "detail": "64global leases/65th rejection, zero afterrelease;1024network tombstones/1025th rejection/idempotent retained replay",
+      "elapsed_ms": 836.005
+    },
+    {
+      "id": "DV2-GUARD",
+      "status": "PASS",
+      "detail": "early reuse denied,200ms quiet allows reuse, continuous actual late SFs force quarantine at2s",
+      "elapsed_ms": 2750.271
+    },
+    {
+      "id": "DV2-SESSION-DISCONNECT",
+      "status": "PASS",
+      "detail": "actual5s disconnect grace preserves PN pin; quiet guard releases pin then5s terminal retention reclaims slot; new native session cannot inherit; own250ms expiry code30. Old terminal cause not observable by replacement session",
+      "elapsed_ms": 10763.63
+    },
+    {
+      "id": "DV2-ADA-SHUTDOWN",
+      "status": "PASS",
+      "detail": "actual long RX/17CF before context reply; ADAexit0/15.52ms, CANCELLED, MCU active/leases0",
+      "elapsed_ms": 841.076
+    },
+    {
+      "id": "DV2-TX-SHUTDOWN",
+      "status": "PASS",
+      "detail": "actual outgoing64-byte FF/no-FC; pending Begin interrupted, MCUexit0/3.77ms, outcome=native UNAVAILABLE",
+      "elapsed_ms": 155.207
+    },
+    {
+      "id": "DV2-SHUTDOWN",
+      "status": "PASS",
+      "detail": "MCU SIGTERM during long RX after8CF completed in7.8ms; exit0/pending Read=CANCELLED terminal; all3services stopped within6s allowance, not universal5s proof",
+      "elapsed_ms": 261.275
+    },
+    {
+      "id": "DV2-LONG",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "protocol1:errno97:Address family not supported by protocol; protocol6:errno97:Address family not supported by protocol",
+      "elapsed_ms": 0
+    }
+  ],
+  "internal_profile": "no authentication/credentials; owner is native caller session"
+}

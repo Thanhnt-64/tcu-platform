@@ -1,0 +1,58 @@
+@startuml logical-allocation
+title SYS.3 current ownership and deferred applications (engineering allocation)
+skinparam componentStyle rectangle
+package "Applications - deferred candidates" {
+ component "telemetry-app" as TEL #EEEEEE
+ component "cloud-mqtt-app" as MQTT #EEEEEE
+ component "ntrip-app" as NTRIP #EEEEEE
+ component "someip-app" as SIP #EEEEEE
+}
+package "Platform - one business service per process" {
+ component "power-service\nCanonical source / ignition / finite holds" as PWR
+ component "vehicle-data-service\nSpeed/fuel + Power projection" as VD
+ component "connectivity-service\nPath policy / scoped route writer" as NET
+ component "ada-service\nValidation / queue / diagnostic policy" as ADA
+ component "remotediag-service\nSync bridge / API chunk assembly" as RD
+ component "diagnostic-service\nCURRENT_TCU UDS server / DTC store" as DIAG
+ component "configuration-service\nDeclaration skeleton" as CFG #EEEEEE
+ component "lifecycle-service\nMode / software-stop draft" as LC #EEEEEE
+ component "health-service\nAggregate reports draft" as HLT #EEEEEE
+ component "positioning-service\nFix / receiver sink draft" as POS #EEEEEE
+}
+package "Adaptation / simulation boundary" {
+ component "mcu-service\nPN / CAN / ISO-TP / source matching" as MCU
+ component "Privileged source / gate / CAN fixtures" as FIX
+ component "Scoped Linux netlink / UDP adapter" as LINUX
+}
+actor "Tester CLI" as CLI
+CLI --> ADA
+ADA --> RD : supplied route / profile / timing
+ADA --> MCU : PN resource API
+RD --> DIAG : local branch
+RD --> MCU : external transfer branch
+VD --> PWR : typed current read
+FIX --> PWR
+FIX --> VD
+FIX --> NET : gate / policy-fixture inputs
+NET --> LINUX
+TEL ..> VD
+TEL ..> POS
+TEL ..> MQTT
+NTRIP ..> POS
+NTRIP ..> NET
+MQTT ..> NET
+CFG ..> NET : owner adoption deferred
+LC ..> PWR : real gate integration deferred
+HLT ..> LC
+note bottom of RD
+RemoteDiag owns no durable cloud job queue/result DB.
+Future durable workflow owner remains TBD.
+MCU is distinct from external ECU simulator.
+end note
+legend
+White: executable service or implemented adapter/fixture.
+Grey / dashed: declaration, draft or deferred dependency.
+Native binderSocket Driver is shared IPC infrastructure,
+not a business owner. Lines show contracts, not raw direct sockets.
+endlegend
+@enduml

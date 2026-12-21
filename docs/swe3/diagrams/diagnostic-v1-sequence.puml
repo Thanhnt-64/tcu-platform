@@ -1,0 +1,62 @@
+@startuml
+hide footbox
+title Diagnostic V1 - separate processes, synchronous service APIs
+actor "CLI tester" as T
+participant "ADA\nADAV1Mgr" as A
+participant "RemoteDiag\nRemoteDiagV1" as R
+participant "MCU\nMCUMgr + CanTransport" as M
+participant "ECU simulator" as E
+note over A,M
+RPC uses native binderSocket Driver + authenticated Runtime.
+Diagram omits broker forwarding. SIMCAN is a userspace test backend.
+end note
+T -> A : Execute(logical ECU, UDS, absolute deadline)
+A -> A : validate / resolve / FIFO admission
+A -> M : GetCapabilities / AcquireNetwork(stable acquire ID)
+M --> A : READY lease + generations
+opt selected operation requires extended session
+  A -> R : Execute(1003, resolved route + lease)
+  R -> M : BeginTransfer
+  M -> E : CAN SF(1003)
+  E --> M : CAN SF(5003 + timing bytes)
+  R -> M : ReadChunk / AckRecords
+  M --> R : complete response record
+  R --> A : raw complete PDU + context
+  A -> A : validate preparation response
+  A -> R : Close
+  R -> M : CloseTransfer
+  M --> R : accepted; quiet guard continues internally
+  A -> A : wait guard before main transfer
+end
+A -> R : Execute(main UDS, route, source set, receive window)
+R -> M : BeginTransfer(operation ID, absolute lifetime)
+M -> E : actual SF or FF/CF request
+M --> R : handle + confirmed TX timestamp
+loop until complete PDU or configured receive deadline
+  E --> M : SF or FF/CF response frames
+  opt multiframe response
+    M -> E : FC(BS8, STmin5ms)
+  end
+  R -> M : ReadChunk(cursor, bounded wait)
+  M --> R : DATA record or NO_DATA
+  R -> R : validate header/source/offset; copy into assembly
+  opt DATA record copied
+    R -> M : AckRecords(through_sequence)
+  end
+  opt every2s after extended preparation
+    A -> M : SendMaintenance(functional3E80, <=100ms deadline)
+    M -> E : CAN SF(3E80), response suppressed
+  end
+end
+R --> A : complete raw PDU or partial bytes + timeout
+alt NRC78 received
+  A -> R : ContinueReceive(same context, bounded P2* window)
+  R -> M : ReadChunk / ACK, no main retransmit
+  R --> A : final PDU or timeout
+end
+A -> A : validate SID/DID/format; functional completion policy
+A -> R : Close or Cancel + Close
+R -> M : bounded control; no wait for drain
+A -> M : ReleaseNetwork
+A --> T : one final result(error, responses, partial_data)
+@enduml

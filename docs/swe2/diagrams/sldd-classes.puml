@@ -1,0 +1,39 @@
+@startuml
+skinparam classAttributeIconSize 0
+interface ISlddMgr
+class SlddDaemon {
+ +ListCommands()
+ +ExecuteCommand()
+ +Stop()
+}
+interface ISlddModule {
+ +RegisterCommands(registry)
+}
+class ADASlddModule
+class PowerSlddModule
+class SlddContext {
+ +binder
+}
+class CommandRegistry {
+ +Add(entry)
+ +Find(name)
+ +List()
+}
+class CommandDispatcher {
+ +Execute(request)
+}
+SlddDaemon ..|> ISlddMgr
+SlddDaemon *-- SlddContext
+SlddDaemon *-- CommandRegistry
+SlddDaemon *-- CommandDispatcher
+SlddDaemon *-- ISlddModule
+ADASlddModule ..|> ISlddModule
+PowerSlddModule ..|> ISlddModule
+ADASlddModule --> SlddContext
+PowerSlddModule --> SlddContext
+CommandDispatcher --> CommandRegistry
+note bottom of ISlddModule
+Modules owned for the whole dispatcher lifetime.
+Stop drains active handlers before module destruction.
+end note
+@enduml

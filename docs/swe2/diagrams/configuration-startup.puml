@@ -1,0 +1,43 @@
+@startuml
+title ConfigMgr startup — draft
+actor "Launcher / supervisor" as Boot
+participant "ConfigMgr\nroot / API" as Config
+participant ConfigValidateMgr as Validate
+participant "ConfigStoreMgr\n+ storage worker" as Store
+participant ConfigInputMgr as Input
+participant LifecycleMgr as Life
+
+Boot -> Config : Start process
+Config -> Config : Tạo managers và runtime\nMutation admission đóng
+Config -> Validate : Load trusted catalog
+Validate --> Config : Catalog / validation result
+Config -> Config : Mở control/error surface\nStore-dependent API chưa READY
+Config -> Store : Load / recover store
+
+alt Existing store hợp lệ
+    Store --> Config : Committed snapshot + receipts
+else Explicit fresh-install authority hợp lệ
+    Config -> Store : Provision trusted defaults thành R0
+    Store --> Config : Durable R0 hoặc lỗi
+else Store mất / hỏng / không hỗ trợ
+    Store --> Config : NOT_READY + reason
+end
+
+opt Catalog và committed store sẵn sàng
+    Config -> Config : Công bố data readiness\nCurrent owner actual cần reconcile
+    Life -> Config : GetConfig(Lifecycle scope) qua IPC
+    Config --> Life : Committed configuration
+    Life -> Life : Self-init và resync supervisor authority
+    Config -> Input : Đăng ký Lifecycle gate
+    Input -> Life : Subscribe + current snapshot
+    Life -->> Input : Current gate / authority context
+    Input -->> Config : Event cập nhật gate
+    Config -> Config : Cho mutation khi RUNNING hiện hành\nvà các admission checks hợp lệ
+end
+
+note over Config,Life
+Read readiness độc lập mutation admission.
+Gate UNKNOWN / STOPPING giữ mutation đóng.
+Catalog lỗi hoặc store chưa phục hồi giữ NOT_READY.
+end note
+@enduml

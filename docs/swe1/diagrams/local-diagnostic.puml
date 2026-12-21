@@ -1,0 +1,37 @@
+@startuml local-diagnostic
+title LOCAL-DIAG-1 - observable server behavior, not class/thread design
+start
+:Receive authorized local request from RemoteDiag;
+if (Local API/context/data ready?) then (yes)
+ :Validate SID and supported-service request format;
+ if (SID supported?) then (22 / 19 / 2C)
+  if (Service validation passes?) then (yes)
+   switch (Service)
+    case (22)
+     :Read coherent static/dynamic DID view;
+     :Compute complete response, enforce size limit;
+    case (19)
+     :Read coherent DTC/snapshot view;
+     :Count, list or snapshot identifiers;
+    case (2C)
+     :Validate complete definition/clear;
+     :Atomically append or clear RAM definitions;
+   endswitch
+   :Build positive result or applicable service NRC;
+  else (no)
+   :Build applicable format/subfunction NRC;
+  endif
+ else (unsupported)
+  :Build service-not-supported NRC;
+ endif
+ :Apply physical/functional and SPRMIB response rules;
+ if (Response suppressed?) then (yes)
+  :Return internal suppressed disposition, no UDS PDU;
+ else (no)
+  :Return complete UDS PDU with original request/source;
+ endif
+else (no)
+ :Return typed platform/backend error, no invented NRC;
+endif
+stop
+@enduml

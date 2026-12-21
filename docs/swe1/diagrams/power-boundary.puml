@@ -1,0 +1,46 @@
+@startuml
+title PowerMgr PWR-SIM-1 - proposed boundary (simulation only)
+left to right direction
+skinparam componentStyle rectangle
+
+actor "User / CLI" as CLI
+rectangle "Test infrastructure (outside workload group)" as INFRA {
+  component "Scenario harness\nsource state + ignition samples\nscoped abrupt-loss injection" as Harness
+}
+rectangle "Application / client layer" as APPS {
+  component "CLI adapter / client fixture\nproduction client adoption deferred" as Client
+}
+rectangle "Reusable platform core - one business service per process" as CORE {
+  component "PowerMgr\npower-service\ninput quality + epoch\nholds + idle eligibility" as PM
+  component "LifecycleMgr\nlifecycle-service\noperating mode + stop orchestration" as LM
+  component "Vehicle Data\nvehicle-data-service\nread-only ignition projection" as VD
+  component "HealthMgr\nhealth-service" as HM
+}
+rectangle "Simulated adaptation layer" as ADAPT {
+  component "Power input adapter\npart of PowerMgr implementation\nno extra daemon implied" as PA
+}
+
+CLI --> Client : read / authorized hold operations
+CLI --> Harness : authorized test-only scenarios
+Harness --> PA : latched supply + ignition\nproducer generation / revision
+PA --> PM : original receive context\nconnection state
+PM --> Client : snapshot + latest-state observation\ngeneration / revision / reasons
+Client --> PM : acquire / renew / release / query
+PM --> VD : canonical ignition\nsource timestamps + quality
+PM --> LM : PowerContext
+LM --> PM : observed stop gate\ngeneration / revision
+PM --> HM : own readiness / health
+LM --> Client : operating context / stop deadline
+Harness ..> CORE : abrupt terminate scoped model workloads\nno wait for PowerMgr or holds
+
+note bottom of PM
+  idle_eligible is an observation at a revision.
+  No physical sleep/power-off action in this profile.
+  A hold never extends LifecycleMgr's stop deadline.
+end note
+note bottom of ADAPT
+  No BBB GPIO/driver/suspend/reboot change.
+  Existing diagnostic MCU PN/CAN/ISO-TP scope unchanged.
+  IPC binding and class/thread design remain SWE.2.
+end note
+@enduml

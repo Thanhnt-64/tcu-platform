@@ -1,0 +1,22 @@
+@startuml
+skinparam componentStyle rectangle
+component "tcu-cli process" as CLI
+node "sldd-daemon process" {
+ component "Native ISlddMgr endpoint" as API
+ component "Dispatcher / frozen registry" as D
+ component "ADA SLDD module" as A
+ component "Power SLDD module" as P
+ API --> D
+ D --> A
+ D --> P
+}
+component "ada-service process" as ADA
+component "power-service process" as POWER
+CLI --> API : native binderSocket
+A --> ADA : typed ADAProxy
+P --> POWER : typed PowerMgrProxy
+note bottom of D
+Local command dispatch only; all RPC uses existing Driver.
+No business manager implementation linked into daemon.
+end note
+@enduml

@@ -1,0 +1,37 @@
+@startuml
+title ConfigMgr CFG-SIM-1 - proposed ownership
+left to right direction
+skinparam componentStyle rectangle
+actor "Operator / CLI" as CLI
+artifact "Trusted deployed catalog\nversioned types / defaults / policies" as CAT
+
+rectangle "Reusable platform core - dedicated business processes" as CORE {
+  component "ConfigMgr\nconfiguration-service\nvalidation + durable desired store\nowner target/status index" as C
+  component "LifecycleMgr\nstop gate / fixed stop deadline" as L
+  component "Other owners / fixture owners\nactual runtime settings\nactivation / job snapshot policy" as O
+}
+database "Private config store\nstore_id / global revision\nowner targets + operation receipts" as DB
+component "Owner-specific secret resolver\nruntime secret material outside Git" as SEC
+
+CLI --> C : authorized read / validate / propose\nexpected store/revision + operation identity
+CAT --> C : load static schema\nno online owner-registration cycle
+C --> DB : one atomic config + receipt commit
+DB --> C : committed snapshot / history facts
+C --> O : observe then fetch COMPLETE owner target\nstore / target revision / digest
+O --> C : authenticated reconcile/report\ninstance / session / sequence / actual ref
+O --> SEC : resolve logical secret reference
+L --> C : stop observed -> deny new mutation\nin-flight outcome may remain unknown
+C --> CLI : persisted outcome + per-owner status\nconfidence / pending reason
+CLI ..> O : separate authorized owner restart action\nnot performed by ConfigMgr
+
+note bottom of C
+  Desired changes only after durable commit.
+  PERSISTED != APPLIED.
+  One store commit is not global owner activation.
+end note
+note bottom of O
+  Whole owner snapshot for v1.
+  Mixed HOT/restart compares against ACTUAL runtime.
+  Active jobs / Power budget / Lifecycle deadline stay pinned.
+end note
+@enduml

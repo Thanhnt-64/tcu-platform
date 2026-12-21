@@ -1,0 +1,41 @@
+@startuml vehicle-data-flow
+title VD-SIM-1 Proposed - ownership, quality and ignition projection
+left to right direction
+actor "Laptop harness\nExternal sources mocked" as Harness
+rectangle "vehicle-data-service - one business process" {
+  component "Classic CAN adapter\n0x321 speed LE / 0x322 fuel BE\nBounded filter/ingress" as Adapter
+  component "Speed/fuel canonical state\nLast valid + monotonic ingress time\nvalue_status / last_input_status" as State
+  component "Ignition read-only projector\nOwner record + as_of retained\nSeparate current authority/cache ceiling" as Projection
+  component "Coherent snapshot / Read / Observe\nVD generation + revision\nBounded latest state, gap/resync" as API
+}
+component "power-service\nSole ignition writer\nOriginal input generation/revision/time\nCanonical quality assessment" as Power
+component "configuration-service\nWhole-owner desired target\nCP-006 adoption still open" as Config
+component "Lifecycle / supervisor\nStop authority" as Lifecycle
+actor "Read-only consumer / CLI" as Client
+component "SOME/IP app\nIndependent fixture" as SIP
+Harness --> Adapter : two original simulated CAN frames
+Harness --> Power : Power-owned simulation path
+Adapter --> State : attributable valid / invalid outcome
+State --> API : captured state, age at snapshot time
+Power --> Projection : authenticated current read / latest state
+Projection --> API : origin-preserving view + confidence
+Config ..> State : FIXED-V1 / full-owner activation contract
+Lifecycle --> API : observed stop closes admission
+Client --> API : ReadSignal / ReadSnapshot / ObserveState
+API --> Client : current snapshot / explicit gap or close
+note bottom of Projection
+No ignition CAN decoder or second writer.
+Equal-value Power inputs may be coalesced.
+Revalidate before cache ceiling; timeout means
+CACHE_UNCONFIRMED, not invented canonical STALE.
+end note
+note bottom of Adapter
+Unknown/unattributable malformed frame: drop/counter.
+Known invalid signal: preserve last-valid value/time.
+Flood drops do not fabricate input validation outcomes.
+end note
+note bottom of SIP
+No CAN/SOME-IP fusion or arbitration.
+No dependency required by VehicleData.
+end note
+@enduml

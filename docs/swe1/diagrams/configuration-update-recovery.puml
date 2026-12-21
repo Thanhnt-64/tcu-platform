@@ -1,0 +1,54 @@
+@startuml
+title ConfigMgr CFG-SIM-1 - commit, retry and activation
+actor "CLI" as CLI
+participant "ConfigMgr" as C
+database "Config store + operation receipt" as DB
+participant "Owner / fixture.mqtt" as O
+actor "Authorized owner operator" as OP
+
+== Atomic persistence, not owner activation ==
+CLI -> C : ProposeChange(expected store/R0, operation, not_after,\nendpoint change requiring restart)
+C -> C : auth / catalog / complete candidate validation\nreserve finite writer/history capacity
+C -> DB : CAS expected R0; atomic config R1 + receipt
+DB --> C : durable commit confirmed
+C -x CLI : PERSISTED reply lost
+C --> O : target available R1 (best effort notification)
+O -> C : fetch full owner target R1 / reconcile
+O -> O : compare R1 vs actual R0\nendpoint differs -> WAIT_RESTART
+O --> C : report current actual R0 / WAIT_RESTART R1
+
+== Manager restart and exact retry ==
+C -> C : simulated restart; new manager instance
+C -> DB : recover same store / revisions / receipts
+DB --> C : R1 + original operation outcome
+C -> C : current owner knowledge UNKNOWN until reconcile
+CLI -> C : retry SAME operation + expected R0 + content
+C --> CLI : original PERSISTED R1 + current owner status\nno new commit or automatic restart
+O -> C : authenticated reconcile / current instance + actual R0
+
+== A later HOT patch must not bypass pending restart ==
+CLI -> C : new operation expected R1\nchange same-owner publish interval HOT
+C -> DB : atomic desired R2 + receipt
+DB --> C : durable commit R2
+C --> CLI : PERSISTED R2 (activation still separate)
+O -> C : fetch FULL owner target R2
+O -> O : compare R2 against ACTUAL R0\nendpoint still differs -> WAIT_RESTART
+O --> C : actual R0; WAIT_RESTART for R2
+OP -> O : separate authorized owner restart
+O -> C : new instance reconcile / fetch current target R2
+O -> O : cold initialize full R2 / resolve secret ref\nactivate and report actual state
+O --> C : authenticated session / sequence / actual R2 digest
+C -> C : actual matches current target -> APPLIED / LIVE
+
+note over C,DB
+  not_after limits admission of unknown operations.
+  After admission, disk/fsync can outlive caller timeout.
+  OUTCOME_UNKNOWN requires query; timeout is not rollback proof.
+end note
+note over C,O
+  Old-session or out-of-order reports are rejected.
+  Old-target current-session reports may update actual history,
+  never mark a newer desired target APPLIED.
+  No atomic activation guarantee across independent processes.
+end note
+@enduml

@@ -1,0 +1,113 @@
+{
+  "profile_id": "MCU-SIM-1",
+  "api_major": 1,
+  "profile_revision": 1,
+  "networks": [
+    {
+      "network_id": "PN_CAN_1",
+      "bus_id": 1,
+      "channel": "CAN_1",
+      "interface": "vcan0"
+    },
+    {
+      "network_id": "PN_CAN_2",
+      "bus_id": 2,
+      "channel": "CAN_2",
+      "interface": "vcan1"
+    }
+  ],
+  "responders": [
+    {
+      "responder_id": 1,
+      "name": "ECU_A",
+      "bus_id": 1,
+      "request_can_id": "7E0",
+      "response_can_id": "7E8"
+    },
+    {
+      "responder_id": 2,
+      "name": "ECU_B",
+      "bus_id": 1,
+      "request_can_id": "7E1",
+      "response_can_id": "7E9"
+    },
+    {
+      "responder_id": 257,
+      "name": "ECU_C",
+      "bus_id": 2,
+      "request_can_id": "7E0",
+      "response_can_id": "7E8"
+    }
+  ],
+  "functional_groups": [
+    {
+      "bus_id": 1,
+      "group_id": 1,
+      "request_can_id": "7DF",
+      "responders": [
+        1,
+        2
+      ]
+    },
+    {
+      "bus_id": 2,
+      "group_id": 1,
+      "request_can_id": "7DF",
+      "responders": [
+        257
+      ]
+    }
+  ],
+  "limits": {
+    "main_transfers": 1,
+    "branches": 2,
+    "responders": 8,
+    "pdu_bytes": 4095,
+    "functional_tx_bytes": 7,
+    "api_chunk_bytes": 256,
+    "retained_pdu_bytes": 65536,
+    "retained_pdu_count": 32,
+    "data_descriptors": 512,
+    "nonterminal_events": 32,
+    "reserved_terminal_records": 1,
+    "control_message_bytes": 65536,
+    "lease_tokens": 64,
+    "network_idempotency_records": 1024,
+    "transfer_idempotency_records": 1024,
+    "identifier_ascii_bytes": 64,
+    "lease_token_ascii_bytes": 128,
+    "idempotency_entry_bytes": 4096
+  },
+  "timers_ms": {
+    "lease": 120000,
+    "renew_interval": 30000,
+    "owner_disconnect_grace": 5000,
+    "network_fixture_ready_delay": 50,
+    "network_start_deadline": 1500,
+    "acquire_call_ceiling": 2000,
+    "network_stop_grace": 100,
+    "begin_tx_budget": 5000,
+    "max_main_lifetime": 30000,
+    "max_read_wait": 1000,
+    "control_cancel_close": 100,
+    "terminal_retention": 5000,
+    "quiet_guard": 200,
+    "max_quarantine": 2000,
+    "max_transfer_pin": 32000,
+    "tombstone_retention": 300000
+  },
+  "transport": {
+    "classic_can_dlc": 8,
+    "can_id_bits": 11,
+    "normal_addressing": true,
+    "rx_fc_bs": 8,
+    "rx_fc_stmin_hex": "05",
+    "rx_fc_wftmax": 0,
+    "tx_padding_hex": "00",
+    "requested_rcvbuf_bytes": 16384,
+    "requested_sndbuf_bytes": 16384,
+    "max_effective_buffer_per_direction": 32768,
+    "max_transport_sockets": 10,
+    "max_kernel_pdu_allocation_bytes": 32768
+  }
+}

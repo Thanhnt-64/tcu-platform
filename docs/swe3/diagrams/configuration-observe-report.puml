@@ -1,0 +1,53 @@
+@startuml
+title ConfigMgr — initial subscription / successor stream / report (draft)
+participant "Consumer via Proxy/binding" as Consumer
+participant "Local IConfigListenMgr" as Listener
+participant "ConfigMgr / verified provider" as Root
+participant ConfigApplyStatusMgr as Tracker
+participant ConfigSubMgr as Sub
+participant ConfigStoreMgr as Store
+
+Consumer -> Consumer : RegisterLocalListener before RPC
+Consumer -> Root : ObserveConfigChange(scope, binding ID, optional OwnerHello)
+Root -> Root : Authorize / derive peer route from trusted context
+opt Participating owner requests report session
+  Root -> Tracker : OpenSession(context, hello, catalog, snapshot)
+  Tracker --> Root : New session, not LIVE evidence
+end
+Root -> Sub : Reserve(context, route, optional session)
+Sub --> Root : Pending subscription receipt
+critical Attach/capture uses committed publication authority
+  Root -> Store : AttachObserverAndCapture(context, request, receipt)
+  Store -> Store : Capture target while pending successor buffering is active
+  Store --> Root : Immutable captured snapshot
+end
+Root -> Root : ComposeViewForSnapshot(scope, captured)
+Root -> Sub : InstallInitial(receipt, coherent view)
+par Registration response
+  Root --> Consumer : Token / optional report session
+else Initial delivery outside locks
+  Sub ->> Listener : onConfigChanged(initial view) via client binding
+end
+
+note over Root,Sub
+Concurrent commit is retained/coalesced behind initial delivery.
+Failed registration cancels reservation and retires session/binding.
+end note
+
+... Later committed target / actual update ...
+Sub ->> Listener : onConfigChanged(full latest view)
+Listener -> Consumer : Owner business handles configuration
+opt Owner/config requires confirmation
+  Consumer -> Root : ReportApplied(actual / attempt / current session / sequence)
+  Root -> Tracker : AcceptReport(trustedContext, report)
+  Tracker --> Root : Valid ReportReceipt or stale/invalid error
+  Root -> Sub : OnOwnerFactsChanged(owner) for accepted report
+  Root --> Consumer : Report reception result
+end
+
+note over Root,Tracker
+Notify success is not apply confirmation.
+Valid old-target report never marks a newer target APPLIED.
+Unobserve/disconnect retire exact token/session and drain references.
+end note
+@enduml

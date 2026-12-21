@@ -1,0 +1,8 @@
+{
+  "profile": "NET-SIM-1 scoped Linux",
+  "status": "BLOCKED",
+  "tests": [],
+  "review": "main-authored/self-review; not independent or target acceptance",
+  "reason": "CAP_NET_ADMIN/NET_RAW/SYS_ADMIN or iproute2/sysctl unavailable; no namespace mutations attempted",
+  "host_route_unchanged": true
+}

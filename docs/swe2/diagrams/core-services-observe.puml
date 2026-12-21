@@ -1,0 +1,28 @@
+@startuml
+title Bounded native reverse callback with initial/successor fence
+actor Consumer
+participant "Consumer listener Stub" as Listener
+participant "Owner native Stub / manager" as Owner
+participant "Owner state / observer slots" as State
+participant "Notifier worker" as Notify
+Consumer -> Owner : Observe(listener_name)
+Owner -> State : under publication mutex:\ncapture initial R + reserve latest slot
+State --> Owner : subscription, R, valid_until
+Owner --> Consumer : initial snapshot R
+Owner -> State : meaningful update R+1
+State -> State : coalesce latest R+1\nwhile activation pending
+Consumer -> Owner : Activate(subscription, R)\nafter initial reply received
+Owner -> State : validate caller endpoint + fence
+Notify -> State : take pending latest, unlock
+Notify -> Listener : OnChanged(subscription, R+1, lease)\ntyped native RPC, bounded50ms
+Listener --> Notify : IPC delivery acknowledgement
+loop at most500ms between confidence checks
+ Consumer -> Owner : CheckObservation(subscription)
+ Owner --> Consumer : current lease / RESYNC_REQUIRED
+end
+note over Consumer,Notify
+Expiry, callback failure, peer loss or unknown continuity:
+consumer marks stream unconfirmed and resyncs.
+This is transport confidence, not business apply confirmation.
+end note
+@enduml

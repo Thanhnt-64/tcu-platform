@@ -1,0 +1,28 @@
+@startuml system-overview
+ title TCU logical overview - Proposed
+skinparam componentStyle rectangle
+package "External systems" {
+  component "ECU simulators\nCAN / Ethernet" as ECU
+  component "MQTT broker + backend" as CLOUD
+  component "NTRIP caster" as CASTER
+}
+node "BeagleBone Black / Ubuntu" {
+  component "Application\nTelemetry / NTRIP / UDS / SOME-IP" as APP
+  component "Platform / Core\nConnectivity / Vehicle state / Positioning\nJobs / Persistence" as CORE
+  component "Hardware-facing\nModem / Wi-Fi / GNSS / CAN / MCU bridge" as HAL
+  component "Linux drivers and network stack" as OS
+  APP --> CORE
+  CORE --> HAL
+  HAL --> OS
+  APP --> OS : Network sockets
+}
+component "Hardware / simulators\nAvailability pending inventory" as HW
+OS -- HW
+APP <--> CLOUD : MQTT
+APP <--> CASTER : NTRIP
+ECU <--> OS : CAN / Ethernet
+note bottom of CORE
+  Logical capabilities, not committed process boundaries.
+  Connectivity manages policy/routes, not packet forwarding.
+end note
+@enduml

@@ -1,0 +1,127 @@
+{
+  "profile": "DIAGNOSTIC-NATIVE-BINARY + SIMCAN-USERSPACE-V1",
+  "started_mono_ns": "1441427806854",
+  "updated_mono_ns": "1862777589023",
+  "long_enabled": true,
+  "external_enabled": false,
+  "case_filter": [
+    "DV2-LONG"
+  ],
+  "results": [
+    {
+      "id": "DV2-LONG",
+      "status": "PASS",
+      "detail": "actual420.7s:120s expiry;1024Begin/1025reject/noTX replay;300s Begin/cancelled/held acquisition eviction, duplicateRelease+unrelatedPN1 traffic cannot extend;firstReleaseafterexpiry140s preserves120s anchor;420s eviction/oldtoken rejected/new unique IDs",
+      "elapsed_ms": 421200.967
+    },
+    {
+      "id": "DV2-LOCAL-22",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-DYNAMIC",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-SUPPRESS",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUALITY",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-DTC",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-CORRUPT",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-REPLAY",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-RETENTION",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-COUNT",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-BYTES",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-QUOTA-DESCRIPTORS",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-NET-CAPACITY",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-GUARD",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-DISCONNECT",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-ADA-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-TX-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV2-SHUTDOWN",
+      "status": "NOT_RUN",
+      "detail": "filtered, --long not enabled, or stopped after failure",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "protocol1:errno97:Address family not supported by protocol; protocol6:errno97:Address family not supported by protocol",
+      "elapsed_ms": 0
+    }
+  ],
+  "credentials": "ephemeral environment only; no keys/tokens included"
+}

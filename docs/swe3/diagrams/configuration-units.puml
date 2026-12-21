@@ -1,0 +1,83 @@
+@startuml
+title ConfigMgr — detailed units and intended ownership (draft)
+left to right direction
+skinparam classAttributeIconSize 0
+
+package "Public API / consumer binding" {
+  interface IConfigMgr
+  interface IConfigListenMgr {
+    +onConfigChanged(notification)
+  }
+  interface IConfigClientBinding
+  class ConfigMgrProxy
+  class ConfigCodec
+  ConfigMgrProxy ..|> IConfigMgr
+  ConfigMgrProxy --> IConfigClientBinding : shared binding
+  ConfigMgrProxy ..> ConfigCodec
+  IConfigClientBinding --> IConfigListenMgr : local registry / callback
+}
+
+package "Config-service" {
+  interface IConfigProvider
+  class ConfigMgr {
+    +Start(options)
+    +HandleMainEvent(event)
+    +BeginStop(context)
+    +FinishStop(context)
+    +eight provider operations
+  }
+  class ConfigMgrStub {
+    +Invoke(method, payload, evidence)
+    -Dispatch(method, request, trustedContext)
+  }
+  interface IServerContextVerifier
+  class ConfigInputMgr
+  class ConfigValidateMgr
+  class ConfigStoreMgr
+  class ConfigSubMgr
+  class ConfigApplyStatusMgr
+  class StorageWorker
+  class AdmissionGate
+  interface IConfigStorageBackend
+  class SqliteConfigStorage
+  interface IExecutionContext
+  class SocketLooperExecutor
+  interface INotificationTransport
+  interface IPlatformEventSource
+
+  ConfigMgr ..|> IConfigProvider
+  ConfigMgrStub --> IConfigProvider : verified invocation
+  ConfigMgrStub --> IServerContextVerifier
+  ConfigMgrStub ..> ConfigCodec
+  ConfigMgr *--> ConfigInputMgr : Impl owns shared sink
+  ConfigMgr *--> ConfigValidateMgr : Impl owns
+  ConfigMgr *--> ConfigStoreMgr : Impl owns
+  ConfigMgr *--> ConfigSubMgr : Impl owns
+  ConfigMgr *--> ConfigApplyStatusMgr : Impl owns
+  ConfigMgr *--> StorageWorker : Impl owns
+  ConfigMgr *--> AdmissionGate : Impl owns
+  ConfigInputMgr --> IPlatformEventSource
+  ConfigInputMgr --> IExecutionContext : main post
+  ConfigStoreMgr --> ConfigValidateMgr
+  ConfigStoreMgr --> ConfigSubMgr : publication ordering
+  ConfigStoreMgr --> StorageWorker
+  ConfigStoreMgr --> AdmissionGate
+  StorageWorker --> AdmissionGate : final admission
+  StorageWorker --> IExecutionContext : storage post
+  StorageWorker *--> IConfigStorageBackend
+  SqliteConfigStorage ..|> IConfigStorageBackend
+  SocketLooperExecutor ..|> IExecutionContext
+  ConfigSubMgr --> INotificationTransport
+}
+
+note bottom of ConfigMgr
+Private Impl layouts and concrete function bodies are not implemented.
+Ownership arrows describe the working design, not constructed objects.
+Root/provider receives trusted server context; client API does not supply it.
+end note
+
+note bottom of SocketLooperExecutor
+Adapts existing Looper/Handler from SocketDesignService.
+Native bridge and concurrent Stub dispatch remain integration work.
+end note
+@enduml

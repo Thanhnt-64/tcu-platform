@@ -1,0 +1,39 @@
+@startuml lifecycle
+title SYS.3 target Lifecycle coordination (draft, not current runtime)
+actor "Authorized operator / fixture" as USER
+participant "Outside supervisor / enforcer" as SUP
+participant "LifecycleMgr (planned)" as LIFE
+participant "PowerMgr" as POWER
+participant "Owner services / apps" as OWN
+participant "Outside exit observer" as OBS
+USER -> LIFE : RequestSoftwareStop(immutable operation / scope / not_after)
+LIFE -> SUP : Admit stop intent / manifest / control epoch
+SUP -> SUP : Pin accepted_at=t0 and shared deadline=t0+5s
+SUP --> LIFE : Accepted record / immutable deadline
+LIFE --> USER : Acceptance or queryable uncertain outcome
+LIFE -> POWER : STOPPING gate (observed asynchronously)
+POWER -> POWER : Block new acquire/renew; holds do not extend stop
+LIFE -> OWN : Prepare/drain within remaining shared budget
+OWN -> OWN : Owner-specific bounded cancel / durable commit / cleanup
+OWN --> LIFE : Owner cleanup outcome (not process-exit proof)
+opt Lifecycle crashes after admission
+ SUP -> SUP : Keep original latch/deadline if supervisor survives
+ USER -> SUP : Query existing stop record, do not rearm
+end
+SUP -> OWN : Enforce remaining processes by original deadline
+SUP -> LIFE : Stop coordinator within same scope
+OBS -> SUP : Confirm exit of manifest process instances
+SUP --> USER : GRACEFUL / FORCED / INCOMPLETE at deadline
+note over SUP, OBS
+Admission target1s is separate from5s after acceptance.
+Do not claim5s from request if admission consumed extra time.
+Late exit evidence does not rewrite the frozen deadline verdict.
+Supervisor/observer are outside TCU workload/Driver dependency.
+end note
+note over POWER, OWN
+Current core implementation uses authenticated fixture gate only.
+Lifecycle runtime, supervisor units, Health/Config adoption and
+full stop/abrupt-loss campaigns remain planned.
+Source LOST is distinct from ignition OFF and observed process exit.
+end note
+@enduml

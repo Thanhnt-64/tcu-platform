@@ -1,0 +1,43 @@
+@startuml
+title POS-SIM-1 — GNSS current / history / GGA-input semantics (Proposed)
+autonumber
+participant "External GNSS simulator" as Source
+participant "Positioning\npositioning-service" as Pos
+participant "Local CLI / consumer" as Client
+participant "Future NTRIP App\nDEFERRED" as Ntrip
+
+Source -> Pos: Authenticated source handshake\nproducer instance + current session
+Pos -> Pos: Select current source context\ncurrent UNAVAILABLE; no history promoted
+Client -> Pos: GetCurrentFix
+Pos --> Client: Atomic snapshot\nposition=null, UNAVAILABLE
+Source -> Pos: Usable simulated report, new sequence\nlat/lon/altitude/speed + separate UTC quality
+Pos -> Pos: Pin complete-report TCU ingress BEFORE queue/validation\nvalidate; accept before ingress+1000ms, retain pinned origin
+Client -> Pos: ObserveFix atomic Get-and-Observe
+Pos -> Pos: Snapshot revision R + successor fence\nsame owner state-order boundary
+Pos --> Client: Current usable; origin age + source_simulated\ninstance/revision/evaluated_at
+Ntrip -> Pos: GetGGAInputs
+Pos --> Ntrip: Typed current inputs if age <3s and UTC valid\nNo sentence/builder/cadence implementation
+Source -> Pos: NO_FIX (valid report), position=null
+Pos -> Pos: Current unusable immediately\nretain last-valid position/time as history
+Pos --> Client: Full successor base_revision=R, revision=W\nor NO_FIX already in initial snapshot; no boundary gap
+Ntrip -> Pos: GetGGAInputs
+Pos --> Ntrip: POSITION_UNUSABLE; no candidate
+Client -> Pos: GetLastValidFix
+Pos --> Client: historical=true + original time/context\nNever current eligibility
+Source -> Pos: Malformed report
+Pos -> Pos: last_input=INVALID + counter\naccepted report/last-valid time unchanged
+Pos --> Source: Typed field/schema error
+Client -> Pos: Read at now-last-valid >=3000ms
+Pos --> Client: position freshness STALE; current unusable\nUTC/IPC receipt never resets age
+Source -> Pos: Producer restart / disconnect
+Pos -> Pos: Invalidate current source authority\nnew authenticated session + new report required
+Client -> Pos: ObserveFix reconnect
+Pos --> Client: Atomic snapshot + successor fence; bounded coalescing\nduplicate<=R ignored; unproven continuity GAP/close+resync
+
+note over Pos,Ntrip
+Positioning owns fix and one receiver adapter.
+Caster health, GGA send5s and PARKED policy belong to future NTRIP.
+Caster failure never fabricates GNSS NO_FIX.
+Product/integration tests NOT RUN.
+end note
+@enduml

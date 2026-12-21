@@ -1,0 +1,60 @@
+@startuml
+title ConfigMgr — component view (working draft)
+left to right direction
+skinparam componentStyle rectangle
+
+rectangle "Consumer process" {
+  component Consumer
+  component ConfigMgrProxy as Proxy
+  interface IConfigMgr as ClientAPI
+  interface IConfigListenMgr as Listener
+  Consumer --> ClientAPI
+  Proxy ..|> ClientAPI
+}
+component "IPC Driver process" as Driver
+component "External platform services\nLifecycle gate / session events" as External
+
+rectangle "Config-service process" {
+  component ConfigMgrStub as Stub
+  interface IConfigProvider as Provider
+  component "ConfigMgr\nRoot + API coordination" as Root
+  component ConfigInputMgr as Input
+  component ConfigStoreMgr as Store
+  component ConfigValidateMgr as Validate
+  component ConfigSubMgr as Sub
+  component ConfigApplyStatusMgr as Tracker
+  component "StorageWorker\nStorageLooper / separate thread" as Worker
+  database "Embedded private store" as DB
+
+  Stub --> Provider : verified context + typed call
+  Root ..|> Provider
+  Root --> Store
+  Root --> Validate
+  Root --> Sub
+  Root --> Tracker
+  Input --> Root : post main event
+  Store --> Validate
+  Store --> Worker : storage jobs
+  Worker --> DB
+  Worker --> Store : owned completion
+  Store --> Sub : committed-state publication
+
+  note bottom of Root
+    MainLooper handles timers and internal/external events.
+    RPC methods execute on the service executor.
+    Mutable shared state requires synchronization.
+  end note
+}
+
+Proxy --> Driver : RPC
+Driver --> Stub : route request
+Sub --> Driver : notification
+Driver --> Listener : local callback via consumer binding
+External --> Driver : subscribed event
+Driver --> Input : callback ingress
+
+note bottom of Provider
+Client API and server provider expose the same 8 operations.
+Provider adds trusted context; this is not another process/service.
+end note
+@enduml

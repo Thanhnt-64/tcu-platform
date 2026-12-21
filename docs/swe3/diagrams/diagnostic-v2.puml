@@ -1,0 +1,38 @@
+@startuml
+skinparam componentStyle rectangle
+actor "CLI tester" as Tester
+package "Application boundary" {
+  component "ADA\nvalidation / queue / session" as ADA
+}
+package "Platform services - separate processes" {
+  component "RemoteDiag\nroute / API chunk assembly" as RD
+  component "Diagnostic\nLOCAL-DIAG-1" as DIAG
+  database "SQLite\nDTC + captured fixtures" as DB
+}
+package "MCU adaptation process" {
+  component "MCUMgr\nPN leases / transfers / guard" as MCU
+  interface ICanTransport as IFACE
+  component "KernelCanTransport\nCAN_ISOTP + raw observer" as KERNEL
+  component "CanTransport\nSIMCAN userspace ISO-TP" as SIM
+}
+cloud "ECU simulators\nvcan or loopback frame bus" as ECU
+Tester --> ADA : Execute
+ADA --> RD : Execute / Continue / Cancel / Close
+ADA --> MCU : PN + exact maintenance
+RD --> DIAG : LOCAL RPC, no MCU
+DIAG --> DB : atomic durable dataset
+RD --> MCU : EXTERNAL transfer / read / ACK
+MCU --> IFACE
+KERNEL -up-|> IFACE
+SIM -up-|> IFACE
+KERNEL --> ECU : actual SocketCAN
+SIM --> ECU : actual simulated CAN frames
+note bottom of RD
+Service RPC uses native binderSocket Driver.
+Local suppression produces no UDS PDU.
+end note
+note bottom of KERNEL
+Cloud AF_CAN unavailable: runtime test BLOCKED.
+No silent fallback from kernel to SIMCAN.
+end note
+@enduml

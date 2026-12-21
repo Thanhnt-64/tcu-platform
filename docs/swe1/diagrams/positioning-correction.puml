@@ -1,0 +1,53 @@
+@startuml
+title POS-SIM-1 — CorrectionSink origin age / generation / staging (Proposed)
+autonumber
+participant "Future NTRIP App\nDEFERRED" as Ntrip
+participant "SocketDesignService IPC\nbinding / quotas OPEN" as IPC
+participant "Positioning CorrectionSink\nsole receiver adapter owner" as Sink
+participant "External receiver simulator" as Receiver
+
+Sink -> Receiver: Establish receiver context
+Sink -> Sink: New sink_generation
+Ntrip -> Sink: ObserveSinkHealth atomic Get-and-Observe
+Sink -> Sink: Snapshot revision R + successor fence\nsame owner state-order boundary
+Sink --> Ntrip: Initial snapshot R + observation session
+Ntrip -> IPC: OpenCorrectionStream\nauthenticated sender + profile + boot/clock
+IPC -> Sink: Current authenticated caller/session
+Sink -> Sink: Validate current sink/profile/clock\nissue bound stream context/generation
+Sink --> Ntrip: Context + sink generation + handshake_at
+Ntrip -> Ntrip: Future HTTP/RTCM framing + CRC24Q\nfirst complete ingress timestamp immutable
+note over Ntrip,IPC
+Future sender/parser/IPC bucket <=32 frames /32768 bytes.
+Count all application-controlled copies/fragments.
+No implemented NTRIP session is claimed.
+end note
+Ntrip -> IPC: Complete validated frame <=1029 bytes\norigin ingress + boot + stream/sink/profile
+IPC -> Sink: SubmitCorrectionFrame\norigin timestamp unchanged
+Sink -> Sink: Validate auth/context/length/age\nreserve sink quota <=32 frames /32768 bytes
+alt unknown/retired context or age >=2000ms
+  Sink --> Ntrip: Typed rejection + bounded counters\nno timestamp/generation rewrite
+else eligible and capacity available
+  Sink --> Ntrip: ADMITTED (not delivery proof)
+  Sink -> Sink: Dequeue/recheck original deadline\nmin(admission+100ms, ingress+2000ms)
+  alt complete bounded write before deadline
+    Sink -> Receiver: Complete frame; progress expiry checks
+    Receiver --> Sink: Complete handoff evidence
+    Sink -> Sink: DELIVERED; retain origin and completed_at\ndelivery STALE when elapsed >=5000ms
+  else backpressure / partial interruption / expiry
+    Sink -> Receiver: Abort/close; discard incomplete frame
+    Sink -> Sink: Revoke sink + stream, drop pending\ncount interruption, never report DELIVERED
+    Sink --> Ntrip: New sink context required; discard pending
+  end
+end
+Receiver -> Sink: Disconnect / reset
+Sink -> Sink: Revoke old sink + bound stream generations\ndrop all pending correction
+Sink --> Ntrip: Full invalidation successor baseR/revisionW\nor invalidation already in initial snapshot
+Ntrip -> Ntrip: Ignore duplicate<=applied revision\nunproven continuity GAP/close + atomic resync
+Ntrip -> Ntrip: Drop sender/parser staging\nnew handshake requires post-handshake ingress
+note over Ntrip,Sink
+Aggregate staged correction <=65536 bytes, not64KiB each.
+No RTCM persistence/replay. IPC receipt never refreshes2s age.
+Shared original-ingress-to-complete <=200ms requires future integration.
+NTRIP receive freshness and sink delivery freshness are distinct.
+end note
+@enduml

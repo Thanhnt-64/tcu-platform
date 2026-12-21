@@ -1,0 +1,157 @@
+{
+  "profile": "SIMCAN-USERSPACE-V1",
+  "case_filter": [
+    "DV1-24"
+  ],
+  "exhaust_id_cache": false,
+  "started_mono_ns": "3176338567251",
+  "ended_mono_ns": "3176583178110",
+  "results": [
+    {
+      "id": "DV1-24",
+      "status": "PARTIAL",
+      "detail": "MCU SIGTERM during long RX after8CF completed in3.4ms; exit0/pending Read=transport disconnected; all3services stopped within6s allowance, not universal5s proof",
+      "elapsed_ms": 172.309
+    },
+    {
+      "id": "DV1-01",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-02",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-03",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-04",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-05",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-06",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-07",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-08",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-09",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-10",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-11",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-12",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-13",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-14",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-15/16",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-17",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-19",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-21",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-20",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-22",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-23",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "DV1-18",
+      "status": "NOT_RUN",
+      "detail": "excluded by --only filter",
+      "elapsed_ms": 0
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "AF_CAN/SocketCAN/CAN_ISOTP unavailable in selected Cloud",
+      "elapsed_ms": 0
+    }
+  ],
+  "kernel_integration": "BLOCKED; AF_CAN errno97 in selected Cloud",
+  "credentials": "ephemeral process environment; keys/tokens excluded from report"
+}

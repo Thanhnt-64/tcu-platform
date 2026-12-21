@@ -1,0 +1,14 @@
+# Local output and sensitive material
+/build/
+/work/
+*.log
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+
+/logs/
+
+# Python tool bytecode
+__pycache__/

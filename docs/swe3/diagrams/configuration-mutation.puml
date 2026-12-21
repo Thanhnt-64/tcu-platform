@@ -1,0 +1,72 @@
+@startuml
+title ConfigMgr — mutation / receipt / publication (draft)
+actor "Caller via Proxy/binding" as Caller
+participant ConfigMgrStub as Stub
+participant "ConfigMgr / provider" as Root
+participant ConfigStoreMgr as Store
+participant ConfigValidateMgr as Validate
+participant StorageWorker as Worker
+participant AdmissionGate as Gate
+participant IConfigStorageBackend as Backend
+participant ConfigSubMgr as Sub
+participant "Consumer listener" as Listener
+
+Caller -> Stub : ProposeChange encoded request + binding evidence
+Stub -> Stub : Verify context / decode
+Stub -> Root : ProposeChange(trustedContext, request)
+Root -> Root : Authorize all affected owners
+Root -> Store : ProposeChange(context, immutableRequest)
+Store -> Store : Lookup retained/in-flight identity + content
+
+alt Exact retained / in-flight retry
+  Store --> Root : Same receipt or join/query outcome
+  Root --> Stub : Existing operation result
+  Stub --> Caller : Encoded result
+else New operation eligible for checks
+  Store -> Validate : BuildCandidate(context, request, baseline)
+  Validate --> Store : Candidate or validation error
+  alt Candidate invalid / required owner proof missing
+    Store --> Root : Typed validation error / pending reason
+    Root --> Stub : Result
+    Stub --> Caller : Encoded error
+  else Candidate valid and capacity reserved
+    Store -> Worker : Submit(owned CommitWork)
+    Worker --> Store : future<StorageCommitOutcome>
+    note over Store,Worker
+      Only RPC worker may await this completion within budget.
+      MainLooper / I/O / StorageLooper must keep progressing.
+    end note
+    Worker -> Gate : Admit(work)
+    Gate --> Worker : Ticket or admission rejection
+    alt Admitted
+      Worker -> Backend : Commit(work, ticket)
+      Backend -> Backend : Transaction: recheck CAS + config/revisions/receipt
+      Backend --> Worker : Confirmed receipt / no-commit / uncertain
+    else Rejected before effect
+      Worker -> Worker : Complete as DefinitiveNoCommit
+    end
+    Worker -->> Store : Fulfill future exactly once
+    alt Durability confirmed
+      critical Committed-state publication order
+        Store -> Store : PublishCommitted(receipt, snapshot)
+        Store -> Sub : OnCommitted(snapshot), queue latest
+      end
+      par RPC result
+        Store --> Root : Durable receipt
+        Root --> Stub : Result<CommitReceipt>
+        Stub --> Caller : PERSISTED outcome
+      else Observer delivery outside lock
+        Sub ->> Listener : onConfigChanged(full latest view) via IPC
+      end
+    else Confirmed rejection or uncertain storage outcome
+      Store --> Root : Typed failure / OUTCOME_UNKNOWN
+      Root --> Stub : Result
+      Stub --> Caller : Error / query same operation identity
+      note right of Store
+        Unknown persistence blocks new mutations until recovery.
+        Do not publish candidate or promise rollback.
+      end note
+    end
+  end
+end
+@enduml

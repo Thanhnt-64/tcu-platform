@@ -1,0 +1,40 @@
+@startuml network-failover
+title SYS.3 Linux route effect and independent future app recovery
+participant "Isolated fault harness" as TEST
+participant "Linux tcu-core namespace" as OS
+participant "connectivity-service(linux)" as NET
+participant "Controlled UDP fixtures" as PEER
+participant "Consumer / future MQTT-NTRIP app" as APP
+TEST -> OS : Provision fixed veth / source tables / protected set before startup
+NET -> OS : Pin scope identity; inspect links / addresses / rules / routes
+NET -> PEER : 2targets/path, source-device bound probes
+PEER --> NET : correlated on-time echo or failed / missing slot
+TEST -> OS : Down wifi-sim0 or inject reachability loss
+NET -> NET : Observed readiness loss immediate; probe loss uses3rounds
+NET -> NET : Select candidate; pin decision / evidence / gate / expiry
+NET -> OS : Recheck fingerprint and current decision before effect
+NET -> OS : Replace only owned default (protocol186 / metric4242)
+alt Kernel ACK / verification outcome uncertain
+ NET -> OS : Read-only reconcile; no blind write replay
+ NET -> NET : Preserve earliest effect lower bound and original deadline
+else Route acknowledged
+ NET -> OS : Fresh route dump + unbound kernel FIB lookup
+ NET -> PEER : New unbound UDP canary
+ PEER --> NET : echo with expected source / egress
+ NET -> NET : Publish verified effect only after evidence
+ NET -> APP : Current status / generation (bounded observation contract)
+end
+opt App implementation added later
+ APP -> APP : Recreate affected protocol session with separate recovery budget
+end
+TEST -> OS : Capture actual headers on both paths; compare protected routes/rules
+TEST -> OS : Restore Wi-Fi
+NET -> NET : Require30s continuous preferred-path evidence before return
+note over TEST, APP
+Actual Linux path is BLOCKED on Cloud without capabilities.
+Policy fixture never marks verified effect / NETWORK_AVAILABLE.
+2s decision-to-route and500ms actual-effect-to-publish remain targets;
+late verification cannot reset their markers or prove parent timing.
+No modem/RF or current MQTT/NTRIP app acceptance.
+end note
+@enduml

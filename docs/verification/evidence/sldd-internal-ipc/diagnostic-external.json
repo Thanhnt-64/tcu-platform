@@ -1,0 +1,155 @@
+{
+  "profile": "DIAGNOSTIC-NATIVE-BINARY + SIMCAN-USERSPACE-V1",
+  "started_mono_ns": "47800954039278",
+  "updated_mono_ns": "47831888868272",
+  "long_enabled": false,
+  "external_enabled": true,
+  "case_filter": [],
+  "results": [
+    {
+      "id": "DV1-01",
+      "status": "PASS",
+      "detail": "exact20-byte VIN/source and one main TX",
+      "elapsed_ms": 326.672
+    },
+    {
+      "id": "DV1-02",
+      "status": "PASS",
+      "detail": "0x19 sub01/02/03 and0x11 response-only simulator",
+      "elapsed_ms": 1061.556
+    },
+    {
+      "id": "DV1-03",
+      "status": "PASS",
+      "detail": "malformed/unknown/unsupported and unavailable CURRENT_TCU requests produced zero diagnostic SFs",
+      "elapsed_ms": 6.565
+    },
+    {
+      "id": "DV1-04",
+      "status": "PASS",
+      "detail": "wrong DID rejected and raw bytes retained",
+      "elapsed_ms": 326.423
+    },
+    {
+      "id": "DV1-05",
+      "status": "PASS",
+      "detail": "ECU NRC31 distinct from platform/transport errors",
+      "elapsed_ms": 314.52
+    },
+    {
+      "id": "DV1-06",
+      "status": "PASS",
+      "detail": "NRC78 then final positive on same context; main TX1",
+      "elapsed_ms": 607.305
+    },
+    {
+      "id": "DV1-07",
+      "status": "PASS",
+      "detail": "bounded retry once-success and permanent failure before main TX",
+      "elapsed_ms": 1549.139
+    },
+    {
+      "id": "DV1-08",
+      "status": "PASS",
+      "detail": "failed extended-session response prevents main request",
+      "elapsed_ms": 374.204
+    },
+    {
+      "id": "DV1-09",
+      "status": "PASS",
+      "detail": "VIN FIRST_POSITIVE and DTC collect-window with3source ECUs",
+      "elapsed_ms": 1569.416
+    },
+    {
+      "id": "DV1-10",
+      "status": "PASS",
+      "detail": "actual FF/CF/FC transfer, exact4095-byte reconstructed PDU and1functional TesterPresent3E80",
+      "elapsed_ms": 3588.145
+    },
+    {
+      "id": "DV1-11",
+      "status": "PASS",
+      "detail": "512 verified API bytes of a4095 PDU; incomplete+timeout, no false success",
+      "elapsed_ms": 5502.278
+    },
+    {
+      "id": "DV1-12",
+      "status": "PASS",
+      "detail": "CF loss reported without invented API data prefix",
+      "elapsed_ms": 1631.309
+    },
+    {
+      "id": "DV1-13",
+      "status": "PASS",
+      "detail": "record integrity fault rejected before successful ADA response",
+      "elapsed_ms": 272.318
+    },
+    {
+      "id": "DV1-14",
+      "status": "PASS",
+      "detail": "bounded no-response outcome, main request sent once",
+      "elapsed_ms": 1305.917
+    },
+    {
+      "id": "DV1-15/16",
+      "status": "PASS",
+      "detail": "stable Begin replay/no retransmit/conflict; cursor replay, ACK bound/close idempotence; reversed two-bus branch order replays without TX",
+      "elapsed_ms": 292.962
+    },
+    {
+      "id": "DV1-17",
+      "status": "PARTIAL",
+      "detail": "Read1s did not block control: full CLI query2.1ms/cancel0.9ms; strict100ms method ceiling needs separate trace",
+      "elapsed_ms": 375.875
+    },
+    {
+      "id": "IPC-OWNER-DEADLINE",
+      "status": "PARTIAL",
+      "detail": "internal stats allowed without credentials; foreign native owner and expired call rejected before resource side effects",
+      "elapsed_ms": 210.576
+    },
+    {
+      "id": "DV1-21",
+      "status": "PARTIAL",
+      "detail": "Acquire same token/one demand, conflict rejection and renewal idempotence;120s expiry/300s tombstone not elapsed",
+      "elapsed_ms": 5.09
+    },
+    {
+      "id": "DV1-20",
+      "status": "PASS",
+      "detail": "12 concurrent tester calls; QUEUE_FULL=3, peakqueued=8, active<=1",
+      "elapsed_ms": 11215.057
+    },
+    {
+      "id": "DV1-22",
+      "status": "PARTIAL",
+      "detail": "64 global lease slots admitted,65th rejected,post-release zero;1024cache exhaustion not executed;32PDU/64KiB ceilings not exhausted",
+      "elapsed_ms": 146.545
+    },
+    {
+      "id": "DV1-23",
+      "status": "PASS",
+      "detail": "owner exact3E80, no main transfer, foreign lease/wrong payload/rate denied",
+      "elapsed_ms": 13.045
+    },
+    {
+      "id": "DV1-18",
+      "status": "PASS",
+      "detail": "fresh MCU boot/generation and old token rejection; profile=SIMCAN-USERSPACE-V1",
+      "elapsed_ms": 17.01
+    },
+    {
+      "id": "DV1-24",
+      "status": "PARTIAL",
+      "detail": "MCU SIGTERM during long RX after8CF completed in15.5ms; exit0/pending Read=CANCELLED terminal; all3services stopped within6s allowance, not universal5s proof",
+      "elapsed_ms": 151.958
+    },
+    {
+      "id": "KERNEL-CAN",
+      "status": "BLOCKED",
+      "detail": "AF_CAN/SocketCAN/CAN_ISOTP unavailable in selected Cloud",
+      "elapsed_ms": 0
+    }
+  ],
+  "internal_profile": "no authentication/credentials; owner is native caller session"
+}

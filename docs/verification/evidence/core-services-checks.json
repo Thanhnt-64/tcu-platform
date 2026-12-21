@@ -1,0 +1,109 @@
+{
+  "recorded_utc": "2026-12-19T04:29:12.657299+00:00",
+  "base_commit": "a6c1095da7e5c5d0f42b608fa4539391c10e060b",
+  "object": "current working-tree source; manifest embedded in the final unpublished increment",
+  "environment": {
+    "os": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+    "binder_pin": "085a1526794403d66db5eba5a31c753cc67534bb"
+  },
+  "author_review": "main implementation/test/direct self-review; no independent/user acceptance",
+  "checks": {
+    "build_platform": "PASS; native Driver + seven services + two typed CLI executables",
+    "config_declarations": "PASS; declaration-only preserved",
+    "units": {
+      "normal_units": {
+        "status": "PASS",
+        "groups": [
+          "PASS Power quality/boundary/duplicate/retired-generation/startupOFF",
+          "PASS Power hold ownership/immutable retry/release during outage/no resurrection",
+          "PASS Power current-snapshot resync preserves origin; obsolete resync cannot restore authority",
+          "PASS Power32/8hold caps/256receipts/120s eviction/15s TTL/60s epoch",
+          "PASS Vehicle original CAN vectors/endian/domain/status/padding/DLC/envelope attribution",
+          "PASS Vehicle last-valid/500ms boundary/ingress timestamps/zero/source origin",
+          "PASS Vehicle Power projection/cache ceiling/clock/typed codec/nonfinite guard",
+          "PASS Vehicle bounded ingress/read-only authorization/disconnect/stop",
+          "PASS Connectivity independent targets/3rounds/expiry/missing slots/no fake Linux proof",
+          "PASS Connectivity30s recovery/override and candidate fences",
+          "PASS Connectivity immutable overrides/CAS/expiry/16receipt cap/no Config bypass",
+          "PASS Connectivity current/obsolete gate resync fencing",
+          "PASS Connectivity uncertain-write latch/original effect bound/late proof/stop"
+        ]
+      },
+      "asan_ubsan": {
+        "status": "PASS",
+        "groups": [
+          "PASS Power quality/boundary/duplicate/retired-generation/startupOFF",
+          "PASS Power hold ownership/immutable retry/release during outage/no resurrection",
+          "PASS Power current-snapshot resync preserves origin; obsolete resync cannot restore authority",
+          "PASS Power32/8hold caps/256receipts/120s eviction/15s TTL/60s epoch",
+          "PASS Vehicle original CAN vectors/endian/domain/status/padding/DLC/envelope attribution",
+          "PASS Vehicle last-valid/500ms boundary/ingress timestamps/zero/source origin",
+          "PASS Vehicle Power projection/cache ceiling/clock/typed codec/nonfinite guard",
+          "PASS Vehicle bounded ingress/read-only authorization/disconnect/stop",
+          "PASS Connectivity independent targets/3rounds/expiry/missing slots/no fake Linux proof",
+          "PASS Connectivity30s recovery/override and candidate fences",
+          "PASS Connectivity immutable overrides/CAS/expiry/16receipt cap/no Config bypass",
+          "PASS Connectivity current/obsolete gate resync fencing",
+          "PASS Connectivity uncertain-write latch/original effect bound/late proof/stop"
+        ]
+      }
+    },
+    "native_ipc": "PASS9; see core-services-ipc.json",
+    "diagnostic_fast": "PASS17; see separate sanitized report",
+    "interactive_demo": "PASS; scripted status/wifi-down/status/wifi-up/hold-test/quit, exit0",
+    "python_syntax": "PASS; new harness/fixture/demo scripts",
+    "quality": "PASS; format102owned files, native guards,1065local links/559IDs/41PlantUML envelope structural checks; staged hook rechecks before commit",
+    "linux_actual": "BLOCKED exit77; no mutation attempted; see Linux report"
+  },
+  "sanitizer_scope": "project support/interfaces/State/tests instrumented; reused native binder objects uninstrumented; no worker/Driver/kernel sanitizer claim",
+  "findings": [
+    {
+      "id": "startup-off",
+      "status": "FIXED",
+      "verification": "controlled unit: unavailable hold budget, not invalid request"
+    },
+    {
+      "id": "resync-authority",
+      "status": "FIXED",
+      "verification": "current equal revision restores without origin reset; obsolete/retired rejected"
+    },
+    {
+      "id": "bucket-reorder",
+      "status": "FIXED",
+      "before": [
+        "PASS Vehicle original CAN vectors/endian/domain/status/padding/DLC/envelope attribution",
+        "PASS Vehicle last-valid/500ms boundary/ingress timestamps/zero/source origin",
+        "PASS Vehicle Power projection/cache ceiling/clock/typed codec/nonfinite guard",
+        "FAIL Reordered ingress moved refill clock backwards and minted capacity"
+      ],
+      "verification": "same regression passed after monotonic refill-clock fix"
+    },
+    {
+      "id": "observer-harness-count",
+      "status": "FIXED_TEST",
+      "before": [
+        {
+          "id": "CORE-IPC-01",
+          "status": "PASS",
+          "detail": "real three native services; startup unavailable, read roles, forbidden fixture writes and schema rejection",
+          "elapsed_ms": 40.36
+        },
+        {
+          "id": "CORE-IPC-02",
+          "status": "FAIL",
+          "detail": "Observer test group missing",
+          "elapsed_ms": 1419.58
+        }
+      ],
+      "verification": "three named C++groups checked; no production assertions removed"
+    }
+  ],
+  "limits": [
+    "no actual privileged Linux runner branch/UbuntuBBB acceptance",
+    "no Config/Lifecycle/Health live integration",
+    "no native aggregate byte/RSS/CPU/log/soak acceptance",
+    "no injected allocation-failure proof",
+    "no whole SWE/SYS or ISO/AUTOSAR/ASPICE conformance claim"
+  ]
+}

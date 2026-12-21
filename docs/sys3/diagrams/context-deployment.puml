@@ -1,0 +1,61 @@
+@startuml context-deployment
+title SYS.3 executable compositions and target boundary
+skinparam componentStyle rectangle
+node "Selected Linux test host\nCurrent evidence: Cloud Debian x86_64\nTarget: Ubuntu / BBB (not yet accepted)" {
+ node "Diagnostic test composition" {
+  component "Native Driver" as DD
+  component "ada-service" as ADA
+  component "remotediag-service" as RD
+  component "diagnostic-service" as DIAG
+  component "mcu-service" as MCU
+  ADA -- DD
+  RD -- DD
+  DIAG -- DD
+  MCU -- DD
+ }
+ node "Core test composition" {
+  component "Native Driver" as CD
+  component "power-service" as PWR
+  component "vehicle-data-service" as VD
+  component "connectivity-service\nfixture backend by default" as NET
+  PWR -- CD
+  VD -- CD
+  NET -- CD
+ }
+ node "Privileged Linux test profile\nBLOCKED on current Cloud" {
+  node "Pinned tcu-core namespace" {
+   component "Driver + Connectivity(linux)\nCLI / gate fixture / header capture" as TESTNET
+   interface "wifi-sim0\n172.22.10.2" as WIFI
+   interface "cell-sim0\n172.22.20.2" as CELL
+   interface "vehicle0\n172.22.30.2" as VEH
+   TESTNET -- WIFI
+   TESTNET -- CELL
+  }
+  node "tcu-wifi-gw" as WG
+  node "tcu-cell-gw" as CG
+  node "tcu-endpoints\nControlled probe/canary responders\nvehicle peer172.22.30.1" as EP
+  WIFI -- WG
+  CELL -- CG
+  WG -- EP
+  CG -- EP
+  VEH -- EP
+ }
+ component "External ECU simulator\nUserspace fixture or kernel CAN test" as ECU
+ MCU -- ECU : simulated CAN / ISO-TP traffic
+}
+actor "CLI / signal / fault harness\nExternal test equipment" as CLIENT
+CLIENT -- DD
+CLIENT -- CD
+CLIENT ..> TESTNET
+note bottom of NET
+These are separate test compositions, not two product Drivers
+required by the target. A combined seven-service deployment,
+systemd/Health/Lifecycle/Config runtime and full resource acceptance
+remain integration work. IPC endpoint failure is independent of WAN.
+end note
+note bottom of EP
+Linux fixture has no host/Internet uplink or NAT.
+Host management routes are unchanged.
+A future app/Internet fixture needs a reviewed manifest.
+end note
+@enduml

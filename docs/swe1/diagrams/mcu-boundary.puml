@@ -1,0 +1,31 @@
+@startuml mcu-boundary
+title MCU-SIM-1 system boundary - one adaptation process
+skinparam componentStyle rectangle
+component "ADA service\nNetwork/session policy" as ADA
+component "RemoteDiag service\nAPI chunk assembly / own deadlines" as RD
+package "MCU communication service - one process" {
+ component "Control API\nPN leases / owner / generations" as PN
+ component "Transfer API\nBegin / Read / ACK / Close / Cancel" as API
+ component "CAN transport adapter\nReceivers / source mapping / bounded pools" as ADAPTER
+ PN -- API : Admission / transfer holds
+ API --> ADAPTER
+}
+component "Linux CAN_ISOTP / SocketCAN" as K
+interface "CAN_1 / vcan0" as C1
+interface "CAN_2 / vcan1" as C2
+component "ECU A/B responder simulators" as AB
+component "ECU C responder simulator" as C
+ADA --> PN : Acquire / renew / release
+RD --> API : Synchronous calls / immutable records
+ADAPTER --> K
+K -- C1
+K -- C2
+C1 -- AB
+C2 -- C
+note bottom of API
+MCU reassembles CAN ISO-TP PDUs, then creates API chunks.
+RemoteDiag reassembles API chunks.
+No DID/session/NRC business interpretation in MCU.
+No module/thread implementation is mandated by this view.
+end note
+@enduml

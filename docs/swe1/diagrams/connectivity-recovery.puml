@@ -1,0 +1,82 @@
+@startuml connectivity-recovery
+title NET-SIM-1 Proposed — restart, partial apply and latest-state reconciliation
+autonumber
+actor "Authorized local operator" as OP
+participant "ConfigMgr\nDesired persistence owner" as CFG
+participant "Driver\nIPC infrastructure" as DRIVER
+participant "connectivity-service\nNew owner_instance" as NET
+participant "Scoped Linux adapter" as ADAPTER
+participant "Actual tcu-ns kernel state" as OS
+participant "NetworkStatus consumer" as CLIENT
+
+NET -> NET : Start UNKNOWN; discard persisted selected/stability as current proof
+NET -> DRIVER : Authenticate / register / bind current session
+NET -> CFG : Reconcile static full owner target / current fence
+CFG --> NET : Current target_ref and full snapshot
+NET -> ADAPTER : InspectNetwork(pinned scope)
+ADAPTER -> OS : Read netdevs, addresses, rules, routes and protected set
+OS --> NET : Actual current OS facts, assessed_at
+NET -> NET : Fresh source-bound probes; assess existing route
+note right of NET
+Latest completed-slot proof expires at its scheduled start + 1500ms.
+UNKNOWN/unusable resets stability and fail streak.
+Late old success cannot restore continuous recovery evidence.
+end note
+alt Foreign/manual route drift or ambiguous ownership
+  NET -> NET : ROUTE_OWNER_CONFLICT; freeze route mutation, audit
+  NET --> CLIENT : Current UNKNOWN / historical last-known, read API available
+  OP -> NET : Authorized reviewed reconcile/adopt action
+else Scope and current effect verified
+  NET -> NET : Establish current effective identity in new instance
+  NET --> CLIENT : Full current snapshot; no old-generation replay
+end
+
+OP -> CFG : SetPreference through ProposeChange(expectedRevision)
+CFG --> OP : Durable commit outcome, separate from apply
+CFG -> NET : Full immutable owner target in current session
+NET -> NET : Validate full target / activation fence
+alt Any RESTART_REQUIRED difference
+  NET --> CFG : WAIT_RESTART for entire owner target
+else HOT policy installed
+  NET --> CFG : Actual policy APPLIED, not endpoint/route success
+  NET -> ADAPTER : ApplyRoute(tx, immutable remaining 2s budget)
+  ADAPTER -> ADAPTER : Pin pre-write effect_not_before_at
+  ADAPTER -> OS : Scoped owned route mutation
+  OS --> ADAPTER : Ack lost / partial state possible
+  ADAPTER --> NET : Effect uncertain
+  NET -> ADAPTER : ReconcileRoute(tx), no blind duplicate write
+  ADAPTER -> OS : Fresh actual route lookup / egress verification
+  alt Candidate verified effective
+    OS --> NET : Effect observed_at + separate verification_completed_at
+    NET -> CLIENT : Verified generation; deadline is effect lower-bound + 500ms
+  else Old route verified unchanged and usable
+    OS --> NET : Verified old effect
+    NET -> CLIENT : Old effective path + failed transaction reason
+  else Partial / not verifiable
+    OS --> NET : Unknown effect
+    NET -> CLIENT : UNKNOWN, old fact HISTORICAL; no false effective generation
+  end
+end
+
+DRIVER -> DRIVER : Failure / restart
+CLIENT -> CLIENT : Mark continuity lost; bound pending RPC deadline
+NET -> NET : Continue bounded OS policy; reject stale session replies
+NET -> DRIVER : Re-authenticate / register / reconcile current generation
+CLIENT -> DRIVER : Resubscribe atomic Get-and-Observe
+DRIVER -> NET : Authenticated fenced Observe request
+NET -> NET : Pin initial R and register successor slot in one logical fence
+ADAPTER -> NET : Verified route change R+1 before initial delivery
+NET -> NET : Keep latest R+1 in bounded successor slot
+NET --> CLIENT : Initial R + subscription/owner/fence identity
+NET --> CLIENT : Latest R+1 after R, even without any later update
+note over NET, CLIENT
+Observe is coalesced latest state, not every historical transition.
+No proven fence/continuity => gap or close and resync.
+Verification time never resets actual-effect publication deadline.
+Delayed proof cannot Pass parent timing by publishing just after verify.
+Uncertain retries retain earliest potential effect; late result keeps miss.
+Clock deadlines use monotonic; UTC changes do not extend retries.
+Health/Power/cloud absence does not block local status.
+Explicit Lifecycle stop is bounded and does not revert host routes.
+end note
+@enduml
