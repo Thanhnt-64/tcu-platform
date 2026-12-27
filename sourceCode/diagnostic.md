@@ -11,7 +11,7 @@ git submodule update --init --recursive
 make -j2 build-diagnostic
 ```
 
-Nếu Asio không có ở `/usr/include` hoặc cache `build/deps/asio/include`, truyền `ASIO_INCLUDE=/absolute/path/to/asio/include`. Output duy nhất ở `build/diagnostic/bin/`.
+Nếu Asio không có ở `/usr/include` hoặc cache `build/deps/asio/include`, truyền `ASIO_INCLUDE=/absolute/path/to/asio/include`. Binary mặc định ở `build/diagnostic/bin/`. Xem [hướng dẫn GNU Make](../docs/build.md) để đổi `BUILD` hoặc cài qua `DESTDIR`.
 
 ## Chạy hai luồng
 

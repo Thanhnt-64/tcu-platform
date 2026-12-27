@@ -35,4 +35,4 @@ Có thể dùng port khác bằng `tcu-cli --driver-port PORT ...`. `--request-i
 
 Registry immutable sau startup,≤16commands, duplicate name fail startup. Một root sở hữu modules đến khi mọi active command drain;≤4active commands, không giữ registry lock qua RPC. Slow ADA không block Power khi còn slot. Stop đóng admission rồi chờ các calls có deadline hoàn tất; chưa có ADA cancel API hoặc rollback request đã tới ECU, không claim global5s Lifecycle acceptance.
 
-Thêm service: tạo module ở service/sldd, implement RegisterCommands, thêm source vào tools/sldd.mk và một dòng composition trong SlddDaemon. Handler tự resolve public typed API bằng context Binder; không thêm service-specific getter vào shared context. No dynamic plugin/new library.
+Thêm service: tạo module ở service/sldd, implement RegisterCommands, thêm source vào [mk/tools.mk](../../../mk/tools.mk) và một dòng composition trong SlddDaemon. Handler tự resolve public typed API bằng context Binder; không thêm service-specific getter vào shared context. No dynamic plugin/new library.

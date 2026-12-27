@@ -1,5 +1,7 @@
 # Source code layout
 
+[Hướng dẫn GNU Make](../docs/build.md) gồm build từng service, test và cài vào thư mục staging.
+
 Bắt đầu tại [Diagnostic — build/run/source map](diagnostic.md), [thiết kế typed binding](../docs/swe3/diagnostic-design.md) và [verification hiện hành](../docs/verification/ipc-correction-verification.md). Chỉ một implementation cho mỗi service; increment cũ lưu trong Git.
 
 [Power / Connectivity / VehicleData](core-services.md) có build/demo/native API/source map và Linux host runner riêng; [verification/trace](../docs/verification/core-services-verification.md) ghi phạm vi implemented/tested và dependency/target gaps.

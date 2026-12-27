@@ -2,6 +2,20 @@
 
 Ghi theo phiên làm việc hoặc milestone, mục mới ở đầu; không tạo mục/file cho mỗi commit hay push. Mỗi mục giữ kết quả, quyết định, blocker và bước tiếp theo. Chi tiết thay đổi/review xem Git/PR; rationale kiến trúc xem ADR. Khi log dài, chuyển các mục cũ sang archive theo quý và giữ liên kết tại đây.
 
+## 2026-12-27 — TASK-048, chuẩn hóa GNU Make và staging
+
+User chọn branch `feature/build-system` từ `feature/ada-service` tại `c5ab7bc`, giữ GNU Make, tách module và hỗ trợ `install` qua `DESTDIR`. Main implement, chạy test và tự review. Chưa có review độc lập. Không cài thêm công cụ, không sửa service, template hay submodule binderSocket.
+
+[Build guide](../build.md) mô tả mục tiêu từng nhóm, cấu hình toolchain và layout staging. Mặc định `make` vẫn build nhóm diagnostic. Object binderSocket được suy ra từ danh sách source của revision đã pin. Link driver thành executable. Mặc định `install` chỉ cài driver và 7 service. CLI và SLDD có nhóm riêng.
+
+Kiểm chứng trên Linux x86_64 với thư mục BUILD mới, dùng Asio từ cache sẵn có.
+
+- `make -j2 all` tạo 12 binary. Chạy lại không compile hay link lại. `check-config-declarations`, 29 nhóm unit và `check-install` đều đạt. Đã kiểm tra `install-all`, staging mặc định, prefix khác và từ chối `DESTDIR` trống hoặc thư mục gốc.
+- Build riêng `install-ada-service` ở thư mục mới ngoài repo với `PREFIX=/opt/tcu` chỉ tạo một executable. `make clean` dọn object và giữ nguyên bản cài. `make review-check` đạt.
+- Dùng `--build-dir` trỏ vào `DESTDIR/usr/bin` sau `install` và `install-tools`. Cả 12 file đều khớp bản build. Diagnostic nội bộ 17 PASS, core 9 PASS và SLDD 7 PASS. Chưa chạy DV2-LONG. KERNEL-CAN bị chặn trên Cloud.
+- `tools/check_diagnostic.py --external` chạy ba lần trên cùng binary. Lần đầu DV1-10 và DV1-11 báo lỗi MCU read/ACK khi đang build song song. Lần hai DV1-14 báo lỗi read/ACK và DV1-23 không quan sát đúng một frame 3E80. Lần ba đạt 18 PASS, 5 PARTIAL, 1 BLOCKED. Giữ các lỗi không ổn định để điều tra riêng, chưa đủ bằng chứng quy nguyên nhân cho tải CPU hay thay đổi build.
+- Đã kiểm tra lệnh ARM bằng `make -n` với `CROSS_COMPILE` và `SYSROOT`. Chưa có SDK để build thật, chưa đóng image hoặc chạy trên BBB.
+
 ## 2026-12-20 — TASK-047, ADA theo mẫu service_a
 
 Branch `feature/ada-service` xuất phát từ 2b79d80. Main implement và tự review. User chọn [service_a](../../sourceCode/binderSocket/services/service_a) làm mẫu và yêu cầu đổi api thành interface. [ADA](../../sourceCode/services/ada/README.md) tách IADAMgr khỏi ADAApi, bỏ PImpl, dùng PeerListener và DisconnectHandler trên Looper. [Thiết kế](../swe3/diagnostic-design.md) ghi rõ vai trò của RequestPlan, DiagnosticTransaction và ResponseWindow. Giữ nguyên hai operation, schema và nghiệp vụ. Không sửa submodule hoặc thêm dependency.

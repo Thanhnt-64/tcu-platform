@@ -6,6 +6,8 @@ IPC platform: User đã chọn tái sử dụng [SocketDesignService](https://gi
 
 ## Source code
 
+[Build và cài bằng GNU Make](docs/build.md) hướng dẫn build từng service, chạy test và cài bộ runtime vào thư mục chuẩn bị image bằng `DESTDIR`.
+
 [SLDD](sourceCode/tools/sldd/README.md): một debug daemon, module ADA/Power riêng, mỗi module hai API. `make -j2 build-sldd`, chạy `sldd-daemon`, rồi `tcu-cli list`. [Internal IPC profile](docs/architecture/internal-ipc-profile.md) đã bỏ Auth/HMAC/credential/role gates theo user; cần rebuild clients và services cùng nhau.
 
 [Power / Connectivity / VehicleData](sourceCode/core-services.md) đã có ba process native typed binderSocket, business state, simulation fixture và reverse callbacks. Có CLI demo để tự chạy; [verification/trace](docs/verification/core-services-verification.md) ghi test thực thi và giới hạn. Linux route backend có implementation nhưng actual namespace acceptance trên Cloud BLOCKED; Config/Lifecycle/Health integration còn các task riêng.

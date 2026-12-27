@@ -1,8 +1,10 @@
 # Project status
 
-Cập nhật: 2026-12-20, Asia/Saigon. Repo Thanhnt-64/tcu-platform, branch `feature/ada-service`; chưa merge master hoặc tạo baseline release.
+Cập nhật ngày 2026-12-27, Asia/Saigon. Repo Thanhnt-64/tcu-platform đang ở branch `feature/build-system`, chưa merge master hoặc tạo baseline release.
 
 ## Current working state
+
+- **TASK-048 — [GNU Make và staging](../build.md)**. Build riêng từng executable, cài runtime và tools độc lập qua `DESTDIR`. Xem [kết quả trên host](activity-log.md). Phần build image, xác minh với SDK ARM và chuẩn hóa template service sau khi cập nhật binderSocket vẫn để sau.
 
 - **TASK-047 — ADA theo service_a**. [ADA](../../sourceCode/services/ada/README.md) tách contract, binding, callback, Handler và nghiệp vụ từng request. Client dùng `ADAApi.h` để lấy Proxy. [Kết quả](activity-log.md) gồm 80 PASS, 5 PARTIAL và không có FAIL. Chưa chạy DV2-LONG hoặc kiểm chứng kernel CAN. Đang chờ user review.
 

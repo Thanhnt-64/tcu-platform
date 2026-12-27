@@ -1,4 +1,6 @@
-# Handoff — ADA trên feature/ada-service
+# Handoff — GNU Make trên feature/build-system
+
+TASK-048 tách từ `feature/ada-service` tại `c5ab7bc`. Đọc [build guide](../build.md) và [kết quả kiểm tra](activity-log.md). Dùng `make help` để xem target. Khi có SDK, kiểm tra lại stage trên ARM. User đang phát triển binderSocket riêng, hoãn chuẩn hóa template service tới khi middleware hoàn thiện.
 
 TASK-047 đã refactor ADA theo [service_a](../../sourceCode/binderSocket/services/service_a). Đọc [ADA](../../sourceCode/services/ada/README.md), [sơ đồ](../swe3/diagrams/ada-components.puml) và [kết quả](activity-log.md) trước khi review. Chỉ áp dụng cho ADA. Các service khác giữ nguyên layout hiện tại.
 
